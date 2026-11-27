@@ -159,7 +159,7 @@ function calculatePurchase2026({
     transfer.acquisitionYear=acquired.acquisitionYear;
     if(priceOnly>limit+.005){
       transfer.starterEligible=false;
-      transfer.starterLine=`Starter exemption value test fails: the home value is above ${euros}, so 2% is used.`;
+      transfer.starterLine=starterValueTestLine(limit);
       transfer.warning=transfer.starterLine;
     }else if(ageBlank){
       transfer.withheld=true;
@@ -177,7 +177,7 @@ function calculatePurchase2026({
       transfer.erfpachtNote='';
     }else if(transfer.starterEligible!==true){
       transfer.starterEligible=false;
-      transfer.starterLine=`Starter exemption value test fails: the home value is above ${euros}, so 2% is used.`;
+      transfer.starterLine=starterValueTestLine(limit);
       transfer.warning=transfer.starterLine;
     }else{
       transfer.starterLine=`Starter exemption passes the ${euros} value test.`;
@@ -230,6 +230,20 @@ const ERFPACHT_STARTER_UNDETERMINED_NOTE='We can\'t tell whether the starter exe
 const STARTER_AGE_BLANK='Enter an age to check the starter exemption.';
 const STARTER_AGE_RANGE='The starter exemption is for buyers aged 18 to 34 on the notary transfer date, so 2% is used.';
 const STARTER_UNDETERMINED_STATUS='Starter exemption can\'t be checked without the ground rent (erfpacht) details, so 2% is used. Your notary can confirm.';
+
+function starterValueTestLine(limit){
+  return `Starter exemption value test fails: the home value is above €${Math.round(limit).toLocaleString('en-US')}, so 2% is used.`;
+}
+
+function starterGroundRentStatus(acquired, price, appraisal){
+  const limit=acquired.starterLimit;
+  const market=Math.max(nonNegative(price), nonNegative(appraisal)||nonNegative(price));
+  if(market>limit+.005)return{line:starterValueTestLine(limit),kind:'value'};
+  if(acquired.undetermined)return{line:STARTER_UNDETERMINED_STATUS,kind:'undetermined'};
+  const tested=acquired.tested?acquired.tested.value:null;
+  if(tested!=null&&tested>limit+.005)return{line:starterValueTestLine(limit),kind:'value'};
+  return null;
+}
 const ERFPACHT_INCLUDED_NOTE_2026='Includes 17 × your yearly ground rent in the value test (€555,000 limit in 2026).';
 const ERFPACHT_INCLUDED_NOTE_FROM_2027='Includes 17 × your yearly ground rent in the value test (€615,000 limit for transfers from 1 Jan 2027).';
 const ERFPACHT_ABOVE_STARTER_LIMIT_NOTE='Based on 17 × your yearly ground rent, the value is above the starter limit. The exemption may still apply if your notary calculates it differently. Check with your notary.';
@@ -456,7 +470,7 @@ function jointUnavailable(year,value,line,reason){
   return{available:false,automatic:false,manual:true,amount:null,label:JOINT_MANUAL_LABEL,line,intro:JOINT_INTRO,reason,acquisitionYear:year,wholeValue:value};
 }
 
-function jointAcquisitionTax({propertyValue=0,buyers=null,buyerCount=null,notaryTransferDate,acquisitionYear,sharesUnknown=false,undetermined=false}={}){
+function jointAcquisitionTax({propertyValue=0,buyers=null,buyerCount=null,notaryTransferDate,acquisitionYear,sharesUnknown=false,undetermined=false,undeterminedNote=null}={}){
   const year=transferYear({notaryTransferDate,acquisitionYear});
   const value=nonNegative(propertyValue);
   const count=buyerCount==null?(Array.isArray(buyers)?buyers.length:1):Number(buyerCount);
@@ -474,7 +488,7 @@ function jointAcquisitionTax({propertyValue=0,buyers=null,buyerCount=null,notary
   });
   const amount=parts.reduce((sum,part)=>sum+part.amount,0);
   const nonMain=parts.some(part=>!part.mainHome);
-  const note=undetermined?ERFPACHT_STARTER_UNDETERMINED_NOTE:'';
+  const note=undetermined?(undeterminedNote==null?ERFPACHT_STARTER_UNDETERMINED_NOTE:undeterminedNote):'';
   const line=`${jointPartLine(parts)}${note?` ${note}`:''}`;
   return{available:true,automatic:true,manual:false,amount,parts,line,intro:JOINT_INTRO,note,acquisitionYear:year,starterLimit:starterLimitForAcquisitionYear(year),wholeValue:value,proposalNote:nonMain&&year>=2027?TRANSFER_2027_NOTE:''};
 }
@@ -491,9 +505,10 @@ function mortgageTabTransfer(input={}){
   }
   const acquired=taxableAcquisitionValue({price:input.housePrice,appraisal:input.appraisedValue,yearlyCanon:input.yearlyCanon,boughtOff:input.groundRentBoughtOff===true,perpetual:input.groundRentPerpetual||'dont-know',notaryAmount:input.notaryCapitalisedCanon,notaryTransferDate:input.notaryTransferDate,acquisitionYear:input.acquisitionYear});
   if(buying==='one'){
-    const joint=jointAcquisitionTax({propertyValue:acquired.transferTaxBase,buyers:input.buyers,notaryTransferDate:input.notaryTransferDate,acquisitionYear:acquired.acquisitionYear,undetermined:acquired.undetermined&&(mode==='starter'||mode==='main')});
+    const ground=mode==='starter'?starterGroundRentStatus(acquired,input.housePrice,input.appraisedValue):null;
+    const joint=jointAcquisitionTax({propertyValue:acquired.transferTaxBase,buyers:input.buyers,notaryTransferDate:input.notaryTransferDate,acquisitionYear:acquired.acquisitionYear,undetermined:acquired.undetermined&&(mode==='starter'||mode==='main'),undeterminedNote:mode==='starter'?'':null});
     if(!joint.available)return{automatic:false,manual:true,amount:null,label:JOINT_MANUAL_LABEL,line:joint.line,intro:joint.intro};
-    return{automatic:true,manual:false,amount:joint.amount,label:'Transfer tax',line:`${joint.intro} ${joint.line}${joint.proposalNote?` ${joint.proposalNote}`:''}`,note:joint.note,proposalNote:joint.proposalNote,joint};
+    return{automatic:true,manual:false,amount:joint.amount,label:'Transfer tax',line:`${joint.intro} ${joint.line}${joint.proposalNote?` ${joint.proposalNote}`:''}`,note:mode==='starter'?'':joint.note,proposalNote:joint.proposalNote,starterLine:ground?ground.line:'',joint};
   }
   const purchase=calculatePurchase2026(input);
   return{automatic:!input.manualHold,manual:false,amount:purchase.transferTax.amount,label:'Transfer tax',line:purchase.transferTax.erfpachtNote||'',note:purchase.transferTax.erfpachtNote,purchase};

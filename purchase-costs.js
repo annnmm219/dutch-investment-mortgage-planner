@@ -197,7 +197,8 @@ function sync(){
       ?'Starter exemption assumes you are 18–34, will use the home as your main residence, have not used the exemption before, and the full home value is ≤ €555,000.'
       :`Starter exemption assumes you are 18–34, will use the home as your main residence, have not used the exemption before, and the full home value is ≤ €${starterLimit.toLocaleString('en-US')} in ${starterYear}.`;
   }
-  const transferLabel=result.transferTax.starterLine
+  const starterLine=tab.starterLine||result.transferTax.starterLine;
+  const transferLabel=starterLine
     ||(transferMode.value==='starter'
     ?(result.transferTax.starterEligible?`Starter exemption passes the €${starterLimit.toLocaleString('en-US')} value test.`:'Starter exemption value test fails; 2% is used.')
     :transferMode.value==='main'?'Main-residence transfer tax: 2%.'
@@ -214,7 +215,7 @@ function sync(){
   status.classList.toggle('warn',Boolean(result.ltv.warning||result.transferTax.warning||proposal||jointText||result.transferTax.withheld));
   const opener=needsNotary?'Transfer tax: enter the amount from your notary.<br>':'';
   const labelLine=needsNotary?'':`${transferLabel}<br>`;
-  const erfpachtLine=result.transferTax.starterLine?'':(result.transferTax.erfpachtNote?`${result.transferTax.erfpachtNote}<br>`:'');
+  const erfpachtLine=starterLine?'':(result.transferTax.erfpachtNote?`${result.transferTax.erfpachtNote}<br>`:'');
   status.innerHTML=`${opener}<strong>2026 purchase-rule check</strong><br>${labelLine}${erfpachtLine}${proposal?`${proposal}<br>`:''}${jointText?`${jointText}<br>`:''}${ltvText}<br>${nhgText}<br><span>This is a planning screen, not an affordability or lender-acceptance decision. NHG also depends on the actual valuation, loan purpose and full NHG conditions.</span>`;
   totalInput.dispatchEvent(new Event('input',{bubbles:true}));
 }

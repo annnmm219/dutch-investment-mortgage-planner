@@ -54,6 +54,17 @@ test('joint starter buyers use the same undetermined sentence, and €615,000 fr
   });
   assert.match(over.starterLine||'',/Starter exemption value test fails: the home value is above €615,000, so 2% is used\./);
   assert.doesNotMatch(`${over.starterLine||''} ${over.line}`,/We can't tell whether the starter exemption applies/);
+  const under2027=PR.mortgageTabTransfer({
+    housePrice:600000,appraisedValue:600000,transferTaxMode:'starter',buying:'one',notaryTransferDate:'2027-03-01',
+    yearlyCanon:2000,groundRentPerpetual:'dont-know',buyers
+  });
+  assert.match(under2027.starterLine||'',/Starter exemption can't be checked without the ground rent \(erfpacht\) details, so 2% is used\. Your notary can confirm\./);
+  assert.doesNotMatch(under2027.starterLine||'',/value test fails/);
+  const canonOver=PR.mortgageTabTransfer({
+    housePrice:590000,appraisedValue:590000,transferTaxMode:'starter',buying:'one',notaryTransferDate:'2027-03-01',
+    yearlyCanon:2000,groundRentPerpetual:'yes',buyers
+  });
+  assert.match(canonOver.starterLine||'',/Starter exemption value test fails: the home value is above €615,000, so 2% is used\./);
   const main=PR.mortgageTabTransfer({
     housePrice:500000,appraisedValue:500000,transferTaxMode:'main',buying:'one',acquisitionYear:2026,
     yearlyCanon:2000,groundRentPerpetual:'dont-know',buyers
