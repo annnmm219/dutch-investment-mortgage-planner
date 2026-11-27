@@ -195,3 +195,29 @@ test('B2 shows net interest as unavailable in 2027 and the visible taxable-pay f
     server.close();
   }
 });
+
+test('C9d joint starter with undetermined ground rent under the limit uses Femke\'s sentence',async()=>{
+  const server=await serve();
+  const browser=await chromium.launch({headless:true});
+  try{
+    const page=await openPage(browser,`http://127.0.0.1:${server.address().port}/`);
+    await page.locator('.tab[data-tab="mortgage"]').click();
+    await setField(page,'mortgageMode','purchase');
+    await setField(page,'housePrice',500000);
+    await setField(page,'purchaseTransferTaxMode','starter');
+    await setField(page,'purchaseGroundLease',2000);
+    await setField(page,'purchaseGroundRentPerpetual','dont-know');
+    await setField(page,'purchaseBuyingWith','one');
+    await setField(page,'purchaseBuyerAShare',50);
+    await setField(page,'purchaseBuyerAAge',30);
+    await setField(page,'purchaseBuyerBAge',32);
+    const status=await page.locator('#purchaseRuleStatus').innerText();
+    assert.match(status,/Starter exemption can't be checked without the ground rent \(erfpacht\) details, so 2% is used\. Your notary can confirm\./);
+    assert.doesNotMatch(status,/value test fails/);
+    assert.doesNotMatch(status,/We can't tell whether the starter exemption applies/);
+    assert.equal(await page.locator('#purchaseTransferTax').inputValue(),'10000');
+  }finally{
+    await browser.close();
+    server.close();
+  }
+});
