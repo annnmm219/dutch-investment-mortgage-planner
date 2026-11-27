@@ -157,7 +157,11 @@ function calculatePurchase2026({
     const euros='€'+Math.round(limit).toLocaleString('en-US');
     transfer.starterLimit=limit;
     transfer.acquisitionYear=acquired.acquisitionYear;
-    if(ageBlank){
+    if(priceOnly>limit+.005){
+      transfer.starterEligible=false;
+      transfer.starterLine=`Starter exemption value test fails: the home value is above ${euros}, so 2% is used.`;
+      transfer.warning=transfer.starterLine;
+    }else if(ageBlank){
       transfer.withheld=true;
       transfer.starterEligible=false;
       transfer.starterLine=STARTER_AGE_BLANK;
