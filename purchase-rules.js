@@ -130,7 +130,8 @@ function calculatePurchase2026({
   notaryAmount,
   unencumberedValue,
   notaryTransferDate,
-  bindingOfferDate
+  bindingOfferDate,
+  buyerAge
 }={}){
   const price=nonNegative(housePrice);
   const savings=nonNegative(ownSavings);
@@ -138,12 +139,46 @@ function calculatePurchase2026({
   const base=nonNegative(baseCosts);
   const acquired=taxableAcquisitionValue({price,appraisal,yearlyCanon,boughtOff:groundRentBoughtOff===true||boughtOff===true,perpetual:groundRentPerpetual||perpetual,notaryAmount:notaryCapitalisedCanon??notaryAmount,unencumberedValue,notaryTransferDate,acquisitionYear});
   const transferTaxBase=transferTaxMode==='manual'?Math.max(price,appraisal):acquired.transferTaxBase;
-  const effectiveMode=acquired.undetermined&&transferTaxMode==='starter'?'main':transferTaxMode;
+  const ageSpecified=buyerAge!==undefined;
+  const ageBlank=ageSpecified&&(buyerAge==null||String(buyerAge).trim()===''||!Number.isFinite(Number(buyerAge)));
+  const ageNumber=Number(buyerAge);
+  const ageOut=ageSpecified&&!ageBlank&&(ageNumber<18||ageNumber>34);
+  let taxMode=transferTaxMode;
+  if(transferTaxMode==='starter'&&(ageBlank||ageOut))taxMode='main';
+  const effectiveMode=acquired.undetermined&&taxMode==='starter'?'main':taxMode;
   const transfer=transferTax2026({propertyValue:transferTaxBase,mode:effectiveMode,manualAmount:manualTransferTax,acquisitionYear:acquired.acquisitionYear});
   transfer.requestedMode=transferTaxMode;
   transfer.effectiveMode=effectiveMode;
   transfer.erfpachtNote=acquired.undetermined&&transferTaxMode==='starter'?acquired.note:'';
   if(acquired.undetermined&&transferTaxMode==='starter'){transfer.starterEligible=false;transfer.warning=acquired.note||ERFPACHT_STARTER_UNDETERMINED_NOTE;}
+  if(transferTaxMode==='starter'&&ageSpecified){
+    const limit=acquired.starterLimit;
+    const priceOnly=Math.max(price,appraisal);
+    const euros='€'+Math.round(limit).toLocaleString('en-US');
+    transfer.starterLimit=limit;
+    transfer.acquisitionYear=acquired.acquisitionYear;
+    if(ageBlank){
+      transfer.withheld=true;
+      transfer.starterEligible=false;
+      transfer.starterLine=STARTER_AGE_BLANK;
+      transfer.warning=STARTER_AGE_BLANK;
+    }else if(ageOut){
+      transfer.starterEligible=false;
+      transfer.starterLine=STARTER_AGE_RANGE;
+      transfer.warning=STARTER_AGE_RANGE;
+    }else if(acquired.undetermined&&priceOnly<=limit+.005){
+      transfer.starterEligible=false;
+      transfer.starterLine=STARTER_UNDETERMINED_STATUS;
+      transfer.warning=STARTER_UNDETERMINED_STATUS;
+      transfer.erfpachtNote='';
+    }else if(transfer.starterEligible!==true){
+      transfer.starterEligible=false;
+      transfer.starterLine=`Starter exemption value test fails: the home value is above ${euros}, so 2% is used.`;
+      transfer.warning=transfer.starterLine;
+    }else{
+      transfer.starterLine=`Starter exemption passes the ${euros} value test.`;
+    }
+  }
   transfer.taxableAcquisition=acquired;
 
   let nhgFee=0;
@@ -188,6 +223,9 @@ function calculatePurchase2026({
 
 const ERFPACHT_CANON_MULTIPLE=17;
 const ERFPACHT_STARTER_UNDETERMINED_NOTE='We can\'t tell whether the starter exemption applies, because it depends on the ground rent (erfpacht) details. This estimate uses the standard 2% transfer tax. Your notary can confirm.';
+const STARTER_AGE_BLANK='Enter an age to check the starter exemption.';
+const STARTER_AGE_RANGE='The starter exemption is for buyers aged 18 to 34 on the notary transfer date, so 2% is used.';
+const STARTER_UNDETERMINED_STATUS='Starter exemption can\'t be checked without the ground rent (erfpacht) details, so 2% is used. Your notary can confirm.';
 const ERFPACHT_INCLUDED_NOTE_2026='Includes 17 × your yearly ground rent in the value test (€555,000 limit in 2026).';
 const ERFPACHT_INCLUDED_NOTE_FROM_2027='Includes 17 × your yearly ground rent in the value test (€615,000 limit for transfers from 1 Jan 2027).';
 const ERFPACHT_ABOVE_STARTER_LIMIT_NOTE='Based on 17 × your yearly ground rent, the value is above the starter limit. The exemption may still apply if your notary calculates it differently. Check with your notary.';
@@ -463,5 +501,5 @@ function residentialNonMainProposalNote({transferTaxMode,notaryTransferDate,acqu
   return eightPercent&&year>=2027?TRANSFER_2027_NOTE:'';
 }
 
-return{RULES_2026,starterAcquisitionYear,starterLimitForAcquisitionYear,transferYear,resolveErfpachtCanon,starterPropertyValue,taxableAcquisitionValue,applyStarterWithErfpacht,jointAcquisitionTax,mortgageTabTransfer,residentialNonMainProposalNote,JOINT_INTRO,JOINT_UNAVAILABLE,JOINT_MANUAL_LABEL,JOINT_SHARE_RANGE,JOINT_SHARE_SUM,JOINT_AGE_REQUIRED,TRANSFER_2027_NOTE,ERFPACHT_CANON_MULTIPLE,ERFPACHT_STARTER_UNDETERMINED_NOTE,ERFPACHT_INCLUDED_NOTE_2026,ERFPACHT_INCLUDED_NOTE_FROM_2027,ERFPACHT_ABOVE_STARTER_LIMIT_NOTE,ERFPACHT_NOTARY_INCLUDED_NOTE_2026,ERFPACHT_NOTARY_INCLUDED_NOTE_FROM_2027,ERFPACHT_NOTARY_ABOVE_STARTER_LIMIT_NOTE,transferTax2026,nhg2026,ltv2026,calculatePurchase2026,starterEligibility2026,calculateScenarioPurchase2026};
+return{RULES_2026,starterAcquisitionYear,starterLimitForAcquisitionYear,transferYear,resolveErfpachtCanon,starterPropertyValue,taxableAcquisitionValue,applyStarterWithErfpacht,jointAcquisitionTax,mortgageTabTransfer,residentialNonMainProposalNote,JOINT_INTRO,JOINT_UNAVAILABLE,JOINT_MANUAL_LABEL,JOINT_SHARE_RANGE,JOINT_SHARE_SUM,JOINT_AGE_REQUIRED,TRANSFER_2027_NOTE,ERFPACHT_CANON_MULTIPLE,ERFPACHT_STARTER_UNDETERMINED_NOTE,STARTER_AGE_BLANK,STARTER_AGE_RANGE,STARTER_UNDETERMINED_STATUS,ERFPACHT_INCLUDED_NOTE_2026,ERFPACHT_INCLUDED_NOTE_FROM_2027,ERFPACHT_ABOVE_STARTER_LIMIT_NOTE,ERFPACHT_NOTARY_INCLUDED_NOTE_2026,ERFPACHT_NOTARY_INCLUDED_NOTE_FROM_2027,ERFPACHT_NOTARY_ABOVE_STARTER_LIMIT_NOTE,transferTax2026,nhg2026,ltv2026,calculatePurchase2026,starterEligibility2026,calculateScenarioPurchase2026};
 });

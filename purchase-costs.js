@@ -40,9 +40,10 @@ details.innerHTML=`
   <summary>Edit estimated purchase costs and 2026 rules</summary>
   <div class="inner-fold-body">
     <p class="subsection-copy">Transfer tax is calculated from the settings below. NHG is not checked on this tab. Other costs remain editable planning inputs.</p>
-    <p class="subsection-copy">For 2027, only one confirmed change is included: the €615,000 starter exemption limit (for notary transfers from 1 Jan 2027). Other figures for 2027 and later, including tax and NHG limits, keep their 2026 values. The Hillen deduction follows its planned yearly reduction.</p>
+    <p class="subsection-copy">For 2027, only one confirmed change is included on this tab: the €615,000 starter exemption limit (for notary transfers from 1 Jan 2027). Other figures for 2027 and later keep their 2026 values. The Hillen deduction follows its planned yearly reduction.</p>
     <div class="grid3 advanced-grid" id="purchaseRuleGrid">
       <div class="field"><label for="purchaseTransferTaxMode">Transfer-tax treatment</label><select id="purchaseTransferTaxMode"><option value="main" selected>Main residence · 2%</option><option value="starter">Starter exemption · 0% if eligible</option><option value="other-home">Residential property, not main residence · 8%</option><option value="other-real-estate">Other real estate · 10.4%</option><option value="manual">Manual amount</option></select><p class="inline">Starter exemption assumes you are 18–34, will use the home as your main residence, have not used the exemption before, and the full home value is ≤ €555,000.</p></div>
+      <div class="field hidden" id="purchaseStarterAgeField"><label for="purchaseStarterAge">Your age on the notary transfer date</label><input id="purchaseStarterAge" type="number" min="0" max="120" step="1" value=""><p class="inline" id="purchaseStarterAgeHelp">The starter exemption is for buyers aged 18 to 34 on the notary transfer date.</p></div>
       <div class="field"><label for="purchaseAppraisedValue">Estimated market / appraised value</label><input id="purchaseAppraisedValue" type="number" min="0" step="1000" value="350000"><p class="inline">Defaults to house price until you edit it. Used for the LTV planning check and NHG sanity check.</p></div>
       <div class="field"><label for="purchaseNhgMode">NHG</label><select id="purchaseNhgMode"><option value="none" selected>No NHG</option><option value="standard">Standard NHG · 2026 limit €470,000</option><option value="energy">NHG with qualifying energy measures · up to €498,200</option></select><p class="inline">The planner applies the 0.4% NHG fee when the simplified eligibility check passes. R6.6 decision-grade NHG checks stay on the Scenario tab.</p></div>
       <div class="field"><label for="purchaseGroundLease">Yearly ground rent (canon), €</label><input id="purchaseGroundLease" type="number" min="0" step="50" value="0"></div>
@@ -106,6 +107,7 @@ function sync(){
   const transferDate=document.getElementById('purchaseNotaryTransferDate')?.value||'';
   const acquisitionYear=transferDate?Number(transferDate.slice(0,4)):(Number.isFinite(planYear)?planYear:undefined);
   const notaryCanon=document.getElementById('purchaseGroundRentNotary')?.value;
+  const buying=document.getElementById('purchaseBuyingWith')?.value||'alone';
   const result=PR.calculatePurchase2026({
     housePrice:price,
     ownSavings:Math.max(0,Number(ownSavings?.value)||0),
@@ -119,11 +121,12 @@ function sync(){
     groundRentBoughtOff:document.getElementById('purchaseGroundRentBoughtOff')?.value==='yes',
     groundRentPerpetual:document.getElementById('purchaseGroundRentPerpetual')?.value||'dont-know',
     notaryCapitalisedCanon:notaryCanon,
-    notaryTransferDate:transferDate
+    notaryTransferDate:transferDate,
+    ...(buying==='alone'?{buyerAge:document.getElementById('purchaseStarterAge')?.value??''}:{})
   });
 
-  const buying=document.getElementById('purchaseBuyingWith')?.value||'alone';
   document.getElementById('purchaseJointBuyers')?.classList.toggle('hidden',buying!=='one');
+  document.getElementById('purchaseStarterAgeField')?.classList.toggle('hidden',!(transferMode.value==='starter'&&buying==='alone'));
   const shareRaw=document.getElementById('purchaseBuyerAShare')?.value;
   const shareA=shareRaw===''||shareRaw==null?NaN:Number(shareRaw);
   const readout=document.getElementById('purchaseBuyerBShareReadout');
@@ -167,6 +170,12 @@ function sync(){
       transferInput.value=String(Math.round(tab.amount*100)/100);
       transferAmount=tab.amount;
     }
+  }else if(result.transferTax.withheld){
+    delete transferInput.dataset.jointManual;
+    if(transferFieldLabel)transferFieldLabel.textContent='Transfer tax';
+    transferInput.disabled=true;
+    transferInput.value='';
+    transferAmount=0;
   }else{
     delete transferInput.dataset.jointManual;
     if(transferFieldLabel)transferFieldLabel.textContent='Transfer tax';
@@ -188,21 +197,25 @@ function sync(){
       ?'Starter exemption assumes you are 18–34, will use the home as your main residence, have not used the exemption before, and the full home value is ≤ €555,000.'
       :`Starter exemption assumes you are 18–34, will use the home as your main residence, have not used the exemption before, and the full home value is ≤ €${starterLimit.toLocaleString('en-US')} in ${starterYear}.`;
   }
-  const transferLabel=transferMode.value==='starter'
+  const transferLabel=result.transferTax.starterLine
+    ||(transferMode.value==='starter'
     ?(result.transferTax.starterEligible?`Starter exemption passes the €${starterLimit.toLocaleString('en-US')} value test.`:'Starter exemption value test fails; 2% is used.')
     :transferMode.value==='main'?'Main-residence transfer tax: 2%.'
     :transferMode.value==='other-home'?'Residential property not used as the main residence: 8%.'
     :transferMode.value==='other-real-estate'?'Other real estate transfer tax: 10.4%.'
-    :'Manual transfer-tax amount.';
+    :'Manual transfer-tax amount.');
   const ltvText=result.appraisedValue>0
     ?`Estimated LTV: <strong>${pct(result.ltv.percentage)}</strong> of entered market value${result.ltv.overStandardLimit?' · above the normal 100% LTV limit.':' · within the normal 100% LTV limit.'}`
     :'Enter an appraised value for an LTV check.';
   let nhgText='NHG not selected.';
-  // PENDING FEMKE WORDING REVIEW
-  if(result.nhg.enabled)nhgText='NHG is unavailable here; use the Scenario purchase-rule section.';
+  if(result.nhg.enabled)nhgText='NHG is not checked on this tab, so no NHG fee is included. For the NHG check, use "Scenario purchase rules and tax assumptions" on the Scenarios tab.';
   const proposal=PR.residentialNonMainProposalNote({transferTaxMode:transferMode.value,notaryTransferDate:transferDate,acquisitionYear});
-  status.classList.toggle('warn',Boolean(result.ltv.warning||result.transferTax.warning||proposal||jointText));
-  status.innerHTML=`<strong>2026 purchase-rule check</strong><br>${transferLabel}<br>${result.transferTax.erfpachtNote?`${result.transferTax.erfpachtNote}<br>`:''}${proposal?`${proposal}<br>`:''}${jointText?`${jointText}<br>`:''}${ltvText}<br>${nhgText}<br><span>This is a planning screen, not an affordability or lender-acceptance decision. NHG also depends on the actual valuation, loan purpose and full NHG conditions.</span>`;
+  const needsNotary=tab.manual&&tab.automatic===false;
+  status.classList.toggle('warn',Boolean(result.ltv.warning||result.transferTax.warning||proposal||jointText||result.transferTax.withheld));
+  const opener=needsNotary?'Transfer tax: enter the amount from your notary.<br>':'';
+  const labelLine=needsNotary?'':`${transferLabel}<br>`;
+  const erfpachtLine=result.transferTax.starterLine?'':(result.transferTax.erfpachtNote?`${result.transferTax.erfpachtNote}<br>`:'');
+  status.innerHTML=`${opener}<strong>2026 purchase-rule check</strong><br>${labelLine}${erfpachtLine}${proposal?`${proposal}<br>`:''}${jointText?`${jointText}<br>`:''}${ltvText}<br>${nhgText}<br><span>This is a planning screen, not an affordability or lender-acceptance decision. NHG also depends on the actual valuation, loan purpose and full NHG conditions.</span>`;
   totalInput.dispatchEvent(new Event('input',{bubbles:true}));
 }
 
@@ -216,7 +229,7 @@ housePrice?.addEventListener('input',sync);
 housePrice?.addEventListener('change',sync);
 ownSavings?.addEventListener('input',sync);
 ownSavings?.addEventListener('change',sync);
-['startYear','purchaseGroundLease','purchaseGroundRentBoughtOff','purchaseGroundRentPerpetual','purchaseGroundRentNotary','purchaseNotaryTransferDate','purchaseBuyingWith','purchaseStarterMainResidence','purchaseBuyerAShare','purchaseBuyerAAge','purchaseBuyerAMain','purchaseBuyerAUsed','purchaseBuyerBAge','purchaseBuyerBMain','purchaseBuyerBUsed'].forEach(id=>{
+['startYear','purchaseGroundLease','purchaseGroundRentBoughtOff','purchaseGroundRentPerpetual','purchaseGroundRentNotary','purchaseNotaryTransferDate','purchaseBuyingWith','purchaseStarterMainResidence','purchaseStarterAge','purchaseBuyerAShare','purchaseBuyerAAge','purchaseBuyerAMain','purchaseBuyerAUsed','purchaseBuyerBAge','purchaseBuyerBMain','purchaseBuyerBUsed'].forEach(id=>{
   const el=document.getElementById(id);
   el?.addEventListener('input',sync);
   el?.addEventListener('change',sync);

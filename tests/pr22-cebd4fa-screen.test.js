@@ -153,11 +153,11 @@ test('R1 Mortgage tab has no offer-date field and does not say the NHG check fai
       const status=await page.locator('#purchaseRuleStatus').innerText();
       assert.equal(await page.locator('#purchaseBindingOfferDate').count(),0,`offer date still on the Mortgage tab at €${price}`);
       assert.doesNotMatch(status,/does not pass/i,`€${price}: ${status}`);
-      assert.match(status,/unavailable here/i);
+      assert.match(status,/NHG is not checked on this tab, so no NHG fee is included/);
     }
     assert.equal(await page.locator('#scenarioBindingOfferDateNew').count(),1);
     const fold=await page.locator('#purchaseCostDetails').innerText();
-    assert.match(fold,/only one confirmed change is included/);
+    assert.match(fold,/only one confirmed change is included on this tab/);
   }finally{
     await browser.close();
     server.close();
