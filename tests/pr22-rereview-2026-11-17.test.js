@@ -24,7 +24,7 @@ test('B1 main-home joint buyers with undetermined erfpacht pay 2%',()=>{
   });
   assert.equal(tab.automatic,true);
   assert.equal(Math.round(tab.amount),10000);
-  assert.match(tab.line,/standard 2% transfer tax/);
+  assert.doesNotMatch(tab.line,/We can't tell whether the starter exemption applies/);
 });
 
 test('P1 uses calculated own-use days and ignores a zero private-use field',()=>{

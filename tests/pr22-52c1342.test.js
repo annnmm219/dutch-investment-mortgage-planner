@@ -69,7 +69,8 @@ test('joint starter buyers use the same undetermined sentence, and €615,000 fr
     housePrice:500000,appraisedValue:500000,transferTaxMode:'main',buying:'one',acquisitionYear:2026,
     yearlyCanon:2000,groundRentPerpetual:'dont-know',buyers
   });
-  assert.match(main.line,/We can't tell whether the starter exemption applies/);
+  assert.equal(Math.round(main.amount),10000);
+  assert.doesNotMatch(main.line,/We can't tell whether the starter exemption applies/);
 });
 
 test('a 2027 value-test failure names the €615,000 limit',()=>{

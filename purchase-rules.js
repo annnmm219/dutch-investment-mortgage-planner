@@ -450,9 +450,10 @@ function jointPartLine(parts){
 function ageIsBlank(age){return age==null||(typeof age==='string'&&age.trim()==='')||!Number.isFinite(Number(age));}
 function shareIsInvalid(share){const n=Number(share);return !Number.isFinite(n)||n<0||n>100;}
 
-function jointBuyerRate(buyer,value,year,undetermined){
+function jointBuyerRate(buyer,value,year,undetermined,applyStarter=true){
   const main=buyer.mainHome!==false&&buyer.mainResidence!==false;
   if(!main)return{rate:RULES_2026.otherResidenceTransferTaxRate,eligible:false,mainHome:false};
+  if(applyStarter!==true)return{rate:RULES_2026.mainResidenceTransferTaxRate,eligible:false,mainHome:true};
   const limit=starterLimitForAcquisitionYear(year);
   const age=Number(buyer.age);
   const used=buyer.usedBefore===true||buyer.exemptionUnused===false;
@@ -470,7 +471,7 @@ function jointUnavailable(year,value,line,reason){
   return{available:false,automatic:false,manual:true,amount:null,label:JOINT_MANUAL_LABEL,line,intro:JOINT_INTRO,reason,acquisitionYear:year,wholeValue:value};
 }
 
-function jointAcquisitionTax({propertyValue=0,buyers=null,buyerCount=null,notaryTransferDate,acquisitionYear,sharesUnknown=false,undetermined=false,undeterminedNote=null}={}){
+function jointAcquisitionTax({propertyValue=0,buyers=null,buyerCount=null,notaryTransferDate,acquisitionYear,sharesUnknown=false,undetermined=false,undeterminedNote=null,applyStarter=true}={}){
   const year=transferYear({notaryTransferDate,acquisitionYear});
   const value=nonNegative(propertyValue);
   const count=buyerCount==null?(Array.isArray(buyers)?buyers.length:1):Number(buyerCount);
@@ -482,7 +483,7 @@ function jointAcquisitionTax({propertyValue=0,buyers=null,buyerCount=null,notary
   if(Math.abs(shareSum-100)>.05)return jointUnavailable(year,value,JOINT_SHARE_SUM,'shares');
   if(buyers.some(buyer=>ageIsBlank(buyer.age)))return jointUnavailable(year,value,JOINT_AGE_REQUIRED,'age');
   const parts=buyers.map(buyer=>{
-    const rated=jointBuyerRate(buyer,value,year,undetermined===true);
+    const rated=jointBuyerRate(buyer,value,year,undetermined===true,applyStarter===true);
     const share=Number(buyer.share);
     return{share,rate:rated.rate,eligible:rated.eligible,mainHome:rated.mainHome,amount:value*(share/100)*rated.rate};
   });
@@ -506,7 +507,7 @@ function mortgageTabTransfer(input={}){
   const acquired=taxableAcquisitionValue({price:input.housePrice,appraisal:input.appraisedValue,yearlyCanon:input.yearlyCanon,boughtOff:input.groundRentBoughtOff===true,perpetual:input.groundRentPerpetual||'dont-know',notaryAmount:input.notaryCapitalisedCanon,notaryTransferDate:input.notaryTransferDate,acquisitionYear:input.acquisitionYear});
   if(buying==='one'){
     const ground=mode==='starter'?starterGroundRentStatus(acquired,input.housePrice,input.appraisedValue):null;
-    const joint=jointAcquisitionTax({propertyValue:acquired.transferTaxBase,buyers:input.buyers,notaryTransferDate:input.notaryTransferDate,acquisitionYear:acquired.acquisitionYear,undetermined:acquired.undetermined&&(mode==='starter'||mode==='main'),undeterminedNote:mode==='starter'?'':null});
+    const joint=jointAcquisitionTax({propertyValue:acquired.transferTaxBase,buyers:input.buyers,notaryTransferDate:input.notaryTransferDate,acquisitionYear:acquired.acquisitionYear,undetermined:acquired.undetermined&&(mode==='starter'||mode==='main'),undeterminedNote:mode==='starter'||mode==='main'?'':null,applyStarter:mode==='starter'});
     if(!joint.available)return{automatic:false,manual:true,amount:null,label:JOINT_MANUAL_LABEL,line:joint.line,intro:joint.intro};
     return{automatic:true,manual:false,amount:joint.amount,label:'Transfer tax',line:`${joint.intro} ${joint.line}${joint.proposalNote?` ${joint.proposalNote}`:''}`,note:mode==='starter'?'':joint.note,proposalNote:joint.proposalNote,starterLine:ground?ground.line:'',joint};
   }
