@@ -88,7 +88,7 @@ test('approved short notices keep their full text behind named info buttons',()=
   const html=read('index.html');
   assert.match(html,/This planner doesn't check what a lender would let you borrow\. Ask a lender or an AFM-licensed adviser\./);
   assert.match(html,/aria-label="More about borrowing limits"/);
-  assert.match(html,/aria-label="More about the proposed Box 3 law"/);
+  assert.match(html,/aria-label="More about the adopted Box 3 bills"/);
   assert.match(read('scenario-engine.js'),/Start blank\./);
   assert.match(read('scenario-engine.js'),/Enter new values here\./);
   assert.match(read('box1-2026-ui.js'),/Include own-home tax effect/);

@@ -94,12 +94,14 @@ test('F-01 current Box 3 actual return includes gross rent and 2026 5.06% privat
   assert.ok(b.A.invest>a.A.invest,'received rent should remain a real cash inflow, not tax-only income');
 });
 
-test('F-02 proposed or transition Box 3 is blocked for non-main property until real-estate branch is implemented',()=>{
+test('F-02 future and transition Box 3 are blocked for non-main property',()=>{
+  const reason='Tax-adjusted non-main-property scenarios are unavailable for adopted/transition Box 3 because the adopted framework (passed by the Eerste Kamer on 15 Dec 2026; awaiting Royal Assent, Staatsblad publication and commencement decree) uses an asset-specific real-estate and financial-instrument structure that this 2026 release does not model.';
   for(const mode of ['future','transition']){
     const c=purchaseConfig({box3:{mode},purchaseRules:{propertyUse:'non-main',transferTaxMode:'other-home',starterMainResidence:false,grossRentalIncomeAnnual:0,privateUseDays:0}});
     const r=SC.runScenario(c);
     assert.equal(r.valid,false);
-    assert.match(r.reason,/real-estate-specific|non-main-property.*unavailable|proposed\/transition/i);
+    assert.match(r.reason,/unavailable/i);
+    assert.deepEqual(S10.validateStage10Config(c),{valid:false,reason});
   }
 });
 

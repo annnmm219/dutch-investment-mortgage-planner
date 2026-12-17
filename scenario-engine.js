@@ -191,7 +191,7 @@ function normalize(config={}){
   const months=Math.max(1,Math.round(Number(config.months)||((Number(config.horizonYears)||10)*12)));
   const rawBox3=config.box3||{};
   const box3={
-    mode:rawBox3.mode||'none',
+    mode:rawBox3.mode??config.box3Mode??'none',
     taxPartners:FC.clamp(Number(rawBox3.taxPartners)||1,1,2),
     paySource:['savings','portfolio','external'].includes(rawBox3.paySource)?rawBox3.paySource:'savings',
     currentTaxRate:Number(rawBox3.currentTaxRate??POLICY.box3.taxRate),
@@ -209,11 +209,7 @@ function normalize(config={}){
     debtInterestPct:Number(rawBox3.debtInterestPct)||0,
     debtMonthlyRepayment:nonNegative(rawBox3.debtMonthlyRepayment??rawBox3.box3DebtMonthlyRepayment),
     debtRepaymentSource:rawBox3.debtRepaymentSource==='savings'?'savings':'external',
-    debtFallbackDestination:['invest','savings','consume'].includes(rawBox3.debtFallbackDestination??rawBox3.box3DebtFallbackDestination)?(rawBox3.debtFallbackDestination??rawBox3.box3DebtFallbackDestination):'invest',
-    futureStart:Number(rawBox3.futureStart)||POLICY.futureBox3Proposal.startYear,
-    futureTaxRate:Number(rawBox3.futureTaxRate??POLICY.futureBox3Proposal.taxRate),
-    futureExempt:nonNegative(rawBox3.futureExempt??POLICY.futureBox3Proposal.exempt),
-    futureLossThreshold:nonNegative(rawBox3.futureLossThreshold??POLICY.futureBox3Proposal.lossThreshold)
+    debtFallbackDestination:['invest','savings','consume'].includes(rawBox3.debtFallbackDestination??rawBox3.box3DebtFallbackDestination)?(rawBox3.debtFallbackDestination??rawBox3.box3DebtFallbackDestination):'invest'
   };
   const rawTax=config.tax||{};
   const tax={
@@ -365,11 +361,7 @@ function investment(S,{initialPortfolio=S.startPortfolio,flows=[],startingSaving
     debtInterestPct:S.box3.debtInterestPct,
     box3DebtMonthlyRepayment:S.box3.debtMonthlyRepayment,
     debtRepaymentSource:S.box3.debtRepaymentSource,
-    box3DebtFallbackDestination:S.box3.debtFallbackDestination,
-    futureStart:S.box3.futureStart,
-    futureTaxRate:S.box3.futureTaxRate,
-    futureExempt:S.box3.futureExempt,
-    futureLossThreshold:S.box3.futureLossThreshold
+    box3DebtFallbackDestination:S.box3.debtFallbackDestination
   });
   return{
     wealth:x.householdComparableWealth,
@@ -447,6 +439,10 @@ function addFlows(a=[],b=[]){
 }
 
 function runScenario(config={}){
+  if(!FC.isBox3ModeSupported(config.box3?.mode??config.box3Mode??'none'))return{
+    valid:false,status:'box3-not-estimable',taxAdjustedComparableAvailable:false,
+    reason:FC.BOX3_UNAVAILABLE_REASON
+  };
   const S=normalize(config),owner=ownerCosts(S);
   let A,B,note='',cashA=[],cashB=[],sourcesAndUses=null;
 
@@ -536,7 +532,7 @@ if(typeof window!=='undefined'&&window.document){(()=>{
 'use strict';
 const FC=window.FinanceCore,SC=window.ScenarioCore,PR=window.PurchaseRules,OI=window.OutputIntegrity,II=window.InputIntegrity,POLICY=window.Policy2026&&window.Policy2026.VALUES;
 if(!FC||!SC||!PR||!OI||!II||!POLICY)throw new Error('FinanceCore, PurchaseRules, OutputIntegrity, InputIntegrity, Policy2026 and ScenarioCore must load before scenario UI');
-const B3=POLICY.box3,F3=POLICY.futureBox3Proposal,DEDUCTION_CAP_PCT=POLICY.box1.ownHomeDeductionMaxRate*100;
+const B3=POLICY.box3,DEDUCTION_CAP_PCT=POLICY.box1.ownHomeDeductionMaxRate*100;
 const $=id=>document.getElementById(id);
 const clamp=FC.clamp;
 const num=(id,d=0)=>{const el=$(id);if(!el)return d;const v=Number(el.value);return Number.isFinite(v)?v:d};
@@ -609,7 +605,7 @@ startingCard.innerHTML=`<div class="section-head"><div><p class="section-label">
   <div class="field"><label for="scenarioStartPortfolioFresh">Current investment portfolio <span class="scenario-source-tag" data-source-for="scenarioStartPortfolioFresh"></span></label><input id="scenarioStartPortfolioFresh" type="number" min="0" step="100" placeholder="Enter 0 if none"></div>
   <div class="field"><label for="scenarioStartSavingsFresh">Savings and cash <span class="scenario-source-tag" data-source-for="scenarioStartSavingsFresh"></span></label><input id="scenarioStartSavingsFresh" type="number" min="0" step="100" placeholder="Enter 0 if none"></div>
   <div class="field"><label for="scenarioStartDebtFresh">Box 3 debt <span class="scenario-source-tag" data-source-for="scenarioStartDebtFresh"></span></label><input id="scenarioStartDebtFresh" type="number" min="0" step="100" placeholder="Enter 0 if none"></div>
-  <div class="field"><label for="scenarioBox3ModeFresh">Box 3 treatment <span class="scenario-source-tag" data-source-for="scenarioBox3ModeFresh"></span></label><select id="scenarioBox3ModeFresh"><option value="none">Ignore Box 3 tax</option><option value="current" selected>2026 rules throughout</option><option value="transition">2026 rules, then proposed new rules (not law)</option><option value="future">Proposed new rules throughout (not law)</option></select></div>
+  <div class="field"><label for="scenarioBox3ModeFresh">Box 3 treatment <span class="scenario-source-tag" data-source-for="scenarioBox3ModeFresh"></span></label><select id="scenarioBox3ModeFresh"><option value="none">Ignore Box 3 tax</option><option value="current" selected>2026 rules throughout</option><option value="transition" disabled>Transition rules unavailable</option><option value="future" disabled>Future rules unavailable</option></select></div>
   <div class="field"><label for="scenarioTaxPartnersFresh">Taxpayers / fiscal partners <span class="scenario-source-tag" data-source-for="scenarioTaxPartnersFresh"></span></label><select id="scenarioTaxPartnersFresh"><option value="1" selected>1 person</option><option value="2">2 fiscal partners</option></select></div>
   <div class="field"><label for="scenarioBox3PaySourceFresh">Pay Box 3 tax from <span class="scenario-source-tag" data-source-for="scenarioBox3PaySourceFresh"></span></label><select id="scenarioBox3PaySourceFresh"><option value="savings" selected>Savings / cash</option><option value="portfolio">Investment portfolio</option><option value="external">External cash flow</option></select></div>
   <div class="field"><label for="scenarioSavingsReturnFresh">Expected effective annual savings yield % <span class="scenario-source-tag" data-source-for="scenarioSavingsReturnFresh"></span></label><input id="scenarioSavingsReturnFresh" type="number" min="-10" max="30" step="0.1" value="2"></div>
@@ -629,7 +625,7 @@ startingCard.innerHTML=`<div class="section-head"><div><p class="section-label">
   <div class="field scenario-tax-eligibility"><label for="scenarioHraYearsFresh">Mortgage-interest deduction remaining, years <span class="scenario-source-tag" data-source-for="scenarioHraYearsFresh"></span></label><input id="scenarioHraYearsFresh" type="number" min="0" max="30" step="1" placeholder="Required"></div>
   <div class="field scenario-tax-eligibility"><label for="scenarioQualifyingDebtFresh">Mortgage qualifying as Box 1 debt % <span class="scenario-source-tag" data-source-for="scenarioQualifyingDebtFresh"></span></label><input id="scenarioQualifyingDebtFresh" type="number" min="0" max="100" step="1" placeholder="Required"></div>
 </div>
-<details class="inner-fold"><summary>Advanced Box 3 settings</summary><div class="inner-fold-body"><p class="subsection-copy">Statutory 2026 values are labelled calculator rules. Imported custom values remain editable.</p><div class="grid4 advanced-grid">
+<details class="inner-fold"><summary>Advanced Box 3 settings</summary><div class="inner-fold-body"><p class="subsection-copy">The 2026 rules option holds the 2026 tax parameters constant throughout the comparison. Future rules and the transition are unavailable.</p><div class="grid4 advanced-grid">
   <div class="field"><label for="scenarioCurrentTaxRateFresh">2026 Box 3 tax rate %</label><input id="scenarioCurrentTaxRateFresh" type="number" min="0" max="100" step="0.1" value="${B3.taxRate*100}"></div>
   <div class="field"><label for="scenarioCurrentAllowanceFresh">2026 allowance per person</label><input id="scenarioCurrentAllowanceFresh" type="number" min="0" step="100" value="${B3.allowancePerPerson}"></div>
   <div class="field"><label for="scenarioInvestmentNotionalFresh">2026 deemed return, investments %</label><input id="scenarioInvestmentNotionalFresh" type="number" min="0" max="30" step="0.01" value="${B3.investmentDeemedRate*100}"></div>
@@ -642,10 +638,6 @@ startingCard.innerHTML=`<div class="section-head"><div><p class="section-label">
   <p class="inline" id="scenarioPeildatumLine">Box 3 uses what you owned and owed on 1 January. A home or investment you buy later in January counts from 1 January next year. One you sell later in January still counts this year. Enter your 1 January values from before the purchase or sale.</p>
   <div class="field"><label for="scenarioDebtRepaymentFresh">Monthly Box 3 debt repayment</label><input id="scenarioDebtRepaymentFresh" type="number" min="0" step="50" value="0"></div>
   <div class="field"><label for="scenarioDebtRepaymentSourceFresh">Debt repayment source</label><select id="scenarioDebtRepaymentSourceFresh"><option value="external" selected>External cash flow</option><option value="savings">Savings</option></select></div>
-  <div class="field"><label for="scenarioFutureStartFresh">Assumed start year of the proposed rules</label><input id="scenarioFutureStartFresh" type="number" min="2028" max="2100" step="1" value="${F3.startYear}"><p class="inline">Not settled. The version passed by the Tweede Kamer on 12 Nov 2026 starts on 1 January 2029. The Eerste Kamer has not voted. You can change this year.</p></div>
-  <div class="field"><label for="scenarioFutureTaxRateFresh">Proposed tax rate %</label><input id="scenarioFutureTaxRateFresh" type="number" min="0" max="100" step="0.1" value="${F3.taxRate*100}"></div>
-  <div class="field"><label for="scenarioFutureExemptFresh">Proposed exempt result</label><input id="scenarioFutureExemptFresh" type="number" min="0" step="100" value="${F3.exempt}"></div>
-  <div class="field"><label for="scenarioFutureLossFresh">Proposed loss threshold</label><input id="scenarioFutureLossFresh" type="number" min="0" step="100" value="${F3.lossThreshold}"></div>
 </div></div></details>`;
 engine.querySelector('.scenario-builder').insertAdjacentElement('afterend',startingCard);
 
@@ -689,7 +681,6 @@ function plannerBox3(){
     firstJan1Portfolio:Math.max(0,num('firstJan1Portfolio',0)),firstJan1Savings:optional('firstJan1Savings'),firstJan1Debt:optional('firstJan1Debt'),
     savings:Math.max(0,num('box3Savings',0)),debt:Math.max(0,num('box3Debt',0)),savingsReturnPct:clamp(num('box3SavingsReturn',2),-10,30),debtInterestPct:clamp(num('box3DebtInterest',4),0,30),
     debtMonthlyRepayment:Math.max(0,num('box3DebtMonthlyRepayment',0)),debtRepaymentSource:$('box3DebtRepaymentSource')?.value==='savings'?'savings':'external',
-    futureStart:clamp(num('futureStart',F3.startYear),2028,2100),futureTaxRate:clamp(num('futureTaxRate',F3.taxRate*100),0,100)/100,futureExempt:Math.max(0,num('futureExempt',F3.exempt)),futureLossThreshold:Math.max(0,num('futureLossThreshold',F3.lossThreshold))
   };
 }
 
@@ -701,7 +692,6 @@ function scenarioBox3(){
     firstJan1Portfolio:Math.max(0,num('scenarioFirstJan1PortfolioFresh',0)),firstJan1Savings:optional('scenarioFirstJan1SavingsFresh'),firstJan1Debt:optional('scenarioFirstJan1DebtFresh'),
     savings:Math.max(0,num('scenarioStartSavingsFresh',0)),debt:Math.max(0,num('scenarioStartDebtFresh',0)),savingsReturnPct:clamp(num('scenarioSavingsReturnFresh',2),-10,30),debtInterestPct:clamp(num('scenarioDebtInterestFresh',4),0,30),
     debtMonthlyRepayment:Math.max(0,num('scenarioDebtRepaymentFresh',0)),debtRepaymentSource:$('scenarioDebtRepaymentSourceFresh')?.value==='savings'?'savings':'external',
-    futureStart:clamp(num('scenarioFutureStartFresh',F3.startYear),2028,2100),futureTaxRate:clamp(num('scenarioFutureTaxRateFresh',F3.taxRate*100),0,100)/100,futureExempt:Math.max(0,num('scenarioFutureExemptFresh',F3.exempt)),futureLossThreshold:Math.max(0,num('scenarioFutureLossFresh',F3.lossThreshold))
   };
 }
 
@@ -731,7 +721,7 @@ function setSourceTags(label){document.querySelectorAll('.scenario-source-tag').
 function applyPlannerSnapshot(){
   const x=plannerSnapshot(),b=x.box3,t=x.tax;
   setScenarioValue('scenarioStartMonthFresh',x.startMonth);setScenarioValue('scenarioStartYearFresh',x.startYear);setScenarioValue('scenarioReturnNew',x.investmentReturnPct);setScenarioValue('scenarioStartPortfolioFresh',x.startPortfolio);setScenarioValue('scenarioStartSavingsFresh',b.savings);setScenarioValue('scenarioStartDebtFresh',b.debt);setScenarioValue('scenarioBox3ModeFresh',b.mode);setScenarioValue('scenarioTaxPartnersFresh',b.taxPartners);setScenarioValue('scenarioBox3PaySourceFresh',b.paySource);setScenarioValue('scenarioSavingsReturnFresh',b.savingsReturnPct);setScenarioValue('scenarioDebtInterestFresh',b.debtInterestPct);
-  setScenarioValue('scenarioCurrentTaxRateFresh',b.currentTaxRate*100);setScenarioValue('scenarioCurrentAllowanceFresh',b.currentAllowance);setScenarioValue('scenarioInvestmentNotionalFresh',b.currentNotional*100);setScenarioValue('scenarioSavingsNotionalFresh',b.currentSavingsNotional*100);setScenarioValue('scenarioDebtNotionalFresh',b.currentDebtNotional*100);setScenarioValue('scenarioDebtThresholdFresh',b.currentDebtThreshold);setScenarioValue('scenarioDebtRepaymentFresh',b.debtMonthlyRepayment);setScenarioValue('scenarioDebtRepaymentSourceFresh',b.debtRepaymentSource);setScenarioValue('scenarioFutureStartFresh',b.futureStart);setScenarioValue('scenarioFutureTaxRateFresh',b.futureTaxRate*100);setScenarioValue('scenarioFutureExemptFresh',b.futureExempt);setScenarioValue('scenarioFutureLossFresh',b.futureLossThreshold);setScenarioValue('scenarioFirstJan1PortfolioFresh',b.firstJan1Portfolio);if(b.firstJan1Savings!=null)setScenarioValue('scenarioFirstJan1SavingsFresh',b.firstJan1Savings);if(b.firstJan1Debt!=null)setScenarioValue('scenarioFirstJan1DebtFresh',b.firstJan1Debt);
+  setScenarioValue('scenarioCurrentTaxRateFresh',b.currentTaxRate*100);setScenarioValue('scenarioCurrentAllowanceFresh',b.currentAllowance);setScenarioValue('scenarioInvestmentNotionalFresh',b.currentNotional*100);setScenarioValue('scenarioSavingsNotionalFresh',b.currentSavingsNotional*100);setScenarioValue('scenarioDebtNotionalFresh',b.currentDebtNotional*100);setScenarioValue('scenarioDebtThresholdFresh',b.currentDebtThreshold);setScenarioValue('scenarioDebtRepaymentFresh',b.debtMonthlyRepayment);setScenarioValue('scenarioDebtRepaymentSourceFresh',b.debtRepaymentSource);setScenarioValue('scenarioFirstJan1PortfolioFresh',b.firstJan1Portfolio);if(b.firstJan1Savings!=null)setScenarioValue('scenarioFirstJan1SavingsFresh',b.firstJan1Savings);if(b.firstJan1Debt!=null)setScenarioValue('scenarioFirstJan1DebtFresh',b.firstJan1Debt);
   setScenarioValue('scenarioMortgageBalanceFresh',x.mortgage.balance);setScenarioValue('scenarioMortgageRateFresh',x.mortgage.ratePct);setScenarioValue('scenarioMortgageYearsFresh',x.mortgage.years);setScenarioValue('scenarioMortgageMethodFresh',x.mortgageType);setScenarioValue('scenarioTaxTreatmentFresh',t.enabled===false?'none':t.calculationMode==='manual-rate'?'manual':'auto');setScenarioValue('scenarioIncomeFresh',t.box1IncomeBeforeOwnHome);setScenarioValue('scenarioWozFresh',t.wozValue);setScenarioValue('scenarioManualDeductionFresh',t.deductionRate*100);setScenarioValue('scenarioHraYearsFresh',t.hraRemainingMonths/12);setScenarioValue('scenarioQualifyingDebtFresh',t.qualifyingInterestFraction*100);
   setSourceTags('Imported snapshot');
 }
@@ -742,7 +732,7 @@ function clearPersonalScenarioFields(){
 
 function startFreshScenario(){
   clearPersonalScenarioFields();['scenarioFirstJan1PortfolioFresh','scenarioFirstJan1SavingsFresh','scenarioFirstJan1DebtFresh'].forEach(id=>{const el=$(id);if(el)el.value='';});
-  const defaults={scenarioStartMonthFresh:1,scenarioStartYearFresh:2026,scenarioHorizonNew:10,scenarioReturnNew:5,scenarioBox3ModeFresh:'current',scenarioTaxPartnersFresh:1,scenarioBox3PaySourceFresh:'savings',scenarioSavingsReturnFresh:2,scenarioDebtInterestFresh:4,scenarioMortgageMethodFresh:'annuity',scenarioTaxTreatmentFresh:'auto',scenarioManualDeductionFresh:DEDUCTION_CAP_PCT,scenarioCurrentTaxRateFresh:B3.taxRate*100,scenarioCurrentAllowanceFresh:B3.allowancePerPerson,scenarioInvestmentNotionalFresh:B3.investmentDeemedRate*100,scenarioSavingsNotionalFresh:B3.savingsDeemedRate*100,scenarioDebtNotionalFresh:B3.debtDeemedRate*100,scenarioDebtThresholdFresh:B3.debtThresholdPerPerson,scenarioDebtRepaymentFresh:0,scenarioDebtRepaymentSourceFresh:'external',scenarioFutureStartFresh:F3.startYear,scenarioFutureTaxRateFresh:F3.taxRate*100,scenarioFutureExemptFresh:F3.exempt,scenarioFutureLossFresh:F3.lossThreshold,scenarioHomeGrowthNew:2,scenarioRentGrowthNew:2.5,scenarioSellingCostNew:2,scenarioOwnerCostGrowthNew:2};
+  const defaults={scenarioStartMonthFresh:1,scenarioStartYearFresh:2026,scenarioHorizonNew:10,scenarioReturnNew:5,scenarioBox3ModeFresh:'current',scenarioTaxPartnersFresh:1,scenarioBox3PaySourceFresh:'savings',scenarioSavingsReturnFresh:2,scenarioDebtInterestFresh:4,scenarioMortgageMethodFresh:'annuity',scenarioTaxTreatmentFresh:'auto',scenarioManualDeductionFresh:DEDUCTION_CAP_PCT,scenarioCurrentTaxRateFresh:B3.taxRate*100,scenarioCurrentAllowanceFresh:B3.allowancePerPerson,scenarioInvestmentNotionalFresh:B3.investmentDeemedRate*100,scenarioSavingsNotionalFresh:B3.savingsDeemedRate*100,scenarioDebtNotionalFresh:B3.debtDeemedRate*100,scenarioDebtThresholdFresh:B3.debtThresholdPerPerson,scenarioDebtRepaymentFresh:0,scenarioDebtRepaymentSourceFresh:'external',scenarioHomeGrowthNew:2,scenarioRentGrowthNew:2.5,scenarioSellingCostNew:2,scenarioOwnerCostGrowthNew:2};
   Object.entries(defaults).forEach(([id,value])=>setScenarioValue(id,value));if($('scenarioOwnerItemizedNew'))$('scenarioOwnerItemizedNew').checked=false;setSourceTags('Entered here');
   ['scenarioStartMonthFresh','scenarioStartYearFresh','scenarioSavingsReturnFresh','scenarioDebtInterestFresh'].forEach(id=>{const tag=document.querySelector(`[data-source-for="${id}"]`);if(tag)tag.textContent='Calculator assumption';});
 }
@@ -864,6 +854,7 @@ function renderFunding(x){
 function budgetStatus(x){
   const input=$('scenarioMonthlyBudgetNew'),el=$('scenarioBudgetStatusNew');
   if(!input||String(input.value).trim()===''){el.classList.remove('warn');el.innerHTML='<strong>Comfortable housing cost not entered.</strong> This optional feasibility check does not affect the wealth comparison.';return 0;}
+  if(!x.valid){el.classList.remove('warn');el.textContent='Starting housing-cost check unavailable.';return 0;}
   const budget=Math.max(0,num('scenarioMonthlyBudgetNew',0)),gap=x.firstRequirement-budget;
   el.classList.toggle('warn',gap>.01);
   el.innerHTML=gap<=.01?`<strong>Starting housing-cost check passed.</strong> The higher starting requirement is ${fmt(x.firstRequirement)} against your ${fmt(budget)} comfortable limit.`:`<strong>Starting housing-cost warning.</strong> The higher starting requirement is ${fmt(x.firstRequirement)}/mo, ${fmt(gap)}/mo above your comfortable limit.`;
@@ -900,6 +891,7 @@ function renderReview(mode){
 function renderInvalidInputs(mode,report){
   const reason=II.summary(report),canonical=OI.canonicalComparisonResult({valid:false,status:'invalid-input',reason},{mode}),model=OI.comparisonOutputModel(canonical),A=canonical.strategies.A,B=canonical.strategies.B,verdict=$('scenarioVerdictNew');
   window.__DIMP_CANONICAL_COMPARISON=canonical;
+  $('scenarioTaxNoteNew').textContent='';
   window.__DIMP_ACTIVE_SCENARIO_CONFIG=null;
   card($('strategyAResultNew'),A,false,false);card($('strategyBResultNew'),B,false,false);
   verdict.classList.add('invalid');verdict.innerHTML=`<strong>${model.title}</strong><span> ${model.detail}</span>`;
@@ -909,6 +901,7 @@ function renderInvalidInputs(mode,report){
 function updateEngine(){
   visibility();const mode=$('comparisonType').value;renderReview(mode);if(!scenarioSourceMode){renderInvalidInputs(mode,{valid:false,errors:[{message:'Choose whether to use existing planner data or start fresh.'}]});return;}const report=scenarioInputReport(mode);if(!report.valid){renderInvalidInputs(mode,report);return;}const activeConfig=config();window.__DIMP_ACTIVE_SCENARIO_CONFIG=activeConfig;const x=SC.runScenario(activeConfig),gap=budgetStatus(x),verdict=$('scenarioVerdictNew'),years=clamp(num('scenarioHorizonNew',10),1,40),returnPct=clamp(num('scenarioReturnNew',5),-30,30),canonical=OI.canonicalComparisonResult(x,{mode,years,returnPct,budgetGap:gap}),model=OI.comparisonOutputModel(canonical),A=canonical.strategies.A,B=canonical.strategies.B;renderFunding(canonical);
   window.__DIMP_CANONICAL_COMPARISON=canonical;
+  $('scenarioTaxNoteNew').textContent='';
   if(!canonical.valid){card($('strategyAResultNew'),A,false,false);card($('strategyBResultNew'),B,false,false);verdict.classList.add('invalid');verdict.innerHTML=`<strong>${model.title}</strong><span> ${model.detail}</span>`;$('scenarioBreakdownBodyNew').innerHTML='';$('sensitivityBodyNew').innerHTML='';$('sensitivitySummaryNew').innerHTML='<strong>Sensitivity unavailable.</strong> Resolve the comparison inputs first.';return;}
   verdict.classList.remove('invalid');card($('strategyAResultNew'),A,canonical.outcome==='A',true);card($('strategyBResultNew'),B,canonical.outcome==='B',true);
   verdict.innerHTML=`<strong>${model.title}</strong><span> ${model.detail}</span>${canonical.note?`<small>${canonical.note}</small>`:''}${gap>.01?`<small class="scenario-budget-warning">Starting housing-cost warning: the higher strategy exceeds your comfortable limit by ${fmt(gap)}.</small>`:''}`;

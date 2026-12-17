@@ -4,13 +4,13 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const Gate=require('../logic-integrity-ui.js');
 
-function fresh(){
+function fresh(decorated=true){
   delete require.cache[require.resolve('../finance-core.js')];
   delete require.cache[require.resolve('../scenario-engine.js')];
   const FC=require('../finance-core.js');
-  Gate.decorateFinanceCore(FC);
+  if(decorated)Gate.decorateFinanceCore(FC);
   const SC=require('../scenario-engine.js');
-  Gate.decorateScenarioCore(SC);
+  if(decorated)Gate.decorateScenarioCore(SC);
   return{FC,SC};
 }
 
@@ -94,18 +94,44 @@ test('a mid-year purchase uses one common historical Jan 1 snapshot for buyer an
   approx(scenario.B.box3,417.68,.02,'renter first-year Box 3');
 });
 
-test('proposed actual-return tax is not presented as zero for a partial year',()=>{
+test('direct and decorated entry points gate legacy Box 3 modes before computing tax',()=>{
+  for(const decorated of [false,true]){
+    const {FC,SC}=fresh(decorated);
+    for(const mode of ['future','transition']){
+      for(const [startYear,startMonth,months] of [[2026,1,12],[2026,7,18],[2027,1,12],[2029,1,12]]){
+        const period={startYear,startMonth};
+        const config={...period,box3Mode:mode,annualReturnPct:5};
+        const flow=FC.simulateInvestmentFlows({...config,initialPortfolio:120000,flows:Array(months).fill(0)});
+        const plan=FC.simulatePlan({...config,startPortfolio:120000,phases:[{years:months/12}]});
+        for(const result of [flow,plan]){
+          assert.equal(result.taxAdjustedComparableAvailable,false);
+          assert.equal(result.taxStatus,'not-estimable');
+          assert.equal(result.totalTax,null);
+          assert.equal(result.unsettledTaxEstimate,null);
+          assert.equal(result.householdComparableWealth,null);
+          assert.match(result.taxBlockReason,/unavailable.*classified asset ledger/i);
+        }
+        const comparison=SC.runScenario(baseScenario({...period,months,horizonYears:months/12,box3:currentBox3({mode})}));
+        assert.equal(comparison.valid,false);
+        assert.match(comparison.reason,/unavailable.*classified asset ledger/i);
+      }
+    }
+  }
+});
+
+test('none and the held-flat 2026 rule sensitivity continue through later plan years',()=>{
   const {FC,SC}=fresh();
-  const flow=FC.simulateInvestmentFlows({initialPortfolio:120000,flows:Array(6).fill(0),annualReturnPct:0,startYear:2026,startMonth:7,
-    box3Mode:'future',firstJan1Portfolio:100000,firstJan1Savings:0,firstJan1Debt:0});
-  assert.equal(flow.taxStatus,'not-estimable');
-  assert.equal(flow.totalTax,null);
-  assert.equal(flow.unsettledTaxEstimate,null);
-  assert.equal(flow.householdComparableWealth,null);
-  const scenario=SC.runScenario(baseScenario({box3:{...currentBox3(),mode:'future',firstJan1Portfolio:0,firstJan1Savings:0,firstJan1Debt:0}}));
-  assert.equal(scenario.valid,false);
-  assert.equal(scenario.status,'box3-not-estimable');
-  assert.match(scenario.reason,/cannot be estimated|unavailable/i);
+  const config={initialPortfolio:120000,flows:Array(24).fill(0),annualReturnPct:5,startYear:2026,startMonth:1};
+  const noTax=FC.simulateInvestmentFlows({...config,box3Mode:'none'});
+  const current=FC.simulateInvestmentFlows({...config,box3Mode:'current'});
+  assert.equal(noTax.totalTax,0);
+  assert.ok(current.totalTax>0);
+  assert.equal(current.yearBuckets[2026].regime,'current');
+  assert.equal(current.yearBuckets[2027].regime,'current');
+  for(const mode of ['none','current']){
+    const comparison=SC.runScenario(baseScenario({startMonth:1,months:24,horizonYears:2,box3:currentBox3({mode})}));
+    assert.equal(comparison.valid,true,comparison.reason);
+  }
 });
 
 test('new purchase mortgage over 30 years cannot receive default HRA',()=>{

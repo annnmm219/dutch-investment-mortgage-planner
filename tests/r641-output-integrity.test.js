@@ -4,12 +4,13 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
+const FC=require('../finance-core.js');
 const OI=require('../output-integrity.js');
 
 const ROOT=path.resolve(__dirname,'..');
 const read=file=>fs.readFileSync(path.join(ROOT,file),'utf8');
 
-function blocked(status='missing-jan1-snapshot'){
+function missingSnapshot(){
   return{
     portfolio:372375,
     box3Tax:null,
@@ -18,10 +19,8 @@ function blocked(status='missing-jan1-snapshot'){
     comparableWealth:null,
     householdComparableWealth:null,
     taxAdjustedComparableAvailable:false,
-    taxStatus:status,
-    taxBlockReason:status==='not-estimable'
-      ?'The proposed actual-return regime cannot be estimated from incomplete calendar-year data.'
-      :'Enter or explicitly confirm the complete 1 January Box 3 snapshot.'
+    taxStatus:'missing-jan1-snapshot',
+    taxBlockReason:'Enter or explicitly confirm the complete 1 January Box 3 snapshot.'
   };
 }
 
@@ -78,7 +77,7 @@ test('normal current-law output remains explicitly after Box 3',()=>{
 });
 
 test('missing January 1 snapshot relabels every retained projection as before Box 3',()=>{
-  const canonicalResult=canonical(blocked('missing-jan1-snapshot'),{box3Mode:'current',box3PaySource:'savings'});
+  const canonicalResult=canonical(missingSnapshot(),{box3Mode:'current',box3PaySource:'savings'});
   const model=OI.outputModel(canonicalResult);
   const card=OI.scenarioCardModel(canonicalResult);
   const combined=[model.headlineLabel,model.headlineSub,model.chartLabel,model.taxValue,model.afterTaxValue,model.scenarioTaxText,card.sub].join(' | ');
@@ -94,13 +93,18 @@ test('missing January 1 snapshot relabels every retained projection as before Bo
   assert.doesNotMatch(combined,/Portfolio after Box 3/);
 });
 
-test('incomplete proposed-regime output cannot expose a zero tax-adjusted result',()=>{
-  const model=OI.outputModel(canonical(blocked('not-estimable'),{box3Mode:'future',box3PaySource:'savings'}));
+test('a blocked future regime produces only the tax-free counterfactual',()=>{
+  const config={startYear:2029,startMonth:1,startPortfolio:120000,annualReturnPct:5,phases:[{years:1}],box3PaySource:'savings'};
+  const selected=FC.simulatePlan({...config,box3Mode:'future'});
+  const before=FC.simulatePlan({...config,box3Mode:'none'});
+  const model=OI.outputModel(OI.canonicalPlanResult(selected,before,{...config,box3Mode:'future'}));
   assert.equal(model.status,'not-estimable');
   assert.equal(model.available,false);
+  assert.equal(model.beforeTaxValue,OI.formatMoney(before.portfolio));
   assert.equal(model.taxValue,'Not estimable');
   assert.equal(model.afterTaxValue,'Unavailable');
-  assert.match(model.reason,/incomplete calendar-year data/);
+  assert.equal(model.blockYearTable,true);
+  assert.match(model.reason,/classified asset ledger/);
   assert.doesNotMatch(model.scenarioTaxText,/€0/);
 });
 
@@ -122,7 +126,7 @@ test('Box 3 ignored is a legitimate zero-tax state, not an unavailable state',()
 });
 
 test('blocked CSV carries status and blank tax fields rather than zero',()=>{
-  const model=OI.outputModel(canonical(blocked(),{box3Mode:'current',box3PaySource:'savings'}));
+  const model=OI.outputModel(canonical(missingSnapshot(),{box3Mode:'current',box3PaySource:'savings'}));
   const csv=OI.outputCsv(model);
   assert.match(csv,/Box 3,Status,Not estimable/);
   assert.match(csv,/Results,Settled Box 3 tax \(EUR\),\r?\n/);

@@ -145,6 +145,7 @@ function bootBrowser(){
     }
     const buckets=Object.values(latestMainPlan?.yearBuckets||{}).sort((a,b)=>(Number(a.year)||0)-(Number(b.year)||0));
     Array.from(body.rows).forEach((row,index)=>{
+      if(row.cells.length===1){row.cells[0].colSpan=header.cells.length;return;}
       let cell=row.querySelector('[data-density-method-cell]');
       if(!cell){
         cell=document.createElement('td');

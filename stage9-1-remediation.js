@@ -11,7 +11,6 @@
 'use strict';
 if(!FC||!PR||!SC||!Policy2026)throw new Error('Stage 9.1 requires FinanceCore, PurchaseRules, ScenarioCore and Policy2026');
 const BOX3=Policy2026.VALUES.box3;
-const FUTURE_BOX3=Policy2026.VALUES.futureBox3Proposal;
 
 const VERSION='R6.6-stage9.1';
 const SNAPSHOT_KEY='dimp.stage91.scenario-state.v1';
@@ -95,10 +94,12 @@ function calculateScenarioPurchase2026(input={}){
 }
 
 function simulateInvestmentFlowsStage91(args={},property={}){
+  const mode=args.box3Mode??args.box3?.mode??'none',blocked=FC.box3PolicyBlock(mode);
+  if(blocked)return blocked;
   const flows=Array.isArray(args.flows)?args.flows:[];
   const monthlyReturn=FC.effectiveAnnualPctToMonthly(args.annualReturnPct),monthlySavingsRate=FC.effectiveAnnualPctToMonthly(args.savingsReturnPct),monthlyDebtRate=FC.nominalAnnualPctToMonthly(args.debtInterestPct);
   let portfolio=nonNegative(args.initialPortfolio),savings=nonNegative(args.box3Savings),debt=nonNegative(args.box3Debt);
-  let totalTax=0,currentTax=0,futureTax=0,unsettledTaxEstimate=0,externalTax=0,taxPaidFromSavings=0,taxPaidFromPortfolio=0,lossCarry=0;
+  let totalTax=0,currentTax=0,unsettledTaxEstimate=0,externalTax=0,taxPaidFromSavings=0,taxPaidFromPortfolio=0,lossCarry=0;
   let externalDebtRepayment=0,totalDebtRepaid=0,totalDebtInterest=0,cashShortfall=0;
   let plannedBox3DebtRepayment=0,unusedBox3DebtRepayment=0,box3DebtFallbackInvested=0,box3DebtFallbackSaved=0,box3DebtFallbackConsumed=0,box3DebtRepaymentShortfall=0,externalBox3DebtFallback=0;
   let year=finite(args.startYear,2026),month=FC.clamp(finite(args.startMonth,1),1,12),yearStartPortfolio=portfolio,yearStartSavings=savings,yearStartDebt=debt;
@@ -121,15 +122,15 @@ function simulateInvestmentFlowsStage91(args={},property={}){
     if(unused>0){if(fallback==='savings'){if(debtRepaymentSource!=='savings'){savings+=unused;externalBox3DebtFallback+=unused;externalCashFlows[i]+=unused;}box3DebtFallbackSaved+=unused;}else if(fallback==='consume'){if(debtRepaymentSource==='savings')savings-=unused;box3DebtFallbackConsumed+=unused;}else{if(debtRepaymentSource==='savings')savings-=unused;else{externalBox3DebtFallback+=unused;externalCashFlows[i]+=unused;}portfolio+=unused;box3DebtFallbackInvested+=unused;}}
     const nextMonth=month===12?1:month+1,nextYear=month===12?year+1:year,endYear=nextYear!==year,finalMonth=i===flows.length-1;
     if(endYear||finalMonth){
-      const regime=FC.regimeForYear({mode:args.box3Mode||'none',year,futureStart:finite(args.futureStart,root?.Policy2026?.VALUES?.futureBox3Proposal?.startYear||2029)}),firstYear=year===finite(args.startYear,2026),firstPartial=firstYear&&(finite(args.startMonth,1)>1||args.openingAssessment===true);
+      const regime=FC.regimeForYear({mode}),firstYear=year===finite(args.startYear,2026),firstPartial=firstYear&&(finite(args.startMonth,1)>1||args.openingAssessment===true);
       const jan1Portfolio=firstPartial?nonNegative(args.firstJan1Portfolio):nonNegative(yearStartPortfolio),jan1Savings=firstPartial&&args.firstJan1Savings!=null?nonNegative(args.firstJan1Savings):nonNegative(yearStartSavings),jan1Debt=firstPartial&&args.firstJan1Debt!=null?nonNegative(args.firstJan1Debt):nonNegative(yearStartDebt);
       const jan1Property=firstPartial?0:nonNegative(propertyYearStartValue),jan1PropertyDebt=firstPartial?0:nonNegative(propertyYearStartDebt);
-      const common={regime,jan1Portfolio:jan1Portfolio+jan1Property,jan1Savings,jan1Debt:jan1Debt+jan1PropertyDebt,marketGain:marketGain+propertyGain,savingsIncome,debtInterest:debtInterest+propertyDebtInterest,lossCarry,taxPartners:finite(args.taxPartners,1),currentTaxRate:finite(args.currentTaxRate,BOX3.taxRate),currentAllowance:nonNegative(args.currentAllowance??BOX3.allowancePerPerson),currentNotional:finite(args.currentNotional,BOX3.investmentDeemedRate),currentSavingsNotional:finite(args.currentSavingsNotional,BOX3.savingsDeemedRate),currentDebtNotional:finite(args.currentDebtNotional,BOX3.debtDeemedRate),currentDebtThreshold:nonNegative(args.currentDebtThreshold??BOX3.debtThresholdPerPerson),futureTaxRate:finite(args.futureTaxRate,FUTURE_BOX3.taxRate),futureExempt:nonNegative(args.futureExempt??FUTURE_BOX3.exempt),futureLossThreshold:nonNegative(args.futureLossThreshold??FUTURE_BOX3.lossThreshold)};
-      const canSettle=endYear&&!(firstPartial&&regime==='future');
+      const common={regime,jan1Portfolio:jan1Portfolio+jan1Property,jan1Savings,jan1Debt:jan1Debt+jan1PropertyDebt,marketGain:marketGain+propertyGain,savingsIncome,debtInterest:debtInterest+propertyDebtInterest,lossCarry,taxPartners:finite(args.taxPartners,1),currentTaxRate:finite(args.currentTaxRate,BOX3.taxRate),currentAllowance:nonNegative(args.currentAllowance??BOX3.allowancePerPerson),currentNotional:finite(args.currentNotional,BOX3.investmentDeemedRate),currentSavingsNotional:finite(args.currentSavingsNotional,BOX3.savingsDeemedRate),currentDebtNotional:finite(args.currentDebtNotional,BOX3.debtDeemedRate),currentDebtThreshold:nonNegative(args.currentDebtThreshold??BOX3.debtThresholdPerPerson)};
+      const canSettle=endYear;
       const taxResult=FC.box3TaxForYear({...common,allowActualRebuttal:canSettle&&!(firstPartial&&regime==='current')});
       const beforePortfolio=portfolio,beforeSavings=savings,beforeDebt=debt;
       let paid={portfolio,savings,fromPortfolio:0,fromSavings:0,external:0};
-      if(canSettle){lossCarry=taxResult.lossCarry;totalTax+=taxResult.tax;if(regime==='current')currentTax+=taxResult.tax;if(regime==='future')futureTax+=taxResult.tax;paid=FC.payTaxFromSource({tax:taxResult.tax,paySource,portfolio,savings});portfolio=paid.portfolio;savings=paid.savings;externalTax+=paid.external;externalCashFlows[i]+=paid.external;taxPaidFromSavings+=paid.fromSavings;taxPaidFromPortfolio+=paid.fromPortfolio;}else unsettledTaxEstimate+=taxResult.tax;
+      if(canSettle){lossCarry=taxResult.lossCarry;totalTax+=taxResult.tax;if(regime==='current')currentTax+=taxResult.tax;paid=FC.payTaxFromSource({tax:taxResult.tax,paySource,portfolio,savings});portfolio=paid.portfolio;savings=paid.savings;externalTax+=paid.external;externalCashFlows[i]+=paid.external;taxPaidFromSavings+=paid.fromSavings;taxPaidFromPortfolio+=paid.fromPortfolio;}else unsettledTaxEstimate+=taxResult.tax;
       yearBuckets[year]={year,regime,settled:canSettle,jan1Portfolio,jan1Savings,jan1Debt,box3OtherPropertyValue:jan1Property,box3PropertyDebt:jan1PropertyDebt,propertyGain,propertyDebtInterest,marketGain,savingsIncome,debtInterest,endPortfolioBeforeTax:beforePortfolio,endSavingsBeforeTax:beforeSavings,endDebt:beforeDebt,endBeforeTax:beforePortfolio,box3Tax:canSettle?taxResult.tax:0,unsettledTax:canSettle?0:taxResult.tax,endAfterTax:portfolio,endPortfolio:portfolio,endSavings:savings,method:canSettle?taxResult.method:`unsettled estimate · ${taxResult.method}`,notionalTax:taxResult.notionalTax,actualTax:taxResult.actualTax,propertyRentalIncome:nonNegative(taxResult.propertyRentalIncome),propertyOwnUseAddition:nonNegative(taxResult.propertyOwnUseAddition),propertyDirectReturn:nonNegative(taxResult.propertyDirectReturn),taxPaidFromSavings:paid.fromSavings,taxPaidFromPortfolio:paid.fromPortfolio,externalTax:paid.external};
       series.push({year,month,portfolio,savings,box3Debt:debt,netFinancialAssets:portfolio+savings-debt,box3Tax:totalTax,unsettledTaxEstimate});
       yearStartPortfolio=portfolio;yearStartSavings=savings;yearStartDebt=debt;propertyYearStartValue=propertyValue;propertyYearStartDebt=nonNegative(propertyDebtRows[i]?.balance);marketGain=0;savingsIncome=0;debtInterest=0;propertyGain=0;propertyDebtInterest=0;
@@ -137,7 +138,7 @@ function simulateInvestmentFlowsStage91(args={},property={}){
     year=nextYear;month=nextMonth;
   }
   const netFinancialAssets=portfolio+savings-debt,box3DebtCashConservationDifference=plannedBox3DebtRepayment-totalDebtRepaid-box3DebtFallbackInvested-box3DebtFallbackSaved-box3DebtFallbackConsumed-box3DebtRepaymentShortfall,externalCashFlowFutureValue=FC.terminalValueOfDatedCashFlows(externalCashFlows,args.annualReturnPct),householdComparableWealth=netFinancialAssets-externalCashFlowFutureValue-unsettledTaxEstimate;
-  return{portfolio,savings,box3Debt:debt,netFinancialAssets,totalTax,currentTax,futureTax,unsettledTaxEstimate,externalTax,taxPaidFromSavings,taxPaidFromPortfolio,comparableWealth:householdComparableWealth,householdComparableWealth,externalDebtRepayment,totalDebtRepaid,totalDebtInterest,cashShortfall,externalCashFlows,externalCashFlowFutureValue,lossCarry,yearBuckets,series,plannedBox3DebtRepayment,unusedBox3DebtRepayment,box3DebtFallbackInvested,box3DebtFallbackSaved,box3DebtFallbackConsumed,box3DebtRepaymentShortfall,externalBox3DebtFallback,box3DebtCashConservationDifference,box3DebtFallbackDestination:fallback,nonMainPropertyBox3:propertyValue>0||nonNegative(property.startValue)>0};
+  return{portfolio,savings,box3Debt:debt,netFinancialAssets,totalTax,currentTax,futureTax:0,unsettledTaxEstimate,externalTax,taxPaidFromSavings,taxPaidFromPortfolio,comparableWealth:householdComparableWealth,householdComparableWealth,externalDebtRepayment,totalDebtRepaid,totalDebtInterest,cashShortfall,externalCashFlows,externalCashFlowFutureValue,lossCarry,yearBuckets,series,plannedBox3DebtRepayment,unusedBox3DebtRepayment,box3DebtFallbackInvested,box3DebtFallbackSaved,box3DebtFallbackConsumed,box3DebtRepaymentShortfall,externalBox3DebtFallback,box3DebtCashConservationDifference,box3DebtFallbackDestination:fallback,nonMainPropertyBox3:propertyValue>0||nonNegative(property.startValue)>0};
 }
 
 function findAllBreakEvenReturns(baseConfig={},options={}){

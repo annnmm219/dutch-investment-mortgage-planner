@@ -39,6 +39,6 @@ test('R6 methodology keeps underwriting and tax-filing boundaries visible',()=>{
   const html=read('index.html');
   assert.match(html,/underwriting decision or a Nibud\/LTI borrowing-capacity calculation/i);
   assert.match(html,/It is not personalised financial, investment, tax or mortgage advice/i);
-  assert.match(html,/are not law and may change or never take effect/i);
+  assert.match(html,/For all other modelled tax figures in later years, the plan uses the 2026 parameters as a sensitivity/i);
   assert.match(html,/This planner does not check how much a lender would let you borrow/);
 });

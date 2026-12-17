@@ -196,8 +196,6 @@ test('release rows label the manifest as a digest and do not invent a deploy com
 
 test('verbatim launch strings are present',()=>{
   const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
-  assert.match(html,/2026 rules, then proposed new rules \(not law\)/);
-  assert.match(html,/Assumed start year of the proposed rules/);
   assert.match(html,/For 2027, only two confirmed changes are included/);
   assert.match(html,/GitHub records the IP address of every visitor for security/);
   assert.doesNotMatch(html,/GDPR-compliant|anonymous|no data leaves/i);

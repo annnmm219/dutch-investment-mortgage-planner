@@ -57,11 +57,12 @@ function renderBalanceSummary(result){
   const net=document.getElementById('householdNetEnd');
   const external=document.getElementById('householdExternalTax');
   const externalFutureValue=document.getElementById('householdExternalFutureValue');
-  if(savings)savings.textContent=fmt(result.savings);
-  if(debt)debt.textContent=fmt(result.box3Debt);
-  if(net)net.textContent=fmt(result.netFinancialAssets);
-  if(external)external.textContent=fmt(result.externalTax);
-  if(externalFutureValue)externalFutureValue.textContent=fmt(result.externalCashFlowFutureValue);
+  const format=result.taxAdjustedComparableAvailable===false?()=> 'Unavailable':fmt;
+  if(savings)savings.textContent=format(result.savings);
+  if(debt)debt.textContent=format(result.box3Debt);
+  if(net)net.textContent=format(result.netFinancialAssets);
+  if(external)external.textContent=format(result.externalTax);
+  if(externalFutureValue)externalFutureValue.textContent=format(result.externalCashFlowFutureValue);
 }
 
 function decorateCore(FC,getContext){
@@ -137,8 +138,6 @@ function configureTaxSource(){
 function configureR4Defaults(){
   const annualReturn=document.getElementById('annualReturn');
   if(annualReturn&&annualReturn.value==='7')annualReturn.value='5';
-  const mode=document.getElementById('box3Mode');
-  if(mode&&mode.value==='transition')mode.value='current';
 }
 
 function injectBrowserUI(){

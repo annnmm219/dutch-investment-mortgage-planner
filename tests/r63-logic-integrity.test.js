@@ -58,13 +58,6 @@ test('partial final Box 3 year stays unsettled instead of being charged as compl
   approx(x.portfolio,100000,1e-9,'unsettled tax is not withdrawn from portfolio');
 });
 
-test('future Box 3 exemption is applied before loss carryforward',()=>{
-  const below=FC.box3TaxForYear({regime:'future',marketGain:1000,lossCarry:10000,taxPartners:1,futureTaxRate:.36,futureExempt:1800,futureLossThreshold:500});
-  approx(below.tax,0,1e-12);approx(below.lossCarry,10000,1e-9,'loss preserved below exemption');
-  const above=FC.box3TaxForYear({regime:'future',marketGain:2000,lossCarry:2000,taxPartners:1,futureTaxRate:.36,futureExempt:1800,futureLossThreshold:500});
-  approx(above.tax,0,1e-12);approx(above.lossCarry,1800,1e-9,'only post-exemption result consumes loss');
-});
-
 test('mortgage-directed bonus larger than remaining mortgage is conserved via fallback',()=>{
   const x=FC.simulatePlan({phases:[{years:1,monthlyInvest:0,mortgageExtra:0,mortgageFreq:'monthly',annualBonus:10000,bonusDest:'mortgage'}],startPortfolio:0,annualReturnPct:0,startYear:2026,startMonth:1,bonusMonth:1,mortBalance:5000,mortRatePct:0,mortYears:30,mortType:'annuity',mortTaxEnabled:false,unusedMortgageDestination:'invest',box3Mode:'none'});
   approx(x.plannedMortgageExtra,10000,1e-9);

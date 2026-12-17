@@ -137,7 +137,7 @@ function canonicalPlanResult(selectedResult={},beforeBox3Result={},config={}){
     },
     results,
     series:cloneSeries(displaySource),
-    yearBuckets:cloneYearBuckets(displaySource)
+    yearBuckets:available?cloneYearBuckets(displaySource):[]
   };
 }
 
@@ -551,7 +551,6 @@ function bootBrowser(){
     setText('householdNetEnd',value(h.netFinancialAssets));
     setText('householdExternalTax',value(h.externalTax));
     setText('householdExternalFutureValue',value(h.externalCashFlowFutureValue));
-    setText('bLoss',value(h.lossCarry));
   }
 
   function ensureStatusCallout(model){

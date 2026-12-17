@@ -1,12 +1,13 @@
 (function(root,factory){
   const Policy2026=typeof module==='object'&&module.exports?require('./policy-2026.js'):root.Policy2026;
-  const api=factory(Policy2026);
+  const FinanceCore=typeof module==='object'&&module.exports?require('./finance-core.js'):root.FinanceCore;
+  const api=factory(Policy2026,FinanceCore);
   if(typeof module==='object'&&module.exports)module.exports=api;
   if(root){
     root.LogicIntegrityUI=api;
     root.MODEL_META=api.MODEL_META;
   }
-})(typeof globalThis!=='undefined'?globalThis:this,function(Policy2026){
+})(typeof globalThis!=='undefined'?globalThis:this,function(Policy2026,FinanceCore){
 'use strict';
 if(!Policy2026)throw new Error('Policy2026 is required by LogicIntegrityUI');
 const POLICY=Policy2026.VALUES;
@@ -49,13 +50,6 @@ function monthCountFromPlan(config={}){
   return 0;
 }
 
-function regimeForYear(mode,year,futureStart=2029){
-  if(mode==='future')return'future';
-  if(mode==='transition')return Number(year)>=Number(futureStart||2029)?'future':'current';
-  if(mode==='current')return'current';
-  return'none';
-}
-
 function periodInfo(config={}){
   const startYear=Number(config.startYear)||2026;
   const startMonth=Math.max(1,Math.min(12,Number(config.startMonth)||1));
@@ -79,7 +73,6 @@ function box3Config(config={}){
   const domDebt=browser?domOptional('firstJan1Debt'):undefined;
   return{
     mode:config.box3Mode??nested.mode??'none',
-    futureStart:config.futureStart??nested.futureStart??2029,
     firstJan1Portfolio:browser&&document.getElementById('firstJan1Portfolio')?domPortfolio:(config.firstJan1Portfolio??nested.firstJan1Portfolio),
     firstJan1Savings:browser&&document.getElementById('firstJan1Savings')?domSavings:(config.firstJan1Savings??nested.firstJan1Savings),
     firstJan1Debt:browser&&document.getElementById('firstJan1Debt')?domDebt:(config.firstJan1Debt??nested.firstJan1Debt),
@@ -93,7 +86,7 @@ function box3Config(config={}){
 function resolveJan1Snapshot(config={}){
   const period=periodInfo(config);
   const box=box3Config(config);
-  const required=period.startMonth>1&&box.mode!=='none';
+  const required=period.startMonth>1&&box.mode==='current';
   if(!required)return{required:false,valid:true,source:'not-required',snapshot:null,missing:[]};
 
   if(box.assumePlanStartAsJan1){
@@ -137,22 +130,6 @@ function applySnapshot(config={},resolution){
   return copy;
 }
 
-function proposedPartialYearStatus(config={}){
-  const period=periodInfo(config);
-  const box=box3Config(config);
-  if(box.mode==='none'||box.mode==='current'||period.months<=0)return{notEstimable:false};
-  const firstPartial=period.startMonth>1&&regimeForYear(box.mode,period.startYear,box.futureStart)==='future';
-  const finalPartial=period.endMonth<12&&regimeForYear(box.mode,period.endYear,box.futureStart)==='future';
-  return{
-    notEstimable:firstPartial||finalPartial,
-    firstPartial,
-    finalPartial,
-    startYear:period.startYear,
-    endYear:period.endYear,
-    endMonth:period.endMonth
-  };
-}
-
 function blockedFinanceResult(original,config,reason,status){
   const noTax={...config,box3Mode:'none'};
   if(config.box3)noTax.box3={...config.box3,mode:'none'};
@@ -180,6 +157,7 @@ function decorateFinanceCore(FC){
   const originalFlows=FC.simulateInvestmentFlows.bind(FC);
 
   function wrap(original,config={}){
+    if(!FC.isBox3ModeSupported(config.box3Mode??config.box3?.mode??'none'))return original(config);
     const snapshot=resolveJan1Snapshot(config);
     if(!snapshot.valid){
       return blockedFinanceResult(
@@ -190,25 +168,6 @@ function decorateFinanceCore(FC){
       );
     }
     const prepared=applySnapshot(config,snapshot);
-    const proposed=proposedPartialYearStatus(prepared);
-    if(proposed.notEstimable){
-      const result=original(prepared);
-      return{
-        ...result,
-        taxStatus:'not-estimable',
-        box3Status:'not-estimable',
-        taxAdjustedComparableAvailable:false,
-        taxNotEstimable:true,
-        taxBlockReason:'The proposed actual-return regime cannot be estimated from incomplete calendar-year data.',
-        box3Tax:null,
-        totalTax:null,
-        currentTax:null,
-        futureTax:null,
-        unsettledTaxEstimate:null,
-        comparableWealth:null,
-        householdComparableWealth:null
-      };
-    }
     const result=original(prepared);
     const hasUnsettled=Object.values(result.yearBuckets||{}).some(bucket=>bucket?.settled===false);
     return{
@@ -263,6 +222,7 @@ function decorateScenarioCore(SC){
   if(!SC||SC.__r64PublicBetaGate)return SC;
   const original=SC.runScenario.bind(SC);
   SC.runScenario=function(config={}){
+    if(!FinanceCore.isBox3ModeSupported(config.box3?.mode??config.box3Mode??'none'))return original(config);
     const names=scenarioNames(config.mode);
     const purchaseTerm=purchaseTermFromConfig(config);
     if(purchaseTerm>MAX_HRA_YEARS&&config.tax?.enabled!==false){
@@ -283,15 +243,6 @@ function decorateScenarioCore(SC){
     }
 
     const prepared=applySnapshot(config,snapshot);
-    const proposed=proposedPartialYearStatus(prepared);
-    if(proposed.notEstimable){
-      return invalidScenario(
-        'Tax-adjusted comparison unavailable: the proposed actual-return regime cannot be estimated from the supplied partial calendar-year data.',
-        names,
-        'box3-not-estimable'
-      );
-    }
-
     const result=original(prepared);
     if(result?.A&&result?.B&&(!Number.isFinite(Number(result.A.net))||!Number.isFinite(Number(result.B.net)))){
       return invalidScenario('Tax-adjusted comparison is unavailable for the selected inputs.',names,'tax-adjusted-unavailable');
@@ -372,7 +323,7 @@ function inject(){
     const note=document.createElement('div');
     note.id='box3CalendarPolicy';
     note.className='callout';
-    note.innerHTML='<strong>Calendar-year policy:</strong> a mid-year current-law plan uses the deemed method only after a complete 1 January snapshot is supplied. A proposed actual-return year cannot show a euro estimate from incomplete calendar-year data.';
+    note.innerHTML='<strong>Calendar-year policy:</strong> a mid-year current-law plan uses the deemed method only after a complete 1 January snapshot is supplied.';
     regime.insertAdjacentElement('afterend',note);
   }
 
@@ -411,7 +362,6 @@ function browserBox3Config(){
   const readOptional=id=>optionalNumber(document.getElementById(id)?.value);
   return{
     box3Mode:document.getElementById('box3Mode')?.value||'none',
-    futureStart:readNumber('futureStart',2029),
     startYear:readNumber('startYear',2026),
     startMonth:readNumber('startMonth',1),
     firstJan1Portfolio:readOptional('firstJan1Portfolio'),
@@ -458,12 +408,8 @@ function refreshPublicBetaGate(){
   }
   snapshotGate?.classList.toggle('warn',snapshot.required&&!snapshot.valid);
 
-  const proposed=proposedPartialYearStatus(config);
-  const blocked=!snapshot.valid||proposed.notEstimable;
-  if(blocked){
-    const reason=!snapshot.valid
-      ?'Enter or explicitly confirm the complete 1 January Box 3 snapshot.'
-      :'The proposed actual-return regime is not estimable from incomplete calendar-year data.';
+  if(!snapshot.valid){
+    const reason='Enter or explicitly confirm the complete 1 January Box 3 snapshot.';
     const tax=document.getElementById('sBox3');
     const taxSub=document.getElementById('sBox3Sub');
     const after=document.getElementById('bAfterTax');
@@ -501,7 +447,6 @@ return{
   periodInfo,
   resolveJan1Snapshot,
   applySnapshot,
-  proposedPartialYearStatus,
   decorateFinanceCore,
   decorateScenarioCore,
   invalidScenario,

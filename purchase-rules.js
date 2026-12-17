@@ -438,7 +438,7 @@ function calculateScenarioPurchase2026({
 
 const JOINT_INTRO='Buying with someone else? Each buyer is checked on their own. The starter exemption only covers the part of the home that a starter buys. The price limit is for the whole home, not for each part.';
 const JOINT_UNAVAILABLE='We can\'t work out transfer tax for this purchase yet. Please ask your notary for the amount and enter it here.';
-const TRANSFER_2027_NOTE='The government plans to lower this tax from 8% to 7% from 1 January 2027. This is not law yet: the Eerste Kamer still has to vote (status 16 Nov 2026). We use 8%.';
+const TRANSFER_2027_NOTE='Parliament adopted a cut from 8% to 7% from 1 January 2027 (Belastingplan 2027, passed by the Eerste Kamer on 15 Dec 2026; awaiting Royal Assent and Staatsblad publication). This 2026 estimate still uses 8%.';
 
 function formatJointEuro(amount){return '€'+Math.round(Number(amount)||0).toLocaleString('en-US');}
 

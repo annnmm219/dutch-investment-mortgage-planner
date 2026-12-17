@@ -129,18 +129,37 @@ function allocateAnnualMortgageTax(rows=[],tax={}){
   return{rows:resultRows,annualBuckets,totalTaxBenefit};
 }
 
-function regimeForYear({mode='none',year,futureStart=POLICY.futureBox3Proposal.startYear}={}){
-  if(mode==='none')return'none';
-  if(mode==='current')return'current';
-  if(mode==='future')return'future';
-  return Number(year)>=Number(futureStart||POLICY.futureBox3Proposal.startYear)?'future':'current';
+const BOX3_UNAVAILABLE_REASON='Future and transition Box 3 calculations are unavailable in this 2026 release. The 2029 framework requires a classified asset ledger.';
+
+function isBox3ModeSupported(mode='none'){
+  return mode==='none'||mode==='current';
+}
+
+function box3PolicyBlock(mode){
+  if(isBox3ModeSupported(mode))return null;
+  return{
+    taxStatus:'not-estimable',box3Status:'not-estimable',taxAdjustedComparableAvailable:false,
+    taxNotEstimable:true,taxBlockReason:BOX3_UNAVAILABLE_REASON,
+    portfolio:null,savings:null,box3Debt:null,netFinancialAssets:null,
+    box3Tax:null,totalTax:null,currentTax:null,futureTax:null,unsettledTaxEstimate:null,
+    comparableWealth:null,householdComparableWealth:null,lossCarry:null,
+    externalTax:null,taxPaidFromSavings:null,taxPaidFromPortfolio:null,externalCashFlowFutureValue:null,
+    series:[],yearBuckets:{}
+  };
+}
+
+function regimeForYear({mode='none'}={}){
+  return isBox3ModeSupported(mode)?mode:'unavailable';
 }
 
 function box3TaxForYear({
   regime='none',jan1Portfolio=0,jan1Savings=0,jan1Debt=0,marketGain=0,savingsIncome=0,debtInterest=0,lossCarry=0,allowActualRebuttal=true,
-  taxPartners=1,currentTaxRate=POLICY.box3.taxRate,currentAllowance=POLICY.box3.allowancePerPerson,currentNotional=POLICY.box3.investmentDeemedRate,currentSavingsNotional=POLICY.box3.savingsDeemedRate,currentDebtNotional=POLICY.box3.debtDeemedRate,currentDebtThreshold=POLICY.box3.debtThresholdPerPerson,
-  futureTaxRate=POLICY.futureBox3Proposal.taxRate,futureExempt=POLICY.futureBox3Proposal.exempt,futureLossThreshold=POLICY.futureBox3Proposal.lossThreshold
+  taxPartners=1,currentTaxRate=POLICY.box3.taxRate,currentAllowance=POLICY.box3.allowancePerPerson,currentNotional=POLICY.box3.investmentDeemedRate,currentSavingsNotional=POLICY.box3.savingsDeemedRate,currentDebtNotional=POLICY.box3.debtDeemedRate,currentDebtThreshold=POLICY.box3.debtThresholdPerPerson
 }={}){
+  if(!isBox3ModeSupported(regime))return{
+    tax:null,lossCarry:null,method:'unavailable',taxAdjustedComparableAvailable:false,
+    taxStatus:'not-estimable',taxBlockReason:BOX3_UNAVAILABLE_REASON
+  };
   let tax=0;
   let nextLossCarry=nonNegative(lossCarry);
   let method='none';
@@ -174,21 +193,6 @@ function box3TaxForYear({
       components:{savingsDeemed,investmentDeemed,debtDeemed,savingsIncome:Number(savingsIncome)||0,marketGain:Number(marketGain)||0,debtInterest:nonNegative(debtInterest)}};
   }
 
-  if(regime==='future'){
-    const result=actualReturn;
-    if(result<0){
-      nextLossCarry+=Math.max(0,-result-nonNegative(futureLossThreshold));
-      method='proposed actual return · loss';
-    }else{
-      const afterExemption=Math.max(0,result-nonNegative(futureExempt)*partners);
-      const usedLoss=Math.min(nextLossCarry,afterExemption);
-      const taxable=Math.max(0,afterExemption-usedLoss);
-      nextLossCarry-=usedLoss;
-      tax=taxable*clamp(Number(futureTaxRate)||0,0,1);
-      method='proposed actual return';
-    }
-    return{tax,lossCarry:nextLossCarry,method,actualReturn:result};
-  }
   return{tax,lossCarry:nextLossCarry,method,actualReturn};
 }
 
@@ -248,22 +252,24 @@ function mortgageSchedule({balance=0,annualRatePct=0,termYears=30,type='annuity'
     hraRemainingMonths,qualifyingInterestFraction,homeOwnershipMonths};
 }
 
-function provisionalBox3({regime,jan1Portfolio,jan1Savings,jan1Debt,marketGain,savingsIncome,debtInterest,lossCarry,taxPartners,currentTaxRate,currentAllowance,currentNotional,currentSavingsNotional,currentDebtNotional,currentDebtThreshold,futureTaxRate,futureExempt,futureLossThreshold}){
-  return box3TaxForYear({regime,jan1Portfolio,jan1Savings,jan1Debt,marketGain,savingsIncome,debtInterest,lossCarry,taxPartners,currentTaxRate,currentAllowance,currentNotional,currentSavingsNotional,currentDebtNotional,currentDebtThreshold,futureTaxRate,futureExempt,futureLossThreshold,allowActualRebuttal:false});
+function provisionalBox3({regime,jan1Portfolio,jan1Savings,jan1Debt,marketGain,savingsIncome,debtInterest,lossCarry,taxPartners,currentTaxRate,currentAllowance,currentNotional,currentSavingsNotional,currentDebtNotional,currentDebtThreshold}){
+  return box3TaxForYear({regime,jan1Portfolio,jan1Savings,jan1Debt,marketGain,savingsIncome,debtInterest,lossCarry,taxPartners,currentTaxRate,currentAllowance,currentNotional,currentSavingsNotional,currentDebtNotional,currentDebtThreshold,allowActualRebuttal:false});
 }
 
 function simulateInvestmentFlows({
-  initialPortfolio=0,flows=[],annualReturnPct=0,startYear=2026,startMonth=1,box3Mode='none',taxPartners=1,paySource='portfolio',
+  initialPortfolio=0,flows=[],annualReturnPct=0,startYear=2026,startMonth=1,box3,box3Mode=box3?.mode??'none',taxPartners=1,paySource='portfolio',
   currentTaxRate=POLICY.box3.taxRate,currentAllowance=POLICY.box3.allowancePerPerson,currentNotional=POLICY.box3.investmentDeemedRate,currentSavingsNotional=POLICY.box3.savingsDeemedRate,currentDebtNotional=POLICY.box3.debtDeemedRate,currentDebtThreshold=POLICY.box3.debtThresholdPerPerson,
   firstJan1Portfolio=0,box3Savings=0,box3Debt=0,firstJan1Savings=null,firstJan1Debt=null,savingsReturnPct=0,debtInterestPct=0,
-  savingsFlows=[],box3DebtMonthlyRepayment=0,debtRepayments=[],debtRepaymentSource='external',box3DebtFallbackDestination='invest',futureStart=POLICY.futureBox3Proposal.startYear,futureTaxRate=POLICY.futureBox3Proposal.taxRate,futureExempt=POLICY.futureBox3Proposal.exempt,futureLossThreshold=POLICY.futureBox3Proposal.lossThreshold,
+  savingsFlows=[],box3DebtMonthlyRepayment=0,debtRepayments=[],debtRepaymentSource='external',box3DebtFallbackDestination='invest',
   openingAssessment=false
 }={}){
+  const blocked=box3PolicyBlock(box3Mode);
+  if(blocked)return blocked;
   const monthlyReturn=effectiveAnnualPctToMonthly(annualReturnPct),
     monthlySavingsRate=effectiveAnnualPctToMonthly(savingsReturnPct),
     monthlyDebtRate=nominalAnnualPctToMonthly(debtInterestPct);
   let portfolio=nonNegative(initialPortfolio),savings=nonNegative(box3Savings),debt=nonNegative(box3Debt);
-  let totalTax=0,currentTax=0,futureTax=0,unsettledTaxEstimate=0,externalTax=0,taxPaidFromSavings=0,taxPaidFromPortfolio=0,lossCarry=0;
+  let totalTax=0,currentTax=0,unsettledTaxEstimate=0,externalTax=0,taxPaidFromSavings=0,taxPaidFromPortfolio=0,lossCarry=0;
   let externalDebtRepayment=0,totalDebtRepaid=0,totalDebtInterest=0,cashShortfall=0;
   let plannedBox3DebtRepayment=0,unusedBox3DebtRepayment=0,box3DebtFallbackInvested=0,box3DebtFallbackSaved=0,box3DebtFallbackConsumed=0,box3DebtRepaymentShortfall=0,externalBox3DebtFallback=0;
   let year=Number(startYear)||2026,month=clamp(Number(startMonth)||1,1,12);
@@ -310,20 +316,20 @@ function simulateInvestmentFlows({
 
     const nextMonth=month===12?1:month+1,nextYear=month===12?year+1:year,endOfCalendarYear=nextYear!==year,finalMonth=i===monthlyFlows.length-1;
     if(endOfCalendarYear||finalMonth){
-      const regime=regimeForYear({mode:box3Mode,year,futureStart});
+      const regime=regimeForYear({mode:box3Mode});
       const firstYear=year===Number(startYear),firstPartial=firstYear&&(Number(startMonth)>1||openingAssessment===true);
       const jan1Portfolio=firstPartial?nonNegative(firstJan1Portfolio):nonNegative(yearStartPortfolio);
       const jan1Savings=firstPartial&&firstJan1Savings!=null?nonNegative(firstJan1Savings):nonNegative(yearStartSavings);
       const jan1Debt=firstPartial&&firstJan1Debt!=null?nonNegative(firstJan1Debt):nonNegative(yearStartDebt);
-      const common={regime,jan1Portfolio,jan1Savings,jan1Debt,marketGain,savingsIncome,debtInterest,lossCarry,taxPartners,currentTaxRate,currentAllowance,currentNotional,currentSavingsNotional,currentDebtNotional,currentDebtThreshold,futureTaxRate,futureExempt,futureLossThreshold};
-      const canSettle=endOfCalendarYear&&!(firstPartial&&regime==='future');
+      const common={regime,jan1Portfolio,jan1Savings,jan1Debt,marketGain,savingsIncome,debtInterest,lossCarry,taxPartners,currentTaxRate,currentAllowance,currentNotional,currentSavingsNotional,currentDebtNotional,currentDebtThreshold};
+      const canSettle=endOfCalendarYear;
       const taxResult=canSettle
         ?box3TaxForYear({...common,allowActualRebuttal:!(firstPartial&&regime==='current')})
         :provisionalBox3(common);
       const beforePortfolio=portfolio,beforeSavings=savings,beforeDebt=debt;
       let paid={portfolio,savings,fromPortfolio:0,fromSavings:0,external:0};
       if(canSettle){
-        lossCarry=taxResult.lossCarry;totalTax+=taxResult.tax;if(regime==='current')currentTax+=taxResult.tax;if(regime==='future')futureTax+=taxResult.tax;
+        lossCarry=taxResult.lossCarry;totalTax+=taxResult.tax;if(regime==='current')currentTax+=taxResult.tax;
         paid=payTaxFromSource({tax:taxResult.tax,paySource,portfolio,savings});
         portfolio=paid.portfolio;savings=paid.savings;externalTax+=paid.external;externalCashFlows[i]+=paid.external;taxPaidFromSavings+=paid.fromSavings;taxPaidFromPortfolio+=paid.fromPortfolio;
       }else unsettledTaxEstimate+=taxResult.tax;
@@ -340,7 +346,7 @@ function simulateInvestmentFlows({
   const box3DebtCashConservationDifference=plannedBox3DebtRepayment-totalDebtRepaid-box3DebtFallbackInvested-box3DebtFallbackSaved-box3DebtFallbackConsumed-box3DebtRepaymentShortfall;
   const externalCashFlowFutureValue=terminalValueOfDatedCashFlows(externalCashFlows,annualReturnPct);
   const householdComparableWealth=netFinancialAssets-externalCashFlowFutureValue-unsettledTaxEstimate;
-  return{portfolio,savings,box3Debt:debt,netFinancialAssets,totalTax,currentTax,futureTax,unsettledTaxEstimate,externalTax,taxPaidFromSavings,taxPaidFromPortfolio,
+  return{portfolio,savings,box3Debt:debt,netFinancialAssets,totalTax,currentTax,futureTax:0,unsettledTaxEstimate,externalTax,taxPaidFromSavings,taxPaidFromPortfolio,
     comparableWealth:householdComparableWealth,householdComparableWealth,
     externalDebtRepayment,totalDebtRepaid,totalDebtInterest,cashShortfall,externalCashFlows,externalCashFlowFutureValue,lossCarry,yearBuckets,series,
     plannedBox3DebtRepayment,unusedBox3DebtRepayment,box3DebtFallbackInvested,box3DebtFallbackSaved,box3DebtFallbackConsumed,box3DebtRepaymentShortfall,externalBox3DebtFallback,box3DebtCashConservationDifference,box3DebtFallbackDestination};
@@ -362,6 +368,8 @@ function terminalValueOfDatedCashFlows(flows=[],annualReturnPct=0){
 }
 
 function simulatePlan(config={}){
+  const selectedMode=config.box3Mode??config.box3?.mode??'none',blocked=box3PolicyBlock(selectedMode);
+  const box3Mode=blocked?'none':selectedMode;
   const phases=Array.isArray(config.phases)?config.phases:[];
   const startYear=Number(config.startYear)||2026,startMonth=clamp(Number(config.startMonth)||1,1,12),bonusMonth=clamp(Number(config.bonusMonth)||12,1,12);
   const annualReturnPct=Number(config.annualReturnPct)||0,monthlyReturn=effectiveAnnualPctToMonthly(annualReturnPct);
@@ -378,7 +386,7 @@ function simulatePlan(config={}){
   const box3DebtFallbackDestination=['invest','savings','consume'].includes(config.box3DebtFallbackDestination)?config.box3DebtFallbackDestination:'invest';
 
   let portfolio=nonNegative(config.startPortfolio),savings=nonNegative(config.box3Savings),box3Debt=nonNegative(config.box3Debt),invested=portfolio,mort=initialMort;
-  let grossInterest=0,extraPaid=0,plannedMortgageExtra=0,unusedMortgageCash=0,fallbackInvested=0,fallbackSaved=0,fallbackConsumed=0,scheduledPrincipal=0,box3Tax=0,currentTax=0,futureTax=0,unsettledTaxEstimate=0,lossCarry=0,externalTax=0,taxPaidFromSavings=0,taxPaidFromPortfolio=0;
+  let grossInterest=0,extraPaid=0,plannedMortgageExtra=0,unusedMortgageCash=0,fallbackInvested=0,fallbackSaved=0,fallbackConsumed=0,scheduledPrincipal=0,box3Tax=0,currentTax=0,unsettledTaxEstimate=0,lossCarry=0,externalTax=0,taxPaidFromSavings=0,taxPaidFromPortfolio=0;
   let totalDebtInterest=0,totalDebtRepaid=0,externalDebtRepayment=0,payoffDate=null;
   let plannedBox3DebtRepayment=0,unusedBox3DebtRepayment=0,box3DebtFallbackInvested=0,box3DebtFallbackSaved=0,box3DebtFallbackConsumed=0,box3DebtRepaymentShortfall=0,externalBox3DebtFallback=0;
   const rawSchedule=[],series=[],yearBuckets={},externalCashFlows=Array.from({length:totalMonths},()=>0);
@@ -462,15 +470,15 @@ function simulatePlan(config={}){
 
       const nextMonth=month===12?1:month+1,nextYear=month===12?year+1:year,endOfCalendarYear=nextYear!==year,finalMonth=global===totalMonths;
       if(endOfCalendarYear||finalMonth){
-        const regime=regimeForYear({mode:config.box3Mode,year,futureStart:config.futureStart});b.regime=regime;
+        const regime=regimeForYear({mode:box3Mode});b.regime=regime;
         const firstYear=year===startYear,firstPartial=firstYear&&(startMonth>1||config.openingAssessment===true);
         const jan1Portfolio=firstPartial?nonNegative(config.firstJan1Portfolio):Math.max(0,b.startPortfolio||0);
         const jan1Savings=firstPartial&&config.firstJan1Savings!=null?nonNegative(config.firstJan1Savings):Math.max(0,b.startSavings||0);
         const jan1Debt=firstPartial&&config.firstJan1Debt!=null?nonNegative(config.firstJan1Debt):Math.max(0,b.startDebt||0);
         const common={regime,jan1Portfolio,jan1Savings,jan1Debt,marketGain:b.marketGain,savingsIncome:b.savingsIncome,debtInterest:b.debtInterest,lossCarry,
           taxPartners:config.taxPartners,currentTaxRate:config.currentTaxRate,currentAllowance:config.currentAllowance,currentNotional:config.currentNotional,currentSavingsNotional:config.currentSavingsNotional,
-          currentDebtNotional:config.currentDebtNotional,currentDebtThreshold:config.currentDebtThreshold,futureTaxRate:config.futureTaxRate,futureExempt:config.futureExempt,futureLossThreshold:config.futureLossThreshold};
-        const canSettle=endOfCalendarYear&&!(firstPartial&&regime==='future');
+          currentDebtNotional:config.currentDebtNotional,currentDebtThreshold:config.currentDebtThreshold};
+        const canSettle=endOfCalendarYear;
         const taxResult=canSettle
           ?box3TaxForYear({...common,allowActualRebuttal:!(firstPartial&&regime==='current')})
           :provisionalBox3(common);
@@ -478,7 +486,7 @@ function simulatePlan(config={}){
         b.jan1Portfolio=jan1Portfolio;b.jan1Savings=jan1Savings;b.jan1Debt=jan1Debt;
         if(canSettle){
           lossCarry=taxResult.lossCarry;b.box3Tax=taxResult.tax;box3Tax+=taxResult.tax;
-          if(regime==='current')currentTax+=taxResult.tax;if(regime==='future')futureTax+=taxResult.tax;
+          if(regime==='current')currentTax+=taxResult.tax;
           const paid=payTaxFromSource({tax:taxResult.tax,paySource:config.box3PaySource,portfolio,savings});
           portfolio=paid.portfolio;savings=paid.savings;externalTax+=paid.external;externalCashFlows[monthIndex]+=paid.external;taxPaidFromSavings+=paid.fromSavings;taxPaidFromPortfolio+=paid.fromPortfolio;
           b.taxPaidFromSavings=paid.fromSavings;b.taxPaidFromPortfolio=paid.fromPortfolio;b.externalTax=paid.external;
@@ -498,10 +506,10 @@ function simulatePlan(config={}){
   const cashConservationDifference=plannedMortgageExtra-extraPaid-fallbackInvested-fallbackSaved-fallbackConsumed;
   const box3DebtCashConservationDifference=plannedBox3DebtRepayment-totalDebtRepaid-box3DebtFallbackInvested-box3DebtFallbackSaved-box3DebtFallbackConsumed-box3DebtRepaymentShortfall;
   return{portfolio,savings,box3Debt,netFinancialAssets,householdComparableWealth:netFinancialAssets-externalCashFlowFutureValue-unsettledTaxEstimate,invested,mort,initialMort,grossInterest,mortTax,netInterest:grossInterest-mortTax,extraPaid,plannedMortgageExtra,unusedMortgageCash,fallbackInvested,fallbackSaved,fallbackConsumed,cashConservationDifference,unusedMortgageDestination,scheduledPrincipal,
-    grossScheduledTotal:grossInterest+scheduledPrincipal,firstScheduled:schedule.length?schedule[0].gross:0,box3Tax,currentTax,futureTax,unsettledTaxEstimate,externalTax,taxPaidFromSavings,taxPaidFromPortfolio,
+    grossScheduledTotal:grossInterest+scheduledPrincipal,firstScheduled:schedule.length?schedule[0].gross:0,box3Tax,currentTax,futureTax:0,unsettledTaxEstimate,externalTax,taxPaidFromSavings,taxPaidFromPortfolio,
     totalDebtInterest,totalDebtRepaid,externalDebtRepayment,externalCashFlows,externalCashFlowFutureValue,lossCarry,payoffDate,schedule,series,yearBuckets,horizonMonths:global,mortType,hraRemainingMonths,qualifyingInterestFraction,homeOwnershipMonths,
-    plannedBox3DebtRepayment,unusedBox3DebtRepayment,box3DebtFallbackInvested,box3DebtFallbackSaved,box3DebtFallbackConsumed,box3DebtRepaymentShortfall,externalBox3DebtFallback,box3DebtCashConservationDifference,box3DebtFallbackDestination};
+    plannedBox3DebtRepayment,unusedBox3DebtRepayment,box3DebtFallbackInvested,box3DebtFallbackSaved,box3DebtFallbackConsumed,box3DebtRepaymentShortfall,externalBox3DebtFallback,box3DebtCashConservationDifference,box3DebtFallbackDestination,...blocked};
 }
 
-return{clamp,effectiveAnnualPctToMonthly,nominalAnnualPctToMonthly,appliedOwnHomeDeductionRate,ewf2026,hillenReliefForYear,mortgageTaxBenefit,allocateAnnualMortgageTax,regimeForYear,box3TaxForYear,payTaxFromSource,terminalValueOfDatedCashFlows,mortgageSchedule,simulateInvestmentFlows,equalizeCashFlows,simulatePlan};
+return{BOX3_UNAVAILABLE_REASON,isBox3ModeSupported,box3PolicyBlock,clamp,effectiveAnnualPctToMonthly,nominalAnnualPctToMonthly,appliedOwnHomeDeductionRate,ewf2026,hillenReliefForYear,mortgageTaxBenefit,allocateAnnualMortgageTax,regimeForYear,box3TaxForYear,payTaxFromSource,terminalValueOfDatedCashFlows,mortgageSchedule,simulateInvestmentFlows,equalizeCashFlows,simulatePlan};
 });

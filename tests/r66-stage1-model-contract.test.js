@@ -119,7 +119,7 @@ test('FinanceCore 2026 boundaries remain aligned with central policy values',()=
 
 test('policy UI applies central defaults without creating a second calculation engine',()=>{
   const nodes={};
-  const ids=['currentTaxRate','currentAllowance','currentNotional','currentSavingsNotional','currentDebtNotional','currentDebtThreshold','manualDeduction','futureStart','futureTaxRate','futureExempt','futureLossThreshold'];
+  const ids=['currentTaxRate','currentAllowance','currentNotional','currentSavingsNotional','currentDebtNotional','currentDebtThreshold','manualDeduction'];
   ids.forEach(id=>{nodes[id]={id,value:'stale',dataset:{}};});
   const attributes={};
   const fakeDocument={
@@ -128,6 +128,7 @@ test('policy UI applies central defaults without creating a second calculation e
   };
   const result=PolicyUI.applyPolicyDefaults(fakeDocument);
   assert.deepEqual(result.missing,[]);
+  assert.deepEqual(result.applied,ids);
   assert.equal(nodes.currentTaxRate.value,'36');
   assert.equal(nodes.currentAllowance.value,'59357');
   assert.equal(nodes.currentNotional.value,'6');
@@ -135,10 +136,6 @@ test('policy UI applies central defaults without creating a second calculation e
   assert.equal(nodes.currentDebtNotional.value,'2.7');
   assert.equal(nodes.currentDebtThreshold.value,'3800');
   assert.equal(nodes.manualDeduction.value,'37.56');
-  assert.equal(nodes.futureStart.value,'2029');
-  assert.equal(nodes.futureTaxRate.value,'36');
-  assert.equal(nodes.futureExempt.value,'1800');
-  assert.equal(nodes.futureLossThreshold.value,'500');
   assert.equal(attributes['data-policy-year'],'2026');
   assert.equal(attributes['data-policy-verified-at'],'2026-11-14');
 });

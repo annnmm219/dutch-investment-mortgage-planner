@@ -114,7 +114,36 @@ async function targetedBoundaries(page){
   const d=data('buy-rent',0);await owned(page,d);
   await set(page,'scenarioPurchaseTypeNew','new-build');await settle(page);let s=await snap(page);assert.equal(s.canonical.valid,false,'new-build purchase should be blocked');assert.match(s.canonical.reason,/existing homes only|new-build/i);
   await set(page,'scenarioPurchaseTypeNew','existing-home');await set(page,'scenarioPropertyUseNew','non-main');await set(page,'scenarioPropertyUsePatternNew','long-term');await set(page,'scenarioTransferTaxModeNew','manual');await set(page,'scenarioManualTransferTaxNew',18000);await set(page,'scenarioPropertyRentalIncomeNew',0);await set(page,'scenarioPropertyPrivateUseDaysNew',0,{allowHidden:true});await settle(page);s=await snap(page);assert.equal(s.canonical.valid,true,'manual transfer tax + explicit non-main classification should be valid');assert.equal(s.canonical.strategies.A.mortTax,0,'manual transfer tax may not imply Box 1');
-  await set(page,'scenarioBox3ModeFresh','transition');await settle(page);s=await snap(page);assert.equal(s.canonical.valid,false,'non-main proposed/transition Box 3 should be blocked');assert.match(s.canonical.reason,/real-estate-specific|non-main-property/i);
+  for(const id of ['box3Mode','scenarioBox3ModeFresh']){
+    for(const mode of ['future','transition'])assert.equal(await page.locator(`#${id} option[value="${mode}"]`).isDisabled(),true);
+  }
+  await page.waitForFunction(()=>localStorage.getItem(window.PlannerState.STORAGE_KEY)&&localStorage.getItem(window.Stage91Remediation.SNAPSHOT_KEY));
+  await page.evaluate(()=>{
+    const plannerKey=window.PlannerState.STORAGE_KEY;
+    const planner=JSON.parse(localStorage.getItem(plannerKey));
+    planner.controls['id:box3Mode']={kind:'value',value:'future'};
+    localStorage.setItem(plannerKey,JSON.stringify(planner));
+    const scenarioKey=window.Stage91Remediation.SNAPSHOT_KEY;
+    const scenario=JSON.parse(localStorage.getItem(scenarioKey));
+    scenario.values.scenarioBox3ModeFresh={kind:'value',value:'transition'};
+    localStorage.setItem(scenarioKey,JSON.stringify(scenario));
+  });
+  await page.reload({waitUntil:'load'});
+  await settle(page);
+  const investment=await page.evaluate(()=>window.__DIMP_CANONICAL_RESULT);
+  assert.equal(investment.assumptions.box3Mode,'future');
+  assert.equal(investment.available,false);
+  assert.equal(investment.results.settledBox3Tax,null);
+  assert.equal(investment.results.portfolioAfterBox3,null);
+  assert.deepEqual(investment.yearBuckets,[]);
+  assert.match(investment.reason,/classified asset ledger/i);
+  await activate(page,'box3Mode');
+  assert.match(await page.locator('#futureLawWarning').innerText(),/classified asset ledger/i);
+  s=await snap(page);
+  assert.equal(s.canonical.valid,false,'the stored transition comparison must fail closed');
+  assert.match(s.canonical.reason,/classified asset ledger|non-main-property/i);
+
+  await set(page,'box3Mode','current');
   await set(page,'scenarioBox3ModeFresh','current');await set(page,'scenarioPropertyUseNew','main-residence');await set(page,'scenarioTransferTaxModeNew','main');await set(page,'scenarioPurchaseNhgModeNew','energy');await set(page,'scenarioNhgNonEnergyCostStackNew',470001);await set(page,'scenarioQualifyingEnergySpendNew',20000);await settle(page);s=await snap(page);assert.equal(s.canonical.valid,false,'NHG a-g stack above €470,000 should be rejected');assert.match(s.canonical.reason,/non-energy cost stack|NHG/i);
   return true;
 }

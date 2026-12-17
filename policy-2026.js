@@ -15,6 +15,7 @@ const TAX_YEAR=2026;
 const EFFECTIVE_FROM='2026-01-01';
 const LAST_VERIFIED_AT='2026-11-14';
 const MAX_POLICY_VERIFIED_AGE_DAYS=365;
+const BOX3_LEGISLATION_VERIFIED_AT='2026-12-17';
 
 const SOURCES=deepFreeze({
   box1Rates:{
@@ -63,7 +64,25 @@ const SOURCES=deepFreeze({
     sourceTitle:'Wet werkelijk rendement box 3 (36.748)',
     sourceUrl:'https://www.eerstekamer.nl/wetsvoorstel/36748_wet_werkelijk_rendement_box',
     authority:'Eerste Kamer der Staten-Generaal',
-    lastVerifiedAt:LAST_VERIFIED_AT
+    lastVerifiedAt:BOX3_LEGISLATION_VERIFIED_AT
+  },
+  futureBox3NovelleStatus:{
+    sourceTitle:'Novelle uitbreiding vermogenswinstbelasting box 3 (37.053)',
+    sourceUrl:'https://www.eerstekamer.nl/wetsvoorstel/37053_novelle_uitbreiding',
+    authority:'Eerste Kamer der Staten-Generaal',
+    lastVerifiedAt:BOX3_LEGISLATION_VERIFIED_AT
+  },
+  taxPlan2027Status:{
+    sourceTitle:'Belastingplan 2027 (37.022)',
+    sourceUrl:'https://www.eerstekamer.nl/wetsvoorstel/37022_belastingplan_2027',
+    authority:'Eerste Kamer der Staten-Generaal',
+    lastVerifiedAt:BOX3_LEGISLATION_VERIFIED_AT
+  },
+  futureBox3NovelleAdoptedText:{
+    sourceTitle:'Novelle uitbreiding vermogenswinstbelasting box 3 (37.053), adopted bill, Article VII',
+    sourceUrl:'https://www.eerstekamer.nl/behandeling/20261112/gewijzigd_voorstel_van_wet',
+    authority:'Eerste Kamer der Staten-Generaal',
+    lastVerifiedAt:BOX3_LEGISLATION_VERIFIED_AT
   },
   transferTax:{
     sourceTitle:'Het tarief van de overdrachtsbelasting',
@@ -165,13 +184,16 @@ const VALUES=deepFreeze({
     debtThresholdPerPerson:3800
   },
   futureBox3Proposal:{
+    // Legacy preview defaults retained for stored inputs, outside the active 2026 policy items.
     taxRate:.36,
     exempt:1800,
     lossThreshold:500,
     startYear:2029,
-    status:'proposed',
+    status:'adopted-uncommenced',
     sourceKey:'futureBox3ProposalStatus',
-    lastVerifiedAt:'2026-11-14'
+    additionalSourceKeys:['futureBox3NovelleStatus','taxPlan2027Status','futureBox3NovelleAdoptedText'],
+    lastVerifiedAt:BOX3_LEGISLATION_VERIFIED_AT,
+    notes:'The Eerste Kamer adopted Wet werkelijk rendement box 3 (36.748), the Novelle uitbreiding vermogenswinstbelasting box 3 (37.053), and Belastingplan 2027 (37.022) on 15 Dec 2026. As of 17 Dec 2026 all three await Royal Assent and Staatsblad publication. Bill 36.748 and article I of 37.053 also await a commencement decree, with 1 Jan 2029 as the target date. Box 3 calculations for 2029 and later are unavailable until a classified asset ledger is built. The property-cost deduction in article II(C) of 37.053 requires a separate commencement decree and remains disabled.'
   },
   transferTax:{
     mainResidenceRate:.02,

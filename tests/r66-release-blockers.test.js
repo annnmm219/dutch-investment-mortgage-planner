@@ -28,7 +28,6 @@ const BORROWING_NOTICE='This planner does not check how much a lender would let 
 const HEADER_NOTICE='Planning estimates only, not financial, tax or mortgage advice. Your financial inputs are calculated and saved locally in your browser.';
 const HEADER_DETAILS='Rules simplified, as of 14 Nov 2026. Your inputs are stored only in this browser (localStorage). They are not sent to us or to anyone else. This site is hosted on GitHub Pages. GitHub records the IP address of every visitor for security. See the GitHub Privacy Statement. "Start fresh" deletes everything this planner saved in this browser.';
 const RESULT_NOTICE='Estimate based on your assumptions and simplified 2026 rules. Not a recommendation or a tax calculation.';
-const FUTURE_WARNING='Proposed regime, not law. The Wet werkelijk rendement box 3 (36748) passed the Tweede Kamer on 12 Feb 2026. The Tweede Kamer also passed the novelle (37053) on 12 Nov 2026. The Eerste Kamer has not voted on either. As passed by the Tweede Kamer, the new rules would tax shares and bonds only when sold and would start on 1 January 2029, so current rules would also apply in 2028. The tax-free result in the Tweede Kamer text is €1,800 per person. The earlier plan to cut it to €1,000 was withdrawn. A change in the Belastingplan 2027, also passed by the Tweede Kamer, would set the rate at 35.5%, with 38.5% on yearly income above €60,000. That is not law either. This scenario taxes yearly growth and may not match the final law. Figures as of 14 Nov 2026.';
 
 function withoutDetails(html){
   let out='',i=0,depth=0;
@@ -166,7 +165,7 @@ test('LICENSE, copyright footer and borrowing notice are present and outside any
   assert.doesNotMatch(scenario.slice(openAt,scenarioNoticeAt),/\bhidden\b/);
 });
 
-test('approved not-advice, proposed-regime and source label copy is exact',()=>{
+test('approved not-advice and source label copy is exact',()=>{
   const html=read('index.html');
   assert.equal(UI.HEADER_TRUST_LINE,HEADER_NOTICE);
   assert.equal(UI.HEADER_TRUST_DETAILS,HEADER_DETAILS);
@@ -182,8 +181,6 @@ test('approved not-advice, proposed-regime and source label copy is exact',()=>{
   assert.match(read('view-density.js'),/button\.focus\(\)/);
   assert.doesNotMatch(read('view-density.js'),/mouseenter|mouseover/);
   assert.match(html,/<strong>What this tool is\.<\/strong> This planner is a general calculation model\./);
-  assert.match(html,/id="futureLawWarning"[\s\S]*Proposed regime, not law\./);
-  assert.ok(html.includes(FUTURE_WARNING));
   assert.match(html,/<a href="https:\/\/www\.afm\.nl\/nl-nl\/sector\/registers">https:\/\/www\.afm\.nl\/nl-nl\/sector\/registers<\/a>/);
   assert.match(html,/<a href="https:\/\/whathemortgage\.com\/"[^>]*>whathemortgage\.com<\/a>/);
   assert.doesNotMatch(html,/WhatTheMortgage/);
@@ -200,6 +197,22 @@ test('approved not-advice, proposed-regime and source label copy is exact',()=>{
   assert.match(state,/This site is hosted on GitHub Pages\. When you visit, GitHub records your IP address for security, as GitHub's documentation says\./);
   assert.match(read('view-density.js'),/reset\.textContent='Start fresh'/);
   assert.match(state,/Start fresh\? This deletes everything this planner saved in this browser and restores the example values\./);
+});
+
+test('the investment UI disables legacy Box 3 modes and shows the adopted bills status',()=>{
+  const html=read('index.html');
+  const options=html.match(/<select id="box3Mode">([\s\S]+?)<\/select>/)[1];
+  assert.match(options,/<option value="none">Ignore Box 3 tax<\/option>/);
+  assert.match(options,/<option value="current" selected>2026 rules for the whole plan<\/option>/);
+  for(const mode of ['future','transition'])assert.match(options,new RegExp(`<option value="${mode}" disabled[^>]*>`));
+  const notice=html.match(/id="futureLawWarning"[^>]*>([^]*?)<\/div>/)[1];
+  assert.match(notice,/2029 and later are unavailable until a classified asset ledger is built/);
+  const status=notice.match(/id="futureLawPanel"[^>]*>([^<]+)<\/span>/)[1];
+  assert.match(status,/15 Dec 2026,? the Eerste Kamer adopted/);
+  assert.match(status,/36\.748.*37\.053.*37\.022/);
+  assert.match(status,/17 Dec 2026,? all three await Royal Assent and Staatsblad publication/);
+  assert.match(status,/36\.748 and article I of 37\.053.*commencement decree.*1 Jan 2029/);
+  assert.doesNotMatch(html,/id="(?:futureStart|futureTaxRate|futureExempt|futureLossThreshold|bLoss)"/);
 });
 
 test('Reset examples clears every planner storage key the source writes',()=>{
@@ -242,7 +255,7 @@ test('starter exemption uses €555,000 through 2026 and €615,000 from January
   assert.match(Policy.SOURCES.starterExemption2027.sourceUrl,/stcrt-2025-40375/);
 });
 
-test('Box 3 provisional rates, Hillen planning series and proposed regime defaults stay put',()=>{
+test('Box 3 provisional rates and the Hillen planning series stay put',()=>{
   assert.equal(Policy.getItem('box3.savingsDeemedRate').status,'provisional');
   assert.equal(Policy.getItem('box3.debtDeemedRate').status,'provisional');
   assert.match(Policy.getItem('box3.savingsDeemedRate').notes,/Recheck in Q1 2027/);
@@ -255,14 +268,12 @@ test('Box 3 provisional rates, Hillen planning series and proposed regime defaul
   assert.equal(Policy.VALUES.futureBox3Proposal.alternativeExempt,undefined);
   assert.equal(Policy.VALUES.futureBox3Proposal.lossThreshold,500);
   assert.equal(Policy.VALUES.futureBox3Proposal.startYear,2029);
-  assert.equal(Policy.VALUES.futureBox3Proposal.status,'proposed');
   assert.equal(FC.appliedOwnHomeDeductionRate({grossIncome:60000}),Policy.VALUES.box1.ownHomeDeductionMaxRate);
   assert.equal(String(FC.appliedOwnHomeDeductionRate({grossIncome:30000})*100),'35.75');
   const state=read('app-state.js');
   assert.match(state,/if\(auto&&FC\)\{const income=parseFlexibleNumber\(\$\('grossIncome'\)\?\.value\)\|\|0;manual\.value=String\(FC\.appliedOwnHomeDeductionRate\(\{mode:'auto',grossIncome:income\}\)\*100\);\}/);
   assert.match(state,/manualDeductionPercent\(\$\('manualDeduction'\)\?\.value\)/);
   assert.doesNotMatch(read('index.html'),/id="futureExemptAltPreset"/);
-  assert.match(read('policy-ui.js'),/futureExemptAltPreset'\)\?\.remove/);
   assert.doesNotMatch(read('index.html'),/value="59357"|value="1800"|€59,357|€118,714|6\.00%/);
   assert.doesNotMatch(read('view-density.js'),/59357|1\.28|2\.70|3800|1800/);
   assert.doesNotMatch(read('stage9-1-remediation.js'),/59357|\.0128|\.027|3800|1800/);

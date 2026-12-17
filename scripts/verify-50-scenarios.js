@@ -12,7 +12,7 @@ const MODES=['buy-rent','downpayment','mortgage-invest','linear-annuity','sell-r
 const RETURNS=[0,3,5,7,10,4,6,8,2,9];
 const HORIZONS=[5,7,10,12,15,18,20,25,8,30];
 const START_MONTHS=[1,7,1,4,1,10,1,6,1,9];
-const BOX_MODES=['none','current','current','current','future','current','transition','current','none','current'];
+const BOX_MODES=['none','current','current','current','none','current','current','current','none','current'];
 const PAY_SOURCES=['savings','portfolio','external'];
 const FALLBACKS=['invest','savings','consume'];
 
@@ -33,7 +33,7 @@ function baseConfig(mode,index){
   const returnPct=RETURNS[index];
   const horizon=HORIZONS[index];
   const boxMode=BOX_MODES[index];
-  const startMonth=(boxMode==='future'||boxMode==='transition')?1:START_MONTHS[index];
+  const startMonth=START_MONTHS[index];
   const savings=130000+index*3500;
   const debt=index%4===0?12000:0;
   const rate=2.5+(index%6)*.45;

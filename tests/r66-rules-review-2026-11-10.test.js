@@ -212,8 +212,6 @@ test('erfpacht and NHG notes and the new input labels are exact',()=>{
     'Expected notary transfer date (levering)'
   ])assert.ok(engine.includes(`>${label}<`),label);
   assert.match(engine,/>don't know</);
-  assert.ok(html.includes('Proposed regime, not law. The Wet werkelijk rendement box 3 (36748) passed the Tweede Kamer on 12 Feb 2026.'));
-  assert.ok(html.includes('Figures as of 14 Nov 2026.'));
   assert.ok(html.includes('For 2027, only two confirmed changes are included'));
 });
 
