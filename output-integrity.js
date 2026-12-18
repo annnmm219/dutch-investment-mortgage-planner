@@ -11,7 +11,7 @@ const RELEASE_META=Object.freeze({
   version:'R6.6',
   ruleYear:2026,
   updated:'2026-11-04',
-  patched:'2026-12-18',
+  patched:null,
   stateSchema:4,
   releaseName:'Decision Integrity'
 });
@@ -236,24 +236,23 @@ function outputModel(canonical){
   const unsettled=canonical.available?r.unsettledBox3Tax:null;
   const headline=useAfter?r.portfolioAfterBox3:r.portfolioBeforeBox3;
   const unsettledSuffix=unsettled&&unsettled>0?` ${formatMoney(unsettled)} remains an unsettled final-year estimate.`:'';
-  const source=canonical.assumptions.box3PaySource;
+  const funding=[
+    ['savings / cash',r.taxPaidFromSavings],
+    ['the investment portfolio',r.taxPaidFromPortfolio],
+    ['external cash',r.externalBox3Tax]
+  ].filter(([,amount])=>amount>0);
+  const amounts=funding.map(([label,amount])=>`€${amount.toLocaleString('nl-NL',{minimumFractionDigits:2,maximumFractionDigits:2})} from ${label}`);
   const taxSub=canonical.available
     ?canonical.ignored
       ?'Box 3 ignored.'
-      :source==='portfolio'
-        ?`Settled tax is withdrawn from the investment portfolio.${unsettledSuffix}`
-        :source==='savings'
-          ?`Settled tax is paid from savings / cash.${unsettledSuffix}`
-          :`Settled tax is recorded as external cash flow.${unsettledSuffix}`
+      :(amounts.length?`Settled tax was funded with ${amounts.join(' + ')}.`:tax===0?'No settled Box 3 tax.':'The funding breakdown is unavailable.')+unsettledSuffix
     :canonical.reason;
   const afterTaxSub=canonical.available
     ?canonical.ignored
       ?'Same as the before-Box-3 projection because tax is switched off.'
-      :source==='portfolio'
+      :r.taxPaidFromPortfolio>0
         ?'Includes lower future compounding after settled tax withdrawals.'
-        :source==='savings'
-          ?'The portfolio is unchanged by payment; settled tax reduces savings / cash.'
-          :'Portfolio and savings are unchanged by payment; settled tax increases external cash requirements.'
+        :'The investment portfolio funds none of the settled tax.'
     :'Tax-adjusted portfolio is not shown while Box 3 is unavailable.';
   return{
     canonical,
@@ -373,6 +372,9 @@ function canonicalNextEuroResult(analysis={}){
   const difference=finiteOrNull(analysis.difference??selected.difference);
   const leader=selected.leader||analysis.leader||(difference===null?'unavailable':Math.abs(difference)<1?'tie':difference>0?'invest':'repay');
   const valid=analysis.main?.valid!==false&&difference!==null&&!['unavailable',null,undefined].includes(leader);
+  const range=valid&&Array.isArray(analysis.main?.range)?analysis.main.range:[];
+  const breakEvenReturns=valid&&Array.isArray(analysis.main?.breakEvens)?analysis.main.breakEvens:[];
+  const leaderRanges=valid&&Array.isArray(analysis.main?.leaderRanges)?analysis.main.leaderRanges:[];
   const quick=Array.isArray(analysis.quick)?analysis.quick.map(row=>{
     const rowDifference=finiteOrNull(row.difference??row.current?.difference);
     const rowLeader=row.current?.leader||row.leader||(rowDifference===null?'unavailable':Math.abs(rowDifference)<1?'tie':rowDifference>0?'invest':'repay');
@@ -394,8 +396,11 @@ function canonicalNextEuroResult(analysis={}){
     amount:finiteOrNull(analysis.amount??analysis.extraMonthly),
     years:finiteOrNull(analysis.years),
     assumedReturnPct:finiteOrNull(analysis.assumedReturnPct??analysis.selectedReturnPct),
-    breakEvenReturnPct:analysis.main?.breakEven==null?null:finiteOrNull(analysis.main.breakEven),
-    breakEvenStatus:analysis.main?.valid===false?'invalid':analysis.main?.breakEven==null?'outside-range':'found',
+    breakEvenReturnPct:valid?finiteOrNull(analysis.main?.breakEven):null,
+    breakEvenStatus:!valid?'invalid':breakEvenReturns.length>1?'multiple':analysis.main?.breakEven==null?'outside-range':'found',
+    range,
+    breakEvenReturns,
+    leaderRanges,
     difference:valid?difference:null,
     absoluteDifference:valid?Math.abs(difference):null,
     outcome:valid?leader:'unavailable',
@@ -414,6 +419,7 @@ function nextEuroExportRows(canonical){
     ['Next Euro','Entered effective annual return (%)',formatExportNumber(canonical.assumedReturnPct)],
     ['Next Euro','Break-even status',canonical.breakEvenStatus],
     ['Next Euro','Break-even effective annual return (%)',formatExportNumber(canonical.breakEvenReturnPct)],
+    ['Next Euro','Break-even return crossings (%)',canonical.breakEvenReturns.map(formatExportNumber).join(' / ')],
     ['Next Euro','Higher modeled wealth',outcome],
     ['Next Euro','Modeled terminal difference (EUR)',formatExportNumber(canonical.absoluteDifference)],
     ['Box 1 estimate','Limitation',BOX1_LIMITATION_LINE]
@@ -423,9 +429,24 @@ function nextEuroExportRows(canonical){
 function nextEuroOutputModel(canonical){
   assertKind(canonical,CANONICAL_KINDS.nextEuro,'nextEuroOutputModel');
   const choice=canonical.outcome==='invest'?'Invest':canonical.outcome==='repay'?'Repay mortgage':canonical.outcome==='tie'?'Modeled tie':'Unavailable';
+  let breakEvenValue='Unavailable',breakEvenSub=canonical.reason;
+  if(canonical.breakEvenStatus==='found'){
+    breakEvenValue=formatPercent(canonical.breakEvenReturnPct);
+    breakEvenSub='Effective annual investment return under the selected tax and mortgage assumptions.';
+  }else if(canonical.breakEvenStatus==='multiple'){
+    breakEvenValue=`${canonical.breakEvenReturns.length} crossings`;
+    breakEvenSub=canonical.breakEvenReturns.map(formatPercent).join(' · ');
+  }else if(canonical.breakEvenStatus==='outside-range'){
+    const [min,max]=canonical.range;
+    breakEvenValue='Outside tested range';
+    if(min!=null&&max!=null){
+      breakEvenValue='No crossing';
+      breakEvenSub=`No crossing found from ${formatPercent(min)} to ${formatPercent(max)}.`;
+    }
+  }
   return{
-    breakEvenValue:canonical.breakEvenStatus==='found'?formatPercent(canonical.breakEvenReturnPct):canonical.breakEvenStatus==='outside-range'?'Outside tested range':'Unavailable',
-    breakEvenSub:canonical.valid?'Effective annual investment return under the selected tax and mortgage assumptions.':canonical.reason,
+    breakEvenValue,
+    breakEvenSub,
     choiceValue:choice,
     choiceSub:canonical.valid?`Under the entered ${formatPercent(canonical.assumedReturnPct)} effective annual return.`:canonical.reason,
     differenceValue:canonical.valid?formatMoney(canonical.absoluteDifference):'Unavailable',

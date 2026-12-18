@@ -12,6 +12,7 @@
 if(!Policy2026)throw new Error('Policy2026 is required by LogicIntegrityUI');
 const POLICY=Policy2026.VALUES;
 const MAX_HRA_YEARS=POLICY.ownHome.maximumQualifyingMortgageMonths/12;
+const HISTORICAL_BALANCES=['Portfolio','Savings','Debt'];
 
 const MODEL_META=Object.freeze({
   version:'R6.6',
@@ -28,7 +29,7 @@ function readNumber(id,fallback=0){
 }
 
 function optionalNumber(value){
-  if(value===null||value===undefined||value==='')return null;
+  if(value===null||value===undefined||String(value).trim()==='')return null;
   const parsed=Number(value);
   return Number.isFinite(parsed)?Math.max(0,parsed):null;
 }
@@ -67,16 +68,14 @@ function domOptional(id){
 
 function box3Config(config={}){
   const nested=config.box3||{};
-  const browser=typeof document!=='undefined';
-  const domPortfolio=browser?domOptional('firstJan1Portfolio'):undefined;
-  const domSavings=browser?domOptional('firstJan1Savings'):undefined;
-  const domDebt=browser?domOptional('firstJan1Debt'):undefined;
+  const plannerForm=typeof document!=='undefined'&&!config.box3;
+  const plannerValue=(id,snapshotValue)=>plannerForm&&document.getElementById(id)?domOptional(id):snapshotValue;
   return{
     mode:config.box3Mode??nested.mode??'none',
-    firstJan1Portfolio:browser&&document.getElementById('firstJan1Portfolio')?domPortfolio:(config.firstJan1Portfolio??nested.firstJan1Portfolio),
-    firstJan1Savings:browser&&document.getElementById('firstJan1Savings')?domSavings:(config.firstJan1Savings??nested.firstJan1Savings),
-    firstJan1Debt:browser&&document.getElementById('firstJan1Debt')?domDebt:(config.firstJan1Debt??nested.firstJan1Debt),
-    assumePlanStartAsJan1:Boolean(config.assumePlanStartAsJan1??nested.assumePlanStartAsJan1??(browser&&document.getElementById('assumePlanStartAsJan1')?.checked)),
+    firstJan1Portfolio:plannerValue('firstJan1Portfolio',config.firstJan1Portfolio??nested.firstJan1Portfolio),
+    firstJan1Savings:plannerValue('firstJan1Savings',config.firstJan1Savings??nested.firstJan1Savings),
+    firstJan1Debt:plannerValue('firstJan1Debt',config.firstJan1Debt??nested.firstJan1Debt),
+    assumePlanStartAsJan1:Boolean(config.assumePlanStartAsJan1??nested.assumePlanStartAsJan1??(plannerForm&&document.getElementById('assumePlanStartAsJan1')?.checked)),
     startPortfolio:config.startPortfolio??config.initialPortfolio??0,
     startSavings:config.box3Savings??nested.savings??nested.box3Savings??0,
     startDebt:config.box3Debt??nested.debt??nested.box3Debt??0
@@ -270,20 +269,22 @@ function ensureSnapshotControls(){
   const portfolio=document.getElementById('firstJan1Portfolio');
   if(!portfolio)return;
   portfolio.placeholder='Required for a mid-year Box 3 plan';
-  try{
-    if(portfolio.value==='0'&&!localStorage.getItem('dimp-r64-jan1-confirmed'))portfolio.value='';
-  }catch(_error){if(portfolio.value==='0')portfolio.value='';}
+  if(!portfolio.dataset.r64SnapshotBound){
+    try{
+      if(portfolio.value==='0'&&!localStorage.getItem('dimp-r64-jan1-confirmed'))portfolio.value='';
+    }catch(_error){if(portfolio.value==='0')portfolio.value='';}
+  }
 
   if(!document.getElementById('jan1SnapshotGate')){
     const host=portfolio.closest('.field')?.parentElement||portfolio.closest('.field');
     const gate=document.createElement('div');
     gate.id='jan1SnapshotGate';
     gate.className='callout';
-    gate.innerHTML=`<strong>1 January Box 3 snapshot</strong><br><span id="jan1SnapshotGateText">For a plan starting after January, enter the historical 1 January values above. Zero is valid when entered explicitly.</span><div class="toggle" style="margin-top:8px"><input id="assumePlanStartAsJan1" type="checkbox"><label for="assumePlanStartAsJan1">Use my plan-start balances as my 1 January balances</label></div><p class="inline">This is an explicit simplifying assumption. Do not select it if your investments, savings or debt changed before the plan start.</p>`;
+    gate.innerHTML=`<strong>1 January Box 3 snapshot</strong><br><span id="jan1SnapshotGateText">For a plan starting after January, enter the historical 1 January values above. Zero is valid when entered explicitly.</span><div class="toggle" data-snapshot-assumption style="margin-top:8px"><input id="assumePlanStartAsJan1" type="checkbox"><label for="assumePlanStartAsJan1">Use my plan-start balances as my 1 January balances</label></div><p class="inline" data-snapshot-assumption>This is an explicit simplifying assumption. Do not select it if your investments, savings or debt changed before the plan start.</p>`;
     host?.insertAdjacentElement('afterend',gate);
   }
 
-  ['firstJan1Portfolio','firstJan1Savings','firstJan1Debt'].forEach(id=>{
+  HISTORICAL_BALANCES.map(asset=>`firstJan1${asset}`).forEach(id=>{
     const el=document.getElementById(id);
     if(!el||el.dataset.r64SnapshotBound==='1')return;
     el.dataset.r64SnapshotBound='1';
@@ -294,6 +295,34 @@ function ensureSnapshotControls(){
       }catch(_error){}
     });
   });
+}
+
+function setHistoricalSnapshotVisibility(ids,applicable){
+  ids.forEach(id=>{
+    const field=document.getElementById(id);
+    if(!field)return;
+    field.closest('.field')?.classList.toggle('hidden',!applicable);
+    field.toggleAttribute('data-inactive-historical-snapshot',!applicable);
+  });
+}
+
+function syncHistoricalSnapshots(){
+  const get=id=>document.getElementById(id);
+  const useHistory=get('box3Mode')?.value==='current'&&readNumber('startMonth',1)>1;
+  setHistoricalSnapshotVisibility(HISTORICAL_BALANCES.map(asset=>`firstJan1${asset}`),useHistory);
+  get('assumePlanStartAsJan1')?.toggleAttribute('data-inactive-historical-snapshot',!useHistory);
+  const scenarioMode=get('comparisonType')?.value;
+  const currentRules=get('scenarioBox3ModeFresh')?.value==='current';
+  const hasPurchase=scenarioMode==='buy-rent'||scenarioMode==='downpayment';
+  const scenarioUsesHistory=currentRules&&(hasPurchase||readNumber('scenarioStartMonthFresh',1)>1);
+  setHistoricalSnapshotVisibility(HISTORICAL_BALANCES.map(asset=>`scenarioFirstJan1${asset}Fresh`),scenarioUsesHistory);
+  const note=get('scenarioPeildatumLine');
+  if(note){
+    note.classList.toggle('hidden',!currentRules);
+    note.textContent=scenarioUsesHistory
+      ?'For Box 3, use the portfolio, savings and debt you held on 1 January before any purchase or sale in the comparison.'
+      :'Box 3 uses your starting portfolio, savings and Box 3 debt as the 1 January balances when the comparison starts in January.';
+  }
 }
 
 function inject(){
@@ -394,15 +423,19 @@ function refreshPublicBetaGate(){
   if(typeof document==='undefined')return;
   setModelMeta();
   ensureSnapshotControls();
+  syncHistoricalSnapshots();
   enforcePurchaseHra();
 
   const config=browserBox3Config();
   const snapshot=resolveJan1Snapshot(config);
   const snapshotGate=document.getElementById('jan1SnapshotGate');
   const snapshotText=document.getElementById('jan1SnapshotGateText');
-  snapshotGate?.classList.toggle('hidden',!snapshot.required);
-  if(snapshotText&&snapshot.required){
-    snapshotText.textContent=snapshot.valid
+  const january=config.box3Mode==='current'&&config.startMonth===1;
+  snapshotGate?.classList.toggle('hidden',!snapshot.required&&!january);
+  snapshotGate?.querySelectorAll('[data-snapshot-assumption]').forEach(element=>element.classList.toggle('hidden',!snapshot.required));
+  if(snapshotText){
+    if(january)snapshotText.textContent='Box 3 uses your starting portfolio, savings and Box 3 debt as the 1 January balances when the plan starts in January.';
+    else if(snapshot.required)snapshotText.textContent=snapshot.valid
       ?(snapshot.source==='plan-start-assumption'?'Plan-start balances are being used as an explicit 1 January assumption.':'The complete historical 1 January snapshot is available.')
       :`Box 3 is paused until these 1 January values are supplied: ${snapshot.missing.join(', ')}.`;
   }
@@ -434,8 +467,16 @@ function bootBrowser(){
     setTimeout(refreshPublicBetaGate,0);
   };
   window.addEventListener('load',delayed,{once:true});
-  document.addEventListener('input',()=>setTimeout(refreshPublicBetaGate,0));
-  document.addEventListener('change',()=>setTimeout(refreshPublicBetaGate,0));
+  const snapshotControls=new Set(['box3Mode','startMonth','comparisonType','scenarioBox3ModeFresh','scenarioStartMonthFresh']);
+  function refreshOnInput(event){
+    if(snapshotControls.has(event.target.id))syncHistoricalSnapshots();
+    setTimeout(refreshPublicBetaGate,0);
+  }
+  document.addEventListener('input',refreshOnInput,true);
+  document.addEventListener('change',refreshOnInput,true);
+  window.addEventListener('DOMContentLoaded',()=>{
+    document.getElementById('decisionEngine')?.addEventListener('scenario-result-updated',syncHistoricalSnapshots);
+  },{once:true});
 }
 
 return{

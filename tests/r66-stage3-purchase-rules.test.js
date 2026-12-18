@@ -99,7 +99,7 @@ test('purchase-rule schema accepts the complete local rule object',()=>{
 
 test('browser purchase configuration stays scenario-owned after an explicit source snapshot',()=>{
   const source=fs.readFileSync(path.resolve(__dirname,'../scenario-engine.js'),'utf8');
-  const config=/function config\(retOverride\)\{([\s\S]*?)\n\}\nfunction question/.exec(source)?.[1]||'';
+  const config=/function config\(\)\{([\s\S]*?)\n\}\nfunction question/.exec(source)?.[1]||'';
   assert.ok(config);
   assert.match(config,/purchaseRules:purchaseRuleConfig\(\)/);
   assert.match(config,/tax:scenarioTaxConfig\(mode\)/);

@@ -200,7 +200,7 @@ function normalize(config={}){
     currentSavingsNotional:Number(rawBox3.currentSavingsNotional??POLICY.box3.savingsDeemedRate),
     currentDebtNotional:Number(rawBox3.currentDebtNotional??POLICY.box3.debtDeemedRate),
     currentDebtThreshold:nonNegative(rawBox3.currentDebtThreshold??POLICY.box3.debtThresholdPerPerson),
-    firstJan1Portfolio:nonNegative(rawBox3.firstJan1Portfolio),
+    firstJan1Portfolio:optionalNonNegative(rawBox3.firstJan1Portfolio),
     firstJan1Savings:optionalNonNegative(rawBox3.firstJan1Savings),
     firstJan1Debt:optionalNonNegative(rawBox3.firstJan1Debt),
     savings:nonNegative(rawBox3.savings??rawBox3.box3Savings),
@@ -333,7 +333,7 @@ function mortgage(S,balance,ratePct,years,type,extraMonthly=0,taxOverride={}){
 }
 
 function investment(S,{initialPortfolio=S.startPortfolio,flows=[],startingSavings=S.box3.savings,startingDebt=S.box3.debt,firstJan1Savings=S.box3.firstJan1Savings,firstJan1Debt=S.box3.firstJan1Debt,openingAssessment=false,prePortfolio=null,preSavings=null,preDebt=null}={}){
-  const jan1Portfolio=openingAssessment?(S.box3.firstJan1PortfolioSpecified?S.box3.firstJan1Portfolio:nonNegative(prePortfolio==null?S.startPortfolio:prePortfolio)):S.box3.firstJan1Portfolio;
+  const jan1Portfolio=openingAssessment?(S.box3.firstJan1Portfolio??nonNegative(prePortfolio??S.startPortfolio)):S.box3.firstJan1Portfolio;
   const jan1Savings=openingAssessment?(S.box3.firstJan1Savings!=null?S.box3.firstJan1Savings:nonNegative(preSavings==null?S.box3.savings:preSavings)):firstJan1Savings;
   const jan1Debt=openingAssessment?(S.box3.firstJan1Debt!=null?S.box3.firstJan1Debt:nonNegative(preDebt==null?S.box3.debt:preDebt)):firstJan1Debt;
   const x=FC.simulateInvestmentFlows({
@@ -689,7 +689,7 @@ function scenarioBox3(){
     mode:$('scenarioBox3ModeFresh')?.value||'none',taxPartners:clamp(num('scenarioTaxPartnersFresh',1),1,2),paySource:$('scenarioBox3PaySourceFresh')?.value||'savings',
     currentTaxRate:clamp(num('scenarioCurrentTaxRateFresh',B3.taxRate*100),0,100)/100,currentAllowance:Math.max(0,num('scenarioCurrentAllowanceFresh',B3.allowancePerPerson)),currentNotional:clamp(num('scenarioInvestmentNotionalFresh',B3.investmentDeemedRate*100),0,30)/100,
     currentSavingsNotional:clamp(num('scenarioSavingsNotionalFresh',B3.savingsDeemedRate*100),0,30)/100,currentDebtNotional:clamp(num('scenarioDebtNotionalFresh',B3.debtDeemedRate*100),0,30)/100,currentDebtThreshold:Math.max(0,num('scenarioDebtThresholdFresh',B3.debtThresholdPerPerson)),
-    firstJan1Portfolio:Math.max(0,num('scenarioFirstJan1PortfolioFresh',0)),firstJan1Savings:optional('scenarioFirstJan1SavingsFresh'),firstJan1Debt:optional('scenarioFirstJan1DebtFresh'),
+    firstJan1Portfolio:optional('scenarioFirstJan1PortfolioFresh'),firstJan1Savings:optional('scenarioFirstJan1SavingsFresh'),firstJan1Debt:optional('scenarioFirstJan1DebtFresh'),
     savings:Math.max(0,num('scenarioStartSavingsFresh',0)),debt:Math.max(0,num('scenarioStartDebtFresh',0)),savingsReturnPct:clamp(num('scenarioSavingsReturnFresh',2),-10,30),debtInterestPct:clamp(num('scenarioDebtInterestFresh',4),0,30),
     debtMonthlyRepayment:Math.max(0,num('scenarioDebtRepaymentFresh',0)),debtRepaymentSource:$('scenarioDebtRepaymentSourceFresh')?.value==='savings'?'savings':'external',
   };
@@ -755,10 +755,10 @@ function purchaseRuleConfig(){
     notaryTransferDate:$('scenarioNotaryTransferDateNew')?.value||''
   };
 }
-function config(retOverride){
+function config(){
   const mode=$('comparisonType').value,purchaseMode=SC.isPurchaseMode(mode),source=scenarioStartingData(mode);
   const scenarioConfig={
-    mode,horizonYears:clamp(num('scenarioHorizonNew',10),1,40),investmentReturnPct:retOverride??clamp(num('scenarioReturnNew',5),-30,30),
+    mode,horizonYears:clamp(num('scenarioHorizonNew',10),1,40),investmentReturnPct:clamp(num('scenarioReturnNew',5),-30,30),
     purchaseCosts:0,purchaseRules:purchaseRuleConfig(),mortgageType:purchaseMode?'annuity':source.mortgageType,mortgage:purchaseMode?{balance:0,ratePct:0,years:30}:source.mortgage,tax:scenarioTaxConfig(mode),box3:source.box3,upfrontCashTreatment:$('scenarioUpfrontCashTreatmentNew')?.value==='savings'?'savings':'invest',homeGrowthPct:clamp(num('scenarioHomeGrowthNew',2),-20,20),rentGrowthPct:clamp(num('scenarioRentGrowthNew',2.5),-10,20),sellingCostPct:clamp(num('scenarioSellingCostNew',2),0,15),
     ownerCostMode:$('scenarioOwnerItemizedNew')?.checked?'itemized':'total',ownerCostTotalMonthly:Math.max(0,num('scenarioOwnerTotalNew',0)),vveMonthly:Math.max(0,num('scenarioVveNew',0)),maintenanceAnnual:Math.max(0,num('scenarioMaintenanceNew',0)),ownerTaxesAnnual:Math.max(0,num('scenarioOwnerTaxesNew',0)),insuranceAnnual:Math.max(0,num('scenarioInsuranceNew',0)),groundLeaseAnnual:Math.max(0,num('scenarioGroundLeaseNew',0)),ownerCostGrowthPct:clamp(num('scenarioOwnerCostGrowthNew',2),-10,20),
     buyRent:{price:Math.max(0,num('scenarioBuyPriceNew',350000)),purchaseCosts:Math.max(0,num('scenarioBuyCostsNew',8000)),downPayment:Math.max(0,num('scenarioDownPaymentNew',35000)),monthlyRent:Math.max(0,num('scenarioRentNew',1600)),mortgageRatePct:clamp(num('scenarioBuyRateNew',4),0,20),mortgageYears:clamp(num('scenarioBuyYearsNew',30),1,40),mortgageType:$('scenarioBuyMortgageTypeNew')?.value==='linear'?'linear':'annuity',wozValue:Math.max(0,num('scenarioWozFresh',num('scenarioBuyPriceNew',350000)))},
@@ -853,23 +853,85 @@ function renderFunding(x){
 }
 function budgetStatus(x){
   const input=$('scenarioMonthlyBudgetNew'),el=$('scenarioBudgetStatusNew');
-  if(!input||String(input.value).trim()===''){el.classList.remove('warn');el.innerHTML='<strong>Comfortable housing cost not entered.</strong> This optional feasibility check does not affect the wealth comparison.';return 0;}
-  if(!x.valid){el.classList.remove('warn');el.textContent='Starting housing-cost check unavailable.';return 0;}
+  function show(status,message){
+    el.dataset.budgetStatus=status;
+    el.classList.toggle('warn',status==='over'||status==='incomplete'||status==='unfunded');
+    el.classList.remove('r65-compact-ok');
+    el.textContent=message;
+  }
+  const shortfalls=Object.entries(x.sourcesAndUses||{}).filter(([,ledger])=>ledger?.funded===false);
+  if(shortfalls.length){
+    const gaps=shortfalls.map(([key,ledger])=>`${x[key].name} needs ${fmt(ledger.shortfall)} more cash at closing.`);
+    show('unfunded',`Starting housing-cost check unavailable. ${gaps.join(' ')}`);
+    return 0;
+  }
+  if(!input?.value.trim()){
+    show('optional','Optional comfortable housing limit not entered.');
+    return 0;
+  }
+  if(!x.valid||!Number.isFinite(x.firstRequirement)){
+    show('incomplete','Starting housing-cost check unavailable. Complete the comparison and resolve any funding gaps first.');
+    return 0;
+  }
   const budget=Math.max(0,num('scenarioMonthlyBudgetNew',0)),gap=x.firstRequirement-budget;
-  el.classList.toggle('warn',gap>.01);
-  el.innerHTML=gap<=.01?`<strong>Starting housing-cost check passed.</strong> The higher starting requirement is ${fmt(x.firstRequirement)} against your ${fmt(budget)} comfortable limit.`:`<strong>Starting housing-cost warning.</strong> The higher starting requirement is ${fmt(x.firstRequirement)}/mo, ${fmt(gap)}/mo above your comfortable limit.`;
+  if(gap>.01)show('over',`The higher starting housing cost is ${fmt(x.firstRequirement)}/mo, ${fmt(gap)}/mo above your comfortable limit.`);
+  else show('passed',`Starting housing-cost check passed. The higher starting cost is ${fmt(x.firstRequirement)}/mo against your ${fmt(budget)} limit.`);
   return gap;
 }
+const sensitivityFold=$('sensitivityBodyNew').closest('details');
+$('sensitivitySummaryNew').setAttribute('role','status');
+sensitivityFold.addEventListener('toggle',()=>{
+  if(sensitivityFold.open&&window.__DIMP_CANONICAL_COMPARISON?.valid)sensitivity();
+});
 function sensitivity(){
-  let low=clamp(num('sensitivityLowNew',2),-30,30),high=clamp(num('sensitivityHighNew',10),-30,30),step=clamp(num('sensitivityStepNew',2),.5,10);if(high<low)[low,high]=[high,low];
-  const rows=[];let prev=null,cross=null;
-  const mode=$('comparisonType').value,years=clamp(num('scenarioHorizonNew',10),1,40);
-  for(let r=low;r<=high+1e-9&&rows.length<61;r+=step){const x=OI.canonicalComparisonResult(SC.runScenario(config(r)),{mode,years,returnPct:r});if(!x.valid){$('sensitivityBodyNew').innerHTML='';$('sensitivitySummaryNew').innerHTML='<strong>Sensitivity unavailable.</strong> Fund the upfront cash requirement first.';return;}const d=x.difference;if(prev&&Math.sign(prev.d)!==Math.sign(d)&&prev.d!==0&&d!==0)cross=prev.r+(r-prev.r)*(Math.abs(prev.d)/(Math.abs(prev.d)+Math.abs(d)));else if(d===0)cross=r;rows.push({r,canonical:x});prev={r,d};}
-  const body=$('sensitivityBodyNew');body.innerHTML='';rows.forEach(x=>{const tr=document.createElement('tr'),canonical=x.canonical;tr.innerHTML=`<td>${pct(x.r)}</td><td>${fmt(canonical.strategies.A.net)}</td><td>${fmt(canonical.strategies.B.net)}</td><td>${canonical.outcome==='tie'?'Tie':canonical.outcome}</td>`;body.appendChild(tr)});
-  $('sensitivitySummaryNew').innerHTML=cross===null?'<strong>No crossover found in this return range.</strong> Under these tested assumptions, one strategy has higher modeled wealth throughout the range.':`<strong>Approximate crossover: ${pct(cross)} effective annual investment return.</strong> Around this point, the strategy with higher modeled wealth changes.`;
+  const body=$('sensitivityBodyNew'),summary=$('sensitivitySummaryNew');
+  body.replaceChildren();
+  summary.textContent='';
+  if(!sensitivityFold.open)return;
+  const report=II.validateIds(['sensitivityLowNew','sensitivityHighNew','sensitivityStepNew']);
+  if(!report.valid){summary.textContent=II.summary(report);return;}
+  let {sensitivityLowNew:low,sensitivityHighNew:high,sensitivityStepNew:step}=report.values;
+  if(high<low)[low,high]=[high,low];
+  const active=window.__DIMP_ACTIVE_SCENARIO_CONFIG;
+  const at=r=>OI.canonicalComparisonResult(SC.runScenario({...active,investmentReturnPct:r}),{mode:active.mode,years:active.horizonYears,returnPct:r});
+
+  // The requested step controls the table. Probe the whole interval at least
+  // every half point, including the final partial step, then refine each change.
+  const displayed=new Set([low,high]);
+  for(let r=low+step;r<high-1e-9;r+=step)displayed.add(r);
+  const scan=new Set(displayed);
+  for(let r=low+.5;r<high-1e-9;r+=.5)scan.add(r);
+  const rows=document.createDocumentFragment(),crossings=new Set();
+  let previous=null,allTied=true;
+  for(const r of [...scan].sort((a,b)=>a-b)){
+    const x=at(r);
+    if(!x.valid){summary.textContent='Sensitivity unavailable. Review your comparison inputs.';return;}
+    if(x.outcome!=='tie')allTied=false;
+    if(x.difference===0)crossings.add(pct(r));
+    if(previous&&previous.difference*x.difference<0){
+      let left=previous.r,right=r;
+      while(right-left>.0001){
+        const mid=(left+right)/2,probe=at(mid);
+        if(!probe.valid){summary.textContent='Sensitivity unavailable. Review your comparison inputs.';return;}
+        if(probe.difference*previous.difference>0)left=mid;
+        else right=mid;
+      }
+      crossings.add(pct((left+right)/2));
+    }
+    previous={r,difference:x.difference};
+    if(!displayed.has(r))continue;
+    const tr=document.createElement('tr');
+    tr.innerHTML=`<td>${pct(r)}</td><td>${fmt(x.strategies.A.net)}</td><td>${fmt(x.strategies.B.net)}</td><td>${x.outcome==='tie'?'Tie':x.outcome}</td>`;
+    rows.appendChild(tr);
+  }
+  body.appendChild(rows);
+  if(allTied)summary.textContent='The strategies tie at every tested return. There is no single break-even rate.';
+  else if(low===high)summary.textContent='Enter two different returns to search for a crossover.';
+  else if(crossings.size)summary.textContent=`Approximate break-even ${crossings.size===1?'return':'returns'} at ${[...crossings].join(' and ')} per year.`;
+  else summary.textContent='No crossover found among the returns tested in this range.';
 }
 function scenarioInputReport(mode){
-  const controls=[...engine.querySelectorAll('input')].filter(el=>!String(el.id).startsWith('sensitivity'));
+  const controls=[...engine.querySelectorAll('input')].filter(el=>!sensitivityFold.contains(el)&&!el.closest('#nextEuroCard'));
   return II.validateControls(controls);
 }
 function ownerMonthlyTotal(){return num('scenarioVveNew',0)+(num('scenarioMaintenanceNew',0)+num('scenarioOwnerTaxesNew',0)+num('scenarioInsuranceNew',0)+num('scenarioGroundLeaseNew',0))/12}
@@ -893,6 +955,8 @@ function renderInvalidInputs(mode,report){
   window.__DIMP_CANONICAL_COMPARISON=canonical;
   $('scenarioTaxNoteNew').textContent='';
   window.__DIMP_ACTIVE_SCENARIO_CONFIG=null;
+  budgetStatus(canonical);
+  engine.dispatchEvent(new Event('scenario-result-updated'));
   card($('strategyAResultNew'),A,false,false);card($('strategyBResultNew'),B,false,false);
   verdict.classList.add('invalid');verdict.innerHTML=`<strong>${model.title}</strong><span> ${model.detail}</span>`;
   $('scenarioBreakdownBodyNew').innerHTML='';$('sensitivityBodyNew').innerHTML='';$('sensitivitySummaryNew').innerHTML='<strong>Sensitivity unavailable.</strong> Complete the required inputs.';
@@ -901,6 +965,7 @@ function renderInvalidInputs(mode,report){
 function updateEngine(){
   visibility();const mode=$('comparisonType').value;renderReview(mode);if(!scenarioSourceMode){renderInvalidInputs(mode,{valid:false,errors:[{message:'Choose whether to use existing planner data or start fresh.'}]});return;}const report=scenarioInputReport(mode);if(!report.valid){renderInvalidInputs(mode,report);return;}const activeConfig=config();window.__DIMP_ACTIVE_SCENARIO_CONFIG=activeConfig;const x=SC.runScenario(activeConfig),gap=budgetStatus(x),verdict=$('scenarioVerdictNew'),years=clamp(num('scenarioHorizonNew',10),1,40),returnPct=clamp(num('scenarioReturnNew',5),-30,30),canonical=OI.canonicalComparisonResult(x,{mode,years,returnPct,budgetGap:gap}),model=OI.comparisonOutputModel(canonical),A=canonical.strategies.A,B=canonical.strategies.B;renderFunding(canonical);
   window.__DIMP_CANONICAL_COMPARISON=canonical;
+  engine.dispatchEvent(new Event('scenario-result-updated'));
   $('scenarioTaxNoteNew').textContent='';
   if(!canonical.valid){card($('strategyAResultNew'),A,false,false);card($('strategyBResultNew'),B,false,false);verdict.classList.add('invalid');verdict.innerHTML=`<strong>${model.title}</strong><span> ${model.detail}</span>`;$('scenarioBreakdownBodyNew').innerHTML='';$('sensitivityBodyNew').innerHTML='';$('sensitivitySummaryNew').innerHTML='<strong>Sensitivity unavailable.</strong> Resolve the comparison inputs first.';return;}
   verdict.classList.remove('invalid');card($('strategyAResultNew'),A,canonical.outcome==='A',true);card($('strategyBResultNew'),B,canonical.outcome==='B',true);
@@ -914,7 +979,19 @@ $('scenarioRefreshImport')?.addEventListener('click',()=>{if(scenarioSourceMode!
 $('scenarioOwnerItemizedNew')?.addEventListener('change',()=>{syncOwnerMode();updateEngine();});
 startingCard.addEventListener('input',event=>{if(scenarioSourceMode===SC.INPUT_SOURCE_MODES.IMPORTED&&sourceFieldIds.includes(event.target.id)){const tag=document.querySelector(`[data-source-for="${event.target.id}"]`);if(tag)tag.textContent='Edited here';}});
 startingCard.addEventListener('change',event=>{if(scenarioSourceMode===SC.INPUT_SOURCE_MODES.IMPORTED&&sourceFieldIds.includes(event.target.id)){const tag=document.querySelector(`[data-source-for="${event.target.id}"]`);if(tag)tag.textContent='Edited here';}});
-engine.addEventListener('input',event=>{if(event.target.closest('#scenarioOwnerBreakdownFields')&&$('scenarioOwnerItemizedNew')?.checked){$('scenarioOwnerTotalNew').value=String(Math.round(ownerMonthlyTotal()*100)/100);}updateEngine();});engine.addEventListener('change',updateEngine);
+function handleScenarioEdit({target}){
+  if(target.closest('#nextEuroCard'))return;
+  if(sensitivityFold.contains(target)){
+    if(window.__DIMP_CANONICAL_COMPARISON?.valid)sensitivity();
+    return;
+  }
+  if(target.closest('#scenarioOwnerBreakdownFields')&&$('scenarioOwnerItemizedNew')?.checked){
+    $('scenarioOwnerTotalNew').value=String(Math.round(ownerMonthlyTotal()*100)/100);
+  }
+  updateEngine();
+}
+engine.addEventListener('input',handleScenarioEdit);
+engine.addEventListener('change',handleScenarioEdit);
 syncOwnerMode();
 updateEngine();
 })();}

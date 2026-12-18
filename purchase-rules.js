@@ -131,7 +131,8 @@ function calculatePurchase2026({
   unencumberedValue,
   notaryTransferDate,
   bindingOfferDate,
-  buyerAge
+  buyerAge,
+  mainResidence=true
 }={}){
   const price=nonNegative(housePrice);
   const savings=nonNegative(ownSavings);
@@ -143,15 +144,21 @@ function calculatePurchase2026({
   const ageBlank=ageSpecified&&(buyerAge==null||String(buyerAge).trim()===''||!Number.isFinite(Number(buyerAge)));
   const ageNumber=Number(buyerAge);
   const ageOut=ageSpecified&&!ageBlank&&(ageNumber<18||ageNumber>34);
-  let taxMode=transferTaxMode;
-  if(transferTaxMode==='starter'&&(ageBlank||ageOut))taxMode='main';
+  const residenceAdjusted=mainResidence===false&&['main','starter'].includes(transferTaxMode);
+  const starter=transferTaxMode==='starter'&&!residenceAdjusted;
+  let taxMode=residenceAdjusted?'other-home':transferTaxMode;
+  if(starter&&(ageBlank||ageOut))taxMode='main';
   const effectiveMode=acquired.undetermined&&taxMode==='starter'?'main':taxMode;
   const transfer=transferTax2026({propertyValue:transferTaxBase,mode:effectiveMode,manualAmount:manualTransferTax,acquisitionYear:acquired.acquisitionYear});
   transfer.requestedMode=transferTaxMode;
   transfer.effectiveMode=effectiveMode;
-  transfer.erfpachtNote=acquired.undetermined&&transferTaxMode==='starter'?acquired.note:'';
-  if(acquired.undetermined&&transferTaxMode==='starter'){transfer.starterEligible=false;transfer.warning=acquired.note||ERFPACHT_STARTER_UNDETERMINED_NOTE;}
-  if(transferTaxMode==='starter'&&ageSpecified){
+  transfer.erfpachtNote=acquired.undetermined&&starter?acquired.note:'';
+  if(residenceAdjusted){
+    transfer.residenceAdjusted=true;
+    transfer.warning='You marked this as a non-main residence. The estimate uses the 2026 residential non-main rate of 8%.';
+  }
+  if(acquired.undetermined&&starter){transfer.starterEligible=false;transfer.warning=acquired.note||ERFPACHT_STARTER_UNDETERMINED_NOTE;}
+  if(starter&&ageSpecified){
     const limit=acquired.starterLimit;
     const priceOnly=Math.max(price,appraisal);
     const euros='€'+Math.round(limit).toLocaleString('en-US');

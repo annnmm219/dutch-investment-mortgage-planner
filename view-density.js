@@ -523,8 +523,9 @@ function bootBrowser(){
   }
   function compactBudgetStatus(){
     const el=$('scenarioBudgetStatusNew');if(!el)return;
-    if(el.classList.contains('warn')){el.classList.remove('r65-compact-ok');return;}
-    el.classList.add('r65-compact-ok');el.innerHTML=$('scenarioMonthlyBudgetNew')?.value?'<span class="r65-status-ok">Starting housing cost is within your comfortable limit</span>':'<span class="r65-status-ok">Optional comfortable housing limit not entered</span>';
+    const passed=el.dataset.budgetStatus==='passed'&&!el.classList.contains('warn');
+    el.classList.toggle('r65-compact-ok',passed);
+    if(passed)el.innerHTML='<span class="r65-status-ok">Starting housing cost is within your comfortable limit</span>';
   }
 
   function mortgageTermMonths(){const purchase=$('mortgageMode')?.value==='purchase';const years=purchase?number($('purchaseYears')?.value,30):number($('mortYears')?.value,25);return Math.max(0,Math.round(Math.min(years,30)*12));}

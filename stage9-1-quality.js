@@ -145,7 +145,7 @@ function bootBrowser(){
   function exportRows(){
     const rows=[['Model','Version',root.MODEL_META?.version||'R6.6'],['Model','Rule year',root.MODEL_META?.ruleYear||2026],['Model','Generated',new Date().toISOString()]],seen=new Set();
     document.querySelectorAll('input,select').forEach(el=>{
-      if(el.type==='hidden'||el.disabled)return;
+      if(el.type==='hidden'||el.disabled||el.hasAttribute('data-inactive-historical-snapshot'))return;
       const key=el.id||`${el.dataset?.i||''}:${el.dataset?.field||''}:${el.name||''}`;
       if(!key||seen.has(key))return;seen.add(key);
       const value=(el.type==='checkbox'||el.type==='radio')?(el.checked?'Yes':'No'):(el.selectedOptions?.[0]?.textContent||el.value);

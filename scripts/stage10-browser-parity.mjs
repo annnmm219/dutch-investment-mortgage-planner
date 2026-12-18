@@ -1,3 +1,4 @@
+import {setJanuaryBalances} from './box3-browser-inputs.mjs';
 import http from 'node:http';
 import path from 'node:path';
 import assert from 'node:assert/strict';
@@ -41,7 +42,8 @@ const settle=page=>page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>re
 
 async function planner(page,d){
   await set(page,'phaseCount',1);await settle(page);await set(page,'startMonth',d.startMonth);await set(page,'startYear',d.startYear);await set(page,'startPortfolio',d.portfolio);await set(page,'annualReturn',d.ret);await phase(page,'years',d.horizon);await phase(page,'monthlyInvest',d.monthly);await phase(page,'mortgageExtra',0);await phase(page,'annualBonus',0);
-  await set(page,'box3Mode','current');await set(page,'taxPartners',d.partners);await set(page,'box3PaySource',d.pay);await set(page,'box3Savings',d.savings);await set(page,'box3Debt',d.debt);await set(page,'box3SavingsReturn',d.saveRate);await set(page,'box3DebtInterest',d.debtRate);await set(page,'box3DebtMonthlyRepayment',d.debtPay);await set(page,'box3DebtRepaymentSource',d.debtSource);await set(page,'box3DebtFallbackDestination',d.fallback);await set(page,'firstJan1Portfolio',d.portfolio);await set(page,'firstJan1Savings',d.savings);await set(page,'firstJan1Debt',d.debt);
+  await set(page,'box3Mode','current');await set(page,'taxPartners',d.partners);await set(page,'box3PaySource',d.pay);await set(page,'box3Savings',d.savings);await set(page,'box3Debt',d.debt);await set(page,'box3SavingsReturn',d.saveRate);await set(page,'box3DebtInterest',d.debtRate);await set(page,'box3DebtMonthlyRepayment',d.debtPay);await set(page,'box3DebtRepaymentSource',d.debtSource);await set(page,'box3DebtFallbackDestination',d.fallback);
+  await setJanuaryBalances(page,d);
   await set(page,'mortgageMode','existing');await set(page,'mortBalance',d.mort.balance);await set(page,'mortRate',d.mort.rate);await set(page,'mortYears',d.mort.years);await page.locator(d.mort.type==='linear'?'#linearCompare':'#annuityCompare').click();if(await page.locator('#grossAnnualIncome').count())await set(page,'grossAnnualIncome',d.income);else await set(page,'grossIncome',d.income);await set(page,'wozValue',d.woz);await set(page,'deductionMode','auto');await set(page,'mortTaxEnabled',true);await set(page,'hraRemainingYears',d.hra);await set(page,'hraRemainingMonths',0);await set(page,'qualifyingBox1DebtPct',d.qual);await settle(page);
 }
 
@@ -72,7 +74,8 @@ async function owned(page,d){
 }
 
 async function fresh(page,d){
-  await set(page,'scenarioStartMonthFresh',d.startMonth);await set(page,'scenarioStartYearFresh',d.startYear);await set(page,'scenarioStartPortfolioFresh',d.portfolio);await set(page,'scenarioStartSavingsFresh',d.savings);await set(page,'scenarioStartDebtFresh',d.debt);await set(page,'scenarioCommonMonthlyInvestmentFresh',d.monthly);await set(page,'scenarioDebtFallbackFresh',d.fallback);await set(page,'scenarioBox3ModeFresh','current');await set(page,'scenarioTaxPartnersFresh',d.partners);await set(page,'scenarioBox3PaySourceFresh',d.pay);await set(page,'scenarioSavingsReturnFresh',d.saveRate);await set(page,'scenarioDebtInterestFresh',d.debtRate);await set(page,'scenarioDebtRepaymentFresh',d.debtPay);await set(page,'scenarioDebtRepaymentSourceFresh',d.debtSource);await set(page,'scenarioFirstJan1PortfolioFresh',d.portfolio);await set(page,'scenarioFirstJan1SavingsFresh',d.savings);await set(page,'scenarioFirstJan1DebtFresh',d.debt);
+  await set(page,'scenarioStartMonthFresh',d.startMonth);await set(page,'scenarioStartYearFresh',d.startYear);await set(page,'scenarioStartPortfolioFresh',d.portfolio);await set(page,'scenarioStartSavingsFresh',d.savings);await set(page,'scenarioStartDebtFresh',d.debt);await set(page,'scenarioCommonMonthlyInvestmentFresh',d.monthly);await set(page,'scenarioDebtFallbackFresh',d.fallback);await set(page,'scenarioBox3ModeFresh','current');await set(page,'scenarioTaxPartnersFresh',d.partners);await set(page,'scenarioBox3PaySourceFresh',d.pay);await set(page,'scenarioSavingsReturnFresh',d.saveRate);await set(page,'scenarioDebtInterestFresh',d.debtRate);await set(page,'scenarioDebtRepaymentFresh',d.debtPay);await set(page,'scenarioDebtRepaymentSourceFresh',d.debtSource);
+  await setJanuaryBalances(page,d,d.mode);
   const purchase=['buy-rent','downpayment'].includes(d.mode);if(!purchase){await set(page,'scenarioMortgageBalanceFresh',d.mort.balance);await set(page,'scenarioMortgageRateFresh',d.mort.rate);await set(page,'scenarioMortgageYearsFresh',d.mort.years);await set(page,'scenarioMortgageMethodFresh',d.mort.type);}
   await set(page,'scenarioTaxTreatmentFresh','auto');await set(page,'scenarioIncomeFresh',d.income);await set(page,'scenarioWozFresh',d.woz);if(!purchase){await set(page,'scenarioHraYearsFresh',d.hra);await set(page,'scenarioQualifyingDebtFresh',d.qual);}await settle(page);
 }

@@ -38,6 +38,10 @@ function isPersistable(el){
   if(tag==='input'&&String(el.type||'').toLowerCase()==='hidden')return false;
   return Boolean(controlKey(el));
 }
+function appraisalMeta(meta){
+  const mode=meta?.purchaseAppraisalMode;
+  return mode==='auto'||mode==='manual'?{purchaseAppraisalMode:mode}:{};
+}
 function captureControls(controls,meta={}){
   const values={};
   Array.from(controls||[]).forEach(el=>{
@@ -45,7 +49,7 @@ function captureControls(controls,meta={}){
     const key=controlKey(el),type=String(el.type||'').toLowerCase();
     values[key]=(type==='checkbox'||type==='radio')?{kind:'checked',value:Boolean(el.checked)}:{kind:'value',value:String(el.value??'')};
   });
-  return{kind:STATE_KIND,schema:SCHEMA_VERSION,savedAt:new Date().toISOString(),controls:values,meta:{activeTab:['investment','mortgage','scenarios'].includes(meta.activeTab)?meta.activeTab:null,mortgageType:meta.mortgageType==='linear'?'linear':meta.mortgageType==='annuity'?'annuity':null}};
+  return{kind:STATE_KIND,schema:SCHEMA_VERSION,savedAt:new Date().toISOString(),controls:values,meta:{...appraisalMeta(meta),activeTab:['investment','mortgage','scenarios'].includes(meta.activeTab)?meta.activeTab:null,mortgageType:meta.mortgageType==='linear'?'linear':meta.mortgageType==='annuity'?'annuity':null}};
 }
 function validControlKey(key){return/^id:[A-Za-z][A-Za-z0-9_-]*$/.test(key)||/^phase:\d+:[A-Za-z][A-Za-z0-9_-]*$/.test(key)}
 function normalizeControls(raw){
@@ -70,7 +74,7 @@ function normalizePayload(raw){
   if(value.schema===1)value=migrateV1(value);
   if(!value||value.schema!==SCHEMA_VERSION||value.kind!==STATE_KIND||!value.controls||typeof value.controls!=='object')return null;
   const activeTab=['investment','mortgage','scenarios'].includes(value.meta?.activeTab)?value.meta.activeTab:null;
-  return{kind:STATE_KIND,schema:SCHEMA_VERSION,savedAt:typeof value.savedAt==='string'?value.savedAt:null,controls:normalizeControls(value.controls),meta:{activeTab,mortgageType:value.meta?.mortgageType==='linear'?'linear':value.meta?.mortgageType==='annuity'?'annuity':null},migratedFrom:value.migratedFrom===1?1:null};
+  return{kind:STATE_KIND,schema:SCHEMA_VERSION,savedAt:typeof value.savedAt==='string'?value.savedAt:null,controls:normalizeControls(value.controls),meta:{...appraisalMeta(value.meta),activeTab,mortgageType:value.meta?.mortgageType==='linear'?'linear':value.meta?.mortgageType==='annuity'?'annuity':null},migratedFrom:value.migratedFrom===1?1:null};
 }
 function applyEntry(el,entry){
   if(!el||!entry||typeof entry!=='object')return false;
@@ -78,7 +82,43 @@ function applyEntry(el,entry){
   if(entry.kind==='value'){el.value=String(entry.value??'');return true;}
   return false;
 }
-function normalizeDecimalString(value){return String(value??'').trim().replace(/\s+/g,'').replace(/,/g,'.')}
+function normalizeDecimalString(value){return String(value??'').trim().replace(/,/g,'.')}
+
+// Only EUR fields use thousands groups. Rates such as 3.875 and 3,875 retain all digits.
+const MONEY_FIELDS=new Set([
+  'mortBalance','grossAnnualIncome','housePrice','ownSavings','wozValue','purchaseAppraisedValue',
+  'purchaseGroundLease','purchaseGroundRentNotary','purchaseTransferTax','purchaseNotaryTransfer',
+  'purchaseNotaryMortgage','purchaseValuation','purchaseMortgageAdvice','purchaseInspection',
+  'purchaseBankGuarantee','purchaseAgentFee','purchaseOtherCosts','startPortfolio','box3Savings',
+  'box3Debt','box3DebtMonthlyRepayment','currentAllowance','currentDebtThreshold','firstJan1Portfolio',
+  'firstJan1Savings','firstJan1Debt','nextEuroAmount',
+  ...['StartPortfolio','StartSavings','StartDebt','MortgageBalance','Income','Woz','CurrentAllowance',
+    'DebtThreshold','FirstJan1Portfolio','FirstJan1Savings','FirstJan1Debt','DebtRepayment',
+    'CommonMonthlyInvestment'].map(name=>'scenario'+name+'Fresh'),
+  ...['BuyPrice','BuyCosts','DownPayment','Rent','DpPrice','DpCosts','DownA','DownB',
+    'PurchaseAppraisedValue','ManualTransferTax','JointTransferTax','ExtraMonthly','HomeValue',
+    'SellRent','MonthlyBudget','Vve','Maintenance','OwnerTaxes','Insurance','GroundLease',
+    'GroundRentNotary','OwnerTotal','DeductibleFinancingCosts','NhgNonEnergyCostStack',
+    'PropertyRentalIncome','PropertyPrivateUseWoz','QualifyingEnergySpend','BuyWoz','DpWoz'
+  ].map(name=>'scenario'+name+'New')
+]);
+function normalizeEntry(el){
+  if(el?.dataset?.flexNumber!=='1')return;
+  const raw=el.value;
+  if(!/[,\.\s]/.test(raw))return;
+  const money=MONEY_FIELDS.has(el.id)||['monthlyInvest','mortgageExtra','annualBonus'].includes(el.dataset.field);
+  let value=raw;
+  if(money){
+    // Support Dutch and English grouping, including pasted amounts with non-breaking spaces.
+    const groups=raw.trim().replace(/[\u00a0\u202f]/g,' ').match(/^([+-]?[1-9]\d*)([., ])\d{3}(?:\2\d{3})*(?:([.,])\d{1,2})?$/);
+    if(groups&&groups[2]!==groups[3])value=groups[0].split(groups[2]).join('');
+  }
+  value=value.replace(/,/g,'.');
+  if(raw===value)return;
+  const caret=el.selectionStart;
+  el.value=value;
+  if(caret!==null)el.setSelectionRange(Math.max(0,caret+value.length-raw.length),Math.max(0,caret+value.length-raw.length));
+}
 function parseFlexibleNumber(value){const s=normalizeDecimalString(value);if(!s||s==='-'||s==='.'||s==='-.')return NaN;const n=Number(s);return Number.isFinite(n)?n:NaN}
 function clampFlexibleValue(value,min,max){let n=parseFlexibleNumber(value);if(!Number.isFinite(n))return null;if(Number.isFinite(min))n=Math.max(min,n);if(Number.isFinite(max))n=Math.min(max,n);return n}
 const RULING_2027_LINE='30% ruling: we can only convert your pay for 2026. For 2027 and later, the rate is 27% for most people and the salary limits are not published yet. Please enter your taxable pay from your payslip.';
@@ -146,7 +186,7 @@ function bootBrowser(){
   function safeSet(value){if(!storageWorks)return false;try{storage.setItem(STORAGE_KEY,value);return true}catch{storageWorks=false;return false}}
   function safeRemove(){if(!storageWorks)return;try{clearPlannerStorage(storage);}catch{storageWorks=false;}}
   function controls(){return Array.from(document.querySelectorAll('input,select')).filter(isPersistable)}
-  function meta(){return{activeTab:document.querySelector('.tab.active[data-tab]')?.dataset.tab||null,mortgageType:document.querySelector('.compare-card.active[data-mort-type]')?.dataset.mortType||null}}
+  function meta(){return{purchaseAppraisalMode:window.PurchaseCosts?.getAppraisalMode(),activeTab:document.querySelector('.tab.active[data-tab]')?.dataset.tab||null,mortgageType:document.querySelector('.compare-card.active[data-mort-type]')?.dataset.mortType||null}}
   function dispatch(el){el?.dispatchEvent(new Event('input',{bubbles:true}));el?.dispatchEvent(new Event('change',{bubbles:true}))}
 
   const style=document.createElement('style');
@@ -198,12 +238,23 @@ function bootBrowser(){
     const payload=normalizePayload(safeGet());
     if(!payload){setStatus(storageWorks?'Not saved yet':'Local save unavailable');return;}
     if(!payload.controls['id:grossAnnualIncome']&&payload.controls['id:grossIncome'])payload.controls['id:grossAnnualIncome']={...payload.controls['id:grossIncome']};
+    // An older save may already contain a scaled-down number. Its original text is unrecoverable.
+    if(!payload.meta.purchaseAppraisalMode&&$('plannerStorageBar')){
+      const notice=document.createElement('p');
+      notice.className='callout warn';
+      notice.textContent='Please review the amounts in this older plan. Earlier versions could misread thousands separators. Check your mortgage and contributions before using the results.';
+      $('plannerStorageBar').insertAdjacentElement('afterend',notice);
+    }
     restoring=true;
     try{
-      const idKeys=Object.keys(payload.controls).filter(k=>k.startsWith('id:'));
+      const purchase=window.PurchaseCosts;
+      const idKeys=Object.keys(payload.controls).filter(k=>k.startsWith('id:')&&!(purchase&&k==='id:purchaseAppraisedValue'));
       const priority=['id:phaseCount','id:startMonth','id:startYear','id:grossAnnualIncome','id:use30Ruling','id:under30Masters','id:mortgageReportHorizon','id:mortgageReportYear'];
       const ordered=[...priority.filter(k=>idKeys.includes(k)),...idKeys.filter(k=>!priority.includes(k))];
       ordered.forEach(key=>{const el=byKey(key);if(el&&applyEntry(el,payload.controls[key]))dispatch(el)});
+      purchase?.restoreAppraisal(payload.meta.purchaseAppraisalMode,payload.controls['id:purchaseAppraisedValue']?.value);
+      // Phase fields can have been replaced synchronously during the restore.
+      prepareAllNumberInputs($('phaseList'));
       const fieldOrder=['years','mortgageFreq','monthlyInvest','mortgageExtra','annualBonus','bonusDest'];
       const phaseKeys=Object.keys(payload.controls).filter(k=>k.startsWith('phase:')).sort((a,b)=>{const ma=/^phase:(\d+):(.+)$/.exec(a),mb=/^phase:(\d+):(.+)$/.exec(b);const di=Number(ma?.[1]||0)-Number(mb?.[1]||0);if(di)return di;return fieldOrder.indexOf(ma?.[2])-fieldOrder.indexOf(mb?.[2]);});
       phaseKeys.forEach(key=>{const el=byKey(key);if(el&&applyEntry(el,payload.controls[key]))dispatch(el)});
@@ -278,8 +329,8 @@ function bootBrowser(){
   function investmentPlanMonths(){return Math.max(1,Array.from(document.querySelectorAll('#phaseList [data-field="years"]')).reduce((s,el)=>s+Math.max(0,parseFlexibleNumber(el.value)||0)*12,0))}
   function mortgageSetup(){
     const purchase=$('mortgageMode')?.value==='purchase';
-    if(purchase){const price=Math.max(0,parseFlexibleNumber($('housePrice')?.value)||0),savings=Math.max(0,parseFlexibleNumber($('ownSavings')?.value)||0),costs=Math.max(0,parseFlexibleNumber($('purchaseCosts')?.value)||0),after=Math.max(0,savings-costs);return{balance:Math.max(0,price-after),ratePct:Math.max(0,parseFlexibleNumber($('purchaseRate')?.value)||0),years:Math.max(1,parseFlexibleNumber($('purchaseYears')?.value)||30)};}
-    return{balance:Math.max(0,parseFlexibleNumber($('mortBalance')?.value)||0),ratePct:Math.max(0,parseFlexibleNumber($('mortRate')?.value)||0),years:Math.max(1,parseFlexibleNumber($('mortYears')?.value)||25)};
+    if(purchase)return{balance:window.PurchaseCosts.getSummary().requiredLoan,ratePct:parseFlexibleNumber($('purchaseRate').value),years:parseFlexibleNumber($('purchaseYears').value)};
+    return{balance:Math.max(0,parseFlexibleNumber($('mortBalance')?.value)||0),ratePct:parseFlexibleNumber($('mortRate').value),years:Math.max(1,parseFlexibleNumber($('mortYears')?.value)||25)};
   }
   function phaseExtraSeries(months,startYear,startMonth){
     const count=Math.max(1,Math.round(parseFlexibleNumber($('phaseCount')?.value)||1)),bonusMonth=Math.max(1,Math.min(12,Math.round(parseFlexibleNumber($('bonusMonth')?.value)||12)));
@@ -298,13 +349,12 @@ function bootBrowser(){
   }
   function scheduleDate(startYear,startMonth,index){const d=new Date(Date.UTC(startYear,startMonth-1+index,1));return{year:d.getUTCFullYear(),month:d.getUTCMonth()+1,label:`${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`}}
   function mortgagePropertyIsNonMain(){
-    const mode=$('purchaseTransferTaxMode')?.value||'';
-    if(mode==='other-home'||mode==='other-real-estate')return true;
-    if(mode==='starter'&&$('purchaseStarterMainResidence')&&$('purchaseStarterMainResidence').checked===false)return true;
-    return false;
+    return $('mortgageMode')?.value==='purchase'&&window.PurchaseCosts.getSummary().nonMain;
   }
   function mortgageReport(){
     if(!FC)return null;
+    const rate=$($('mortgageMode')?.value==='purchase'?'purchaseRate':'mortRate');
+    if(!window.InputIntegrity.validateControl(rate).valid)return null;
     const setup=mortgageSetup(),startYear=Math.round(parseFlexibleNumber($('startYear')?.value)||2026),startMonth=Math.max(1,Math.min(12,Math.round(parseFlexibleNumber($('startMonth')?.value)||1))),investmentMonths=Math.round(investmentPlanMonths()),termMonths=Math.max(1,Math.round(setup.years*12)),mode=$('mortgageReportHorizon')?.value||'investment',specificYear=Math.round(parseFlexibleNumber($('mortgageReportYear')?.value)||startYear);
     const months=mortgageReportingMonths({mode,startYear,startMonth,investmentMonths,mortgageTermMonths:termMonths,specificYear});
     const rulingBlocked=$('grossIncome')?.dataset.rulingUnavailable==='1';
@@ -323,6 +373,9 @@ function bootBrowser(){
     card($('linearCompare'),result.linear,'Linear mortgage','linear');card($('annuityCompare'),result.annuity,'Annuity mortgage','annuity');
   }
   function updateMortgageReporting(){
+    // The main renderer already cleared dependent cards and the schedule on invalid input.
+    // Never repopulate them via the reporting horizon using a fallback zero rate.
+    if(window.__DIMP_CANONICAL_RESULT?.available===false)return;
     const r=mortgageReport();if(!r)return;
     const yearField=$('mortgageReportYearField');if(yearField)yearField.classList.toggle('hidden',r.mode!=='year');
     const start=scheduleDate(r.startYear,r.startMonth,0),end=scheduleDate(r.startYear,r.startMonth,r.months-1),period=`${start.label} – ${end.label}`;
@@ -370,10 +423,11 @@ function bootBrowser(){
     if($('use30Ruling')?.checked&&year>=2027)$('grossAnnualIncome').dataset.userTaxable='1';
   });
   const numberObserver=new MutationObserver(records=>records.forEach(r=>r.addedNodes.forEach(n=>{if(n.nodeType===1)prepareAllNumberInputs(n)})));numberObserver.observe(document.body,{childList:true,subtree:true});
-  document.addEventListener('input',e=>{const el=e.target;if(el?.dataset?.flexNumber==='1'&&String(el.value).includes(','))el.value=normalizeDecimalString(el.value);},true);
+  // Normalize before phase, purchase, scenario and storage handlers read the field.
+  for(const type of ['input','change'])document.addEventListener(type,e=>normalizeEntry(e.target),true);
   document.addEventListener('input',e=>{if(isPersistable(e.target))save();refreshUx();});
   document.addEventListener('change',e=>{if(isPersistable(e.target))save();refreshUx();});
-  document.addEventListener('blur',e=>{const el=e.target;if(el?.dataset?.flexNumber!=='1')return;const min=parseFlexibleNumber(el.dataset.flexMin),max=parseFlexibleNumber(el.dataset.flexMax),n=clampFlexibleValue(el.value,min,max);if(n!==null)el.value=String(n);refreshUx();},true);
+  document.addEventListener('blur',e=>{const el=e.target;if(el?.dataset?.flexNumber!=='1')return;const min=parseFlexibleNumber(el.dataset.flexMin),max=parseFlexibleNumber(el.dataset.flexMax),n=clampFlexibleValue(el.value,min,max);if(n!==null&&String(n)!==el.value){el.value=String(n);el.dispatchEvent(new Event('input',{bubbles:true}));}refreshUx();},true);
   document.querySelectorAll('.tab[data-tab],.compare-card[data-mort-type]').forEach(el=>el.addEventListener('click',()=>{if(!restoring)save();refreshUx()}));
   $('plannerReset')?.addEventListener('click',()=>{if(window.confirm('Start fresh? This deletes everything this planner saved in this browser and restores the example values.')){safeRemove();window.location.reload();}});
 

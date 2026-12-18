@@ -188,7 +188,8 @@ test('browser routes result surfaces through the Stage 6 canonical contract',()=
   assert.doesNotMatch(app,/const noTax=simulate/);
   assert.match(scenario,/canonicalComparisonResult/);
   assert.match(scenario,/OI=window\.OutputIntegrity/);
-  assert.match(scenario,/rows\.push\(\{r,canonical:x\}\)/);
+  assert.match(scenario,/const at=r=>OI\.canonicalComparisonResult\(SC\.runScenario\(\{\.\.\.active,investmentReturnPct:r\}\)/);
+  assert.match(scenario,/const x=at\(r\);[\s\S]*?fmt\(x\.strategies\.A\.net\)[\s\S]*?fmt\(x\.strategies\.B\.net\)/);
   assert.match(next,/canonicalNextEuroResult/);
   assert.match(density,/canonicalExportRows/);
   assert.doesNotMatch(scenario,/leads by|clearly ahead/i);
