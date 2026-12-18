@@ -11,7 +11,7 @@ const RELEASE_META=Object.freeze({
   version:'R6.6',
   ruleYear:2026,
   updated:'2026-11-04',
-  patched:null,
+  patched:'2026-12-18',
   stateSchema:4,
   releaseName:'Decision Integrity'
 });
