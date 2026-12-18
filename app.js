@@ -7,6 +7,8 @@ const OI=window.OutputIntegrity;
 if(!OI)throw new Error('OutputIntegrity must load before app.js');
 const II=window.InputIntegrity;
 if(!II)throw new Error('InputIntegrity must load before app.js');
+II.installRateChange('mort');
+II.installRateChange('purchase');
 const POLICY=window.Policy2026&&window.Policy2026.VALUES;
 if(!POLICY)throw new Error('Policy2026 must load before app.js');
 const $=id=>document.getElementById(id);
@@ -48,14 +50,9 @@ if(!window.LogicIntegrityUI){
 
 const MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
 const COLORS=['#2a78d6','#1baf7a','#a576d4','#d48a54','#5c8eaa','#b16b86'];
-const DEFAULT=[
- {years:5,monthlyInvest:500,mortgageExtra:0,mortgageFreq:'monthly',annualBonus:0,bonusDest:'invest'},
- {years:5,monthlyInvest:750,mortgageExtra:200,mortgageFreq:'monthly',annualBonus:2000,bonusDest:'split'},
- {years:10,monthlyInvest:1000,mortgageExtra:250,mortgageFreq:'monthly',annualBonus:4000,bonusDest:'invest'},
- {years:5,monthlyInvest:750,mortgageExtra:500,mortgageFreq:'monthly',annualBonus:3000,bonusDest:'mortgage'},
- {years:5,monthlyInvest:500,mortgageExtra:0,mortgageFreq:'monthly',annualBonus:0,bonusDest:'invest'},
- {years:5,monthlyInvest:500,mortgageExtra:0,mortgageFreq:'monthly',annualBonus:0,bonusDest:'invest'}
-];
+const DEFAULT=Array.from({length:6},()=>({
+  years:5,monthlyInvest:0,mortgageExtra:0,mortgageFreq:'monthly',annualBonus:0,bonusDest:'invest'
+}));
 let chart,mortTypeState='annuity';
 function fmt(v){return '€'+Math.round(Number(v)||0).toLocaleString('nl-NL')}
 function fmtSigned(v){return (v<0?'−':'+')+fmt(Math.abs(v))}
@@ -91,7 +88,7 @@ const phases=phaseCards.map(card=>Object.fromEntries(
 // Include inactive drafts in local saves while keeping them outside calculation and export.
 window.PlannerPhaseFields=phases.flatMap(fields=>Object.values(fields));
 function renderPhases(){
-  const count=clamp(num('phaseCount',3),1,phaseCards.length),root=$('phaseList');
+  const count=clamp(num('phaseCount',1),1,phaseCards.length),root=$('phaseList');
   while(root.children.length>count)root.lastElementChild.remove();
   while(root.children.length<count)root.appendChild(phaseCards[root.children.length]);
   updatePhasePeriods();
@@ -111,7 +108,7 @@ function purchaseValues(){
   return window.PurchaseCosts?.getSummary();
 }
 function inputs(retOverride,mortTypeOverride){const mortgageMode=$('mortgageMode').value==='purchase'?'purchase':'existing',pv=purchaseValues(),hra=hraContext(),gate=window.PurchaseCosts?.getBox1Gate(),noBox1=gate?.nonMain||gate?.blocked;return{box1Blocked:gate?.blocked,box1Reason:gate?.reason,p:plan(),startMonth:clamp(num('startMonth',1),1,12),startYear:clamp(num('startYear',2026),2020,2100),startPortfolio:Math.max(0,num('startPortfolio',0)),annualReturn:retOverride??num('annualReturn',5),bonusMonth:clamp(num('bonusMonth',12),1,12),mortgageMode,mortBalance:mortgageMode==='purchase'?pv.requiredLoan:Math.max(0,num('mortBalance',0)),mortRate:mortgageMode==='purchase'?clamp(num('purchaseRate',0),0,20):clamp(num('mortRate',0),0,20),mortYears:mortgageMode==='purchase'?clamp(num('purchaseYears',30),1,40):clamp(num('mortYears',1),1,40),mortType:mortTypeOverride||mortTypeState,mortTaxEnabled:rulingFigureBlocked()||noBox1?false:$('mortTaxEnabled').checked,deductRate:rulingFigureBlocked()||noBox1?0:deductionRate(),wozValue:noBox1?0:Math.max(0,num('wozValue',0)),hraRemainingMonths:hra.hraRemainingMonths,qualifyingInterestFraction:hra.qualifyingInterestFraction,unusedMortgageDestination:['invest','savings','consume'].includes($('unusedMortgageDestination')?.value)?$('unusedMortgageDestination').value:'invest',box3Mode:$('box3Mode').value,taxPartners:clamp(num('taxPartners',1),1,2),box3PaySource:$('box3PaySource').value,currentTaxRate:clamp(num('currentTaxRate',POLICY.box3.taxRate*100),0,100)/100,currentAllowance:Math.max(0,num('currentAllowance',POLICY.box3.allowancePerPerson)),currentNotional:clamp(num('currentNotional',POLICY.box3.investmentDeemedRate*100),0,30)/100,firstJan1Portfolio:Math.max(0,num('firstJan1Portfolio',0))}}
-function simulate(retOverride,forceNoBox3=false,mortTypeOverride=null,canonicalScope=null){const I=inputs(retOverride,mortTypeOverride);if(forceNoBox3)I.box3Mode='none';const result=FC.simulatePlan({phases:I.p,startMonth:I.startMonth,startYear:I.startYear,startPortfolio:I.startPortfolio,annualReturnPct:I.annualReturn,bonusMonth:I.bonusMonth,mortBalance:I.mortBalance,mortRatePct:I.mortRate,mortYears:I.mortYears,mortType:I.mortType,mortTaxEnabled:I.mortTaxEnabled,deductRate:I.deductRate,wozValue:I.wozValue,hraRemainingMonths:I.hraRemainingMonths,qualifyingInterestFraction:I.qualifyingInterestFraction,unusedMortgageDestination:I.unusedMortgageDestination,box3Mode:I.box3Mode,taxPartners:I.taxPartners,box3PaySource:I.box3PaySource,currentTaxRate:I.currentTaxRate,currentAllowance:I.currentAllowance,currentNotional:I.currentNotional,firstJan1Portfolio:I.firstJan1Portfolio,canonicalOutput:Boolean(canonicalScope),canonicalOutputScope:canonicalScope});return{...I,...result}}
+function simulate(retOverride,forceNoBox3=false,mortTypeOverride=null,canonicalScope=null){const I=inputs(retOverride,mortTypeOverride);if(forceNoBox3)I.box3Mode='none';const result=FC.simulatePlan({additionalDeductibleOwnHomeCosts:window.PurchaseCosts?.getDeductibleCosts(I.startYear,I.startMonth,I.p.reduce((n,p)=>n+Math.round(p.years*12),0),I.qualifyingInterestFraction),...II.mortgageRateChange(),phases:I.p,startMonth:I.startMonth,startYear:I.startYear,startPortfolio:I.startPortfolio,annualReturnPct:I.annualReturn,...(canonicalScope==='main'?window.Box3Household.investmentAssumptions():{}),bonusMonth:I.bonusMonth,mortBalance:I.mortBalance,mortRatePct:I.mortRate,mortYears:I.mortYears,mortType:I.mortType,mortTaxEnabled:I.mortTaxEnabled,deductRate:I.deductRate,wozValue:I.wozValue,hraRemainingMonths:I.hraRemainingMonths,qualifyingInterestFraction:I.qualifyingInterestFraction,unusedMortgageDestination:I.unusedMortgageDestination,box3Mode:I.box3Mode,taxPartners:I.taxPartners,box3PaySource:I.box3PaySource,currentTaxRate:I.currentTaxRate,currentAllowance:I.currentAllowance,currentNotional:I.currentNotional,firstJan1Portfolio:I.firstJan1Portfolio,canonicalOutput:Boolean(canonicalScope),canonicalOutputScope:canonicalScope});return{...I,...result,box1Blocked:I.box1Blocked||result.box1TaxAvailable===false}}
 function updateStats(s){const model=OI.outputModel(s.canonicalResult),r=s.canonicalResult.results;$('sPortfolio').textContent=model.headlineValue;$('sPortfolioSub').textContent=model.headlineSub;$('sInvested').textContent=OI.formatOptionalMoney(r.totalInvested);$('sInvestedSub').textContent='including starting portfolio';$('sMortgage').textContent=OI.formatOptionalMoney(r.mortgageRemaining);$('sMortgageSub').textContent=fmt(s.initialMort-(r.mortgageRemaining||0))+' principal repaid'}
 function updatePurchaseSummary(){
   const pv=purchaseValues();
@@ -119,6 +116,8 @@ function updatePurchaseSummary(){
   const known=pv.appraisal>0,assumed=pv.appraisalSource==='auto';
   const amount=value=>!pv.valid?'Unavailable':value==null?'Unknown':fmt(value);
   $('purchaseSavingsAfterCosts').textContent=amount(pv.savingsAfterCosts);
+  $('purchaseRemainingSavings').textContent=amount(pv.remainingSavings);
+  $('purchaseDownPaymentApplied').textContent=pv.valid?`With ${amount(pv.downPayment)} down${pv.cashGap>0?', before covering the valuation gap':''}`:'';
   $('purchaseLoan').textContent=amount(pv.requiredLoan);
   $('purchaseLtv').textContent=!pv.valid?'Unavailable':known?pct(pv.ltv):'Unknown';
   $('purchaseShortfall').textContent=amount(pv.shortfall);
@@ -145,8 +144,8 @@ function updatePurchaseSummary(){
   }
   funding.className='callout'+(!pv.valid||!known||pv.totalCashShortfall>0?' warn':'');
   funding.textContent=!pv.valid?'Cash required is unavailable until the purchase details are complete.':
-    !known?'Total cash required is unknown until an appraisal is entered.':
-    `At 100% of ${assumed?'the assumed value':'the appraisal'}, you need ${amount(pv.totalCashRequired)} in cash for costs and any price gap. With ${amount(pv.savings)} available, the shortfall is ${amount(pv.totalCashShortfall)}.`;
+    !known?`The planned down payment and costs require ${amount(pv.cashNeeded)}. Enter an appraisal to check for any further gap.`:
+    `Your down payment and costs require ${amount(pv.cashNeeded)}. At 100% of ${assumed?'the assumed value':'the appraisal'}, the minimum cash needed is ${amount(pv.minimumCashRequired)}. With ${amount(pv.savings)} available, the shortfall is ${amount(pv.totalCashShortfall)}.`;
   let ltvHelp=$('purchaseLtvHelp');
   if(!ltvHelp){
     ltvHelp=document.createElement('p');ltvHelp.id='purchaseLtvHelp';ltvHelp.className='inline';
@@ -159,7 +158,7 @@ function planEndDate(s){const start=new Date(Date.UTC(s.startYear,s.startMonth-1
 function regimeShortLabel(b){const base=b?.regime==='current'?'2026 rules':'No Box 3';return b?.settled===false?base+' · unsettled':base}
 function updateBox3YearTable(canonical){const body=$('box3YearBody');if(!body)return;body.innerHTML='';if(!canonical.available){const tr=document.createElement('tr');tr.innerHTML=`<td colspan="5">Year-by-year Box 3 results are unavailable. ${canonical.reason}</td>`;body.appendChild(tr);return;}canonical.yearBuckets.forEach(b=>{const tr=document.createElement('tr'),tax=b.settled===false?`~${fmt(b.unsettledTax||0)}`:fmt(b.box3Tax);tr.innerHTML=`<td>${b.year}</td><td>${regimeShortLabel(b)}</td><td>${fmt(b.endBeforeTax)}</td><td>${tax}</td><td>${fmt(b.endAfterTax ?? b.endBeforeTax)}</td>`;body.appendChild(tr)})}
 function updateMortgage(s){$('deductionDisplay').textContent=(s.deductRate*100).toLocaleString('nl-NL',{minimumFractionDigits:2,maximumFractionDigits:2})+'%';$('deductionWhy').textContent=$('deductionMode').value==='manual'?'Manual planning rate.':(num('grossIncome',0)>POLICY.box1.preAowBrackets[1].upper?'2026 maximum deduction-rate proxy.':num('grossIncome',0)>POLICY.box1.preAowBrackets[0].upper?'2026 second-bracket proxy.':'2026 first-bracket proxy.');const ewf=FC.ewf2026(s.wozValue);if($('wozImpact'))$('wozImpact').innerHTML=s.wozValue>0?`<strong>WOZ effect:</strong> ${fmt(s.wozValue)} gives an estimated 2026 eigenwoningforfait of <strong>${fmt(ewf)}/year</strong>. EWF continues for modeled owner-occupied months even after the mortgage is repaid. The Hillen relief percentage declines by calendar year.`:'<strong>WOZ effect:</strong> Enter a WOZ value to include eigenwoningforfait in the mortgage-interest tax estimate.';$('mGrossInterest').textContent=fmt(s.grossInterest);$('mTaxBenefit').textContent=s.box1Blocked||rulingFigureBlocked()?'unavailable':fmtSigned(s.mortTax);$('mNetInterest').textContent=s.box1Blocked||rulingFigureBlocked()?'unavailable':fmt(s.netInterest);$('mPayoff').textContent=s.payoffDate?MONTHS[s.payoffDate.month-1].slice(0,3)+' '+s.payoffDate.year:'Not yet';$('mPayoffSub').textContent=s.payoffDate?'planned mortgage amounts after payoff follow your selected redirect rule':'remaining '+fmt(s.mort);updatePurchaseSummary()}
-function updateMortgageCompare(s){const linear=simulate(s.annualReturn,false,'linear'),annuity=simulate(s.annualReturn,false,'annuity');function card(el,x,label,type){const active=mortTypeState===type;el.className='compare-card selectable'+(active?' active':'');el.setAttribute('aria-pressed',active?'true':'false');el.innerHTML=`<h3>${label}</h3><p class="tag ${active?'selected-tag':''}">${active?'Used in combined plan & schedule':'Click to use this method'}</p><div class="metric"><span>First scheduled payment</span><strong>${fmt(x.firstScheduled)}</strong></div><div class="metric"><span>Gross scheduled paid</span><strong>${fmt(x.grossScheduledTotal)}</strong></div><div class="metric"><span>Gross interest</span><strong>${fmt(x.grossInterest)}</strong></div><div class="metric"><span>Estimated tax benefit</span><strong>${s.box1Blocked||rulingFigureBlocked()?'unavailable':fmtSigned(x.mortTax)}</strong></div><div class="metric"><span>Extra repayments applied</span><strong>${fmt(x.extraPaid)}</strong></div><div class="metric"><span>Redirected after payoff / overpayment</span><strong>${fmt(x.unusedMortgageCash)}</strong></div><div class="metric"><span>End balance</span><strong>${fmt(x.mort)}</strong></div>`}card($('linearCompare'),linear,'Linear mortgage','linear');card($('annuityCompare'),annuity,'Annuity mortgage','annuity')}
+function updateMortgageCompare(s){const linear=simulate(s.annualReturn,false,'linear'),annuity=simulate(s.annualReturn,false,'annuity');function card(el,x,label,type){const active=mortTypeState===type;el.className='compare-card selectable'+(active?' active':'');el.setAttribute('aria-pressed',active?'true':'false');el.innerHTML=`<h3>${label}</h3><p class="tag ${active?'selected-tag':''}">${active?'Used in combined plan & schedule':'Click to use this method'}</p><div class="metric"><span>First scheduled payment</span><strong>${fmt(x.firstScheduled)}</strong></div><div class="metric"><span>Gross scheduled paid</span><strong>${fmt(x.grossScheduledTotal)}</strong></div><div class="metric"><span>Gross interest</span><strong>${fmt(x.grossInterest)}</strong></div><div class="metric"><span>Estimated tax benefit</span><strong>${x.box1Blocked||rulingFigureBlocked()?'unavailable':fmtSigned(x.mortTax)}</strong></div><div class="metric"><span>Extra repayments applied</span><strong>${fmt(x.extraPaid)}</strong></div><div class="metric"><span>Redirected after payoff / overpayment</span><strong>${fmt(x.unusedMortgageCash)}</strong></div><div class="metric"><span>End balance</span><strong>${fmt(x.mort)}</strong></div>`}card($('linearCompare'),linear,'Linear mortgage','linear');card($('annuityCompare'),annuity,'Annuity mortgage','annuity')}
 function regimeCopy(mode){
   if(mode==='none')return 'Ignores Box 3 entirely. Use this to see the portfolio before any modeled Dutch investment tax.';
   if(mode==='current')return 'Applies the editable 2026 current-rules parameters to every year in the plan. Complete calendar years may use the actual-return rebuttal; an incomplete first year uses the deemed method and an incomplete final year remains unsettled.';
@@ -169,7 +168,7 @@ function updateBox3(s){const model=OI.outputModel(s.canonicalResult),end=planEnd
 function updateScenarios(parentReport=null){const ids=['scenarioRate1','scenarioRate2','scenarioRate3'],names=['Low example','Middle example','High example'],report=parentReport?.valid===false?parentReport:II.validateIds(ids),root=$('scenarioCards');root.innerHTML='';if(!report.valid){ids.forEach((id,i)=>{const d=document.createElement('div');d.className='scenario';d.setAttribute('role','group');d.setAttribute('aria-label',names[i]);d.innerHTML=`<p class="lab">${names[i]}</p><p class="val">Unavailable</p><p class="sub">Complete the required inputs.</p>`;root.appendChild(d)});return;}const rates=ids.map(id=>num(id)),colors=['#9a9a96','#2a78d6','#1baf7a'];rates.forEach((r,i)=>{const s=simulate(r,false,null,'card'),model=OI.scenarioCardModel(s.canonicalResult),rate=pct(r),d=document.createElement('div');d.className='scenario';d.style.borderTopColor=colors[i];d.setAttribute('role','group');d.setAttribute('aria-label',`${names[i]} return, ${rate}`);d.innerHTML=`<p class="lab">${names[i]} · ${rate}</p><p class="val">${model.value}</p><p class="sub">${model.sub}</p>`;root.appendChild(d)})}
 function updateSchedule(s){const body=$('scheduleBody'),net=v=>s.box1Blocked?'Unavailable':fmt(v),tax=v=>s.box1Blocked?'Unavailable':fmtSigned(v);body.innerHTML='';if($('scheduleView').value==='monthly')s.schedule.forEach(r=>{const tr=document.createElement('tr');tr.innerHTML=`<td>${MONTHS[r.month-1].slice(0,3)} ${r.year}</td><td>${fmt(r.balance)}</td><td>${fmt(r.gross)}</td><td>${fmt(r.principal)}</td><td>${fmt(r.interest)}</td><td>${tax(r.taxReturn)}</td><td>${net(r.net)}</td><td>${fmt(r.extra)}</td>`;body.appendChild(tr)});else{const y={};s.schedule.forEach(r=>{if(!y[r.year])y[r.year]={balance:0,gross:0,principal:0,interest:0,taxReturn:0,net:0,extra:0};const a=y[r.year];a.balance=r.balance;a.gross+=r.gross;a.principal+=r.principal;a.interest+=r.interest;a.taxReturn+=r.taxReturn;a.net+=r.net;a.extra+=r.extra});Object.entries(y).forEach(([yr,r])=>{const tr=document.createElement('tr');tr.innerHTML=`<td>${yr}</td><td>${fmt(r.balance)}</td><td>${fmt(r.gross)}</td><td>${fmt(r.principal)}</td><td>${fmt(r.interest)}</td><td>${tax(r.taxReturn)}</td><td>${net(r.net)}</td><td>${fmt(r.extra)}</td>`;body.appendChild(tr)})}}
 function updateChart(s){const model=OI.outputModel(s.canonicalResult),series=model.chartSeries,labels=series.map(x=>MONTHS[x.month-1].slice(0,3)+' '+x.year),p=series.map(x=>Math.round(x.portfolio)),m=series.map(x=>Math.round(x.mortgage)),i=series.map(x=>Math.round(x.invested));if(typeof Chart==='undefined')return;const ctx=$('mainChart').getContext('2d');if(!chart){const dark=matchMedia('(prefers-color-scheme: dark)').matches;chart=new Chart(ctx,{type:'line',data:{labels,datasets:[{label:model.chartLabel,data:p,borderColor:'#2a78d6',backgroundColor:'rgba(42,120,214,.07)',fill:true,pointRadius:0,borderWidth:2,tension:.25},{label:'Mortgage',data:m,borderColor:'#1baf7a',pointRadius:0,borderWidth:2,tension:.2},{label:'Invested',data:i,borderColor:'#9a9a96',borderDash:[6,4],pointRadius:0,borderWidth:1.5,tension:.2}]},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>c.dataset.label+': '+fmt(c.raw)}}},scales:{x:{ticks:{autoSkip:true,maxTicksLimit:12,maxRotation:0,color:dark?'#74746f':'#8b8b86'},grid:{display:false}},y:{ticks:{callback:v=>v>=1e6?'€'+(v/1e6).toFixed(1)+'M':v>=1000?'€'+Math.round(v/1000)+'k':'€'+v,color:dark?'#74746f':'#8b8b86'},grid:{color:dark?'rgba(255,255,255,.07)':'rgba(0,0,0,.06)'}}}}})}else{chart.data.labels=labels;chart.data.datasets[0].label=model.chartLabel;chart.data.datasets[0].data=p;chart.data.datasets[1].data=m;chart.data.datasets[2].data=i;chart.update('none')}}
-function validate(s){const a=[];if(s.mortTaxEnabled&&s.wozValue===0)a.push('WOZ is €0, so eigenwoningforfait is not included.');if(s.mortgageMode==='purchase'&&purchaseValues().shortfall>0)a.push('Savings do not fully cover the entered purchase costs; purchase scenarios will be marked invalid until the shortfall is funded.');if(s.box1Blocked)a.push(s.box1Reason);if(s.box3Mode==='current'&&s.startMonth>1)a.push('The first partial calendar year uses the deemed Box 3 method only; the actual-return rebuttal is not compared without full-year data.');if(s.box3Mode==='current'&&planEndDate(s).getUTCMonth()!==11)a.push('The final partial calendar year is shown as an unsettled Box 3 estimate and is not charged as a completed year.');if(Math.abs(s.cashConservationDifference)>0.01)a.push('Internal warning: planned mortgage allocations do not reconcile.');const el=$('validation');el.textContent=a.join(' ');el.classList.toggle('show',a.length>0)}
+function validate(s){const a=[];if(s.mortBalance>0&&s.mortTaxEnabled&&s.wozValue===0)a.push('WOZ is €0, so eigenwoningforfait is not included.');if(s.mortgageMode==='purchase'&&purchaseValues().shortfall>0)a.push('Savings do not cover the planned down payment and purchase costs. Resolve the cash shortfall before relying on this purchase estimate.');if(s.box1Blocked)a.push(s.box1Reason);if(s.box3Mode==='current'&&s.startMonth>1)a.push('The first partial calendar year uses the deemed Box 3 method only; the actual-return rebuttal is not compared without full-year data.');if(s.box3Mode==='current'&&planEndDate(s).getUTCMonth()!==11)a.push('The final partial calendar year is shown as an unsettled Box 3 estimate and is not charged as a completed year.');if(Math.abs(s.cashConservationDifference)>0.01)a.push('Internal warning: planned mortgage allocations do not reconcile.');const el=$('validation');el.textContent=a.join(' ');el.classList.toggle('show',a.length>0)}
 function renderMainUnavailable(report){
   const reason=II.summary(report),canonical=OI.unavailablePlanResult(reason,{box3Mode:$('box3Mode')?.value,box3PaySource:$('box3PaySource')?.value});
   window.__DIMP_CANONICAL_RESULT=canonical;
@@ -186,7 +185,24 @@ function update(){
   updateMortgageMode();
   const purchase=$('mortgageMode').value==='purchase',pv=purchaseValues();
   if(purchase&&!pv)return;
+  window.Box3Household.syncInvestmentControls(plan());
   const report=II.validateRoots(['#tab-investment','#tab-mortgage']);
+  // Only personal tax estimates depend on pay and WOZ. The Box 1 gate
+  // handles these fields separately so gross payments remain available.
+  report.errors=report.errors.filter(error=>!['grossAnnualIncome','grossIncome','wozValue'].includes(error.id));
+  report.valid=report.errors.length===0;
+  const year=report.values.shockYear;
+  if(year!=null&&!Number.isInteger(year)){
+    const field=$('shockYear');
+    field.setAttribute('aria-invalid','true');
+    field.classList.add('input-invalid');
+    report.valid=false;
+    report.errors.push({control:field,id:field.id,message:'Choose a whole plan year or enter 0 to use the same return every year.'});
+  }
+  if(window.PlannerCash?.conflict){
+    report.valid=false;
+    report.errors.unshift({message:'Choose the opening savings for this saved plan.'});
+  }
   if(purchase&&!pv.valid){
     report.valid=false;
     report.errors.unshift({message:pv.reason});

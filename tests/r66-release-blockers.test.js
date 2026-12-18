@@ -120,7 +120,7 @@ test('policy verification age stays inside the single 365-day constant',()=>{
   assert.equal(Policy.MAX_POLICY_VERIFIED_AGE_DAYS,365);
   assert.ok(ageInDays(Policy.LAST_VERIFIED_AT)<=Policy.MAX_POLICY_VERIFIED_AGE_DAYS);
   Policy.ITEMS.forEach(item=>{
-    assert.equal(item.lastVerifiedAt,Policy.LAST_VERIFIED_AT);
+    assert.equal(item.lastVerifiedAt,item.key==='box1.generalCreditPreAow'?'2026-12-18':Policy.LAST_VERIFIED_AT);
     assert.ok(ageInDays(item.lastVerifiedAt)<=Policy.MAX_POLICY_VERIFIED_AGE_DAYS,item.key);
   });
   Object.values(Policy.SOURCES).forEach(source=>{
@@ -191,12 +191,12 @@ test('approved not-advice and source label copy is exact',()=>{
   assert.match(read('view-density.js'),/showSavedStatus/);
   assert.match(read('view-density.js'),/aria-hidden','true'/);
   assert.match(read('view-density.js'),/Saved in this browser/);
-  assert.match(read('view-density.js'),/Example values/);
+  assert.match(read('view-density.js'),/New plan/);
   assert.match(read('view-density.js'),/Previous plan restored/);
   assert.doesNotMatch(read('view-density.js'),/aria-label','Saved'/);
   assert.match(state,/Opening the downloaded file locally needs no web host\. If you open a preview link, the preview service may log your IP address and page requests\. On GitHub Pages, GitHub records your IP address for security\./);
   assert.match(read('view-density.js'),/reset\.textContent='Start fresh'/);
-  assert.match(state,/Start fresh\? This deletes everything this planner saved in this browser and restores the example values\./);
+  assert.match(state,/Start fresh\? This deletes everything this planner saved in this browser and starts a plan with zero balances\./);
 });
 
 test('the investment UI disables legacy Box 3 modes and shows the adopted bills status',()=>{

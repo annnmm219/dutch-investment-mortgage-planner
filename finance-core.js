@@ -200,7 +200,8 @@ function box3TaxForYear({
       tax=notionalTax;
       method='deemed return · incomplete actual-return year';
     }
-    return{tax,lossCarry:nextLossCarry,method,notionalTax,actualTax,deemedIncome,deemedReturn,actualReturn,deductibleDebt,rendementsgrondslag,taxableBase,share,allowActualRebuttal,
+    const taxableIncome=allowActualRebuttal?Math.min(deemedIncome,Math.max(0,actualReturn)):deemedIncome;
+    return{tax,lossCarry:nextLossCarry,method,notionalTax,actualTax,deemedIncome,deemedReturn,actualReturn,taxableIncome,deductibleDebt,rendementsgrondslag,taxableBase,share,allowActualRebuttal,
       components:{savingsDeemed,investmentDeemed,debtDeemed,savingsIncome:Number(savingsIncome)||0,marketGain:Number(marketGain)||0,debtInterest:nonNegative(debtInterest)}};
   }
 
@@ -221,14 +222,40 @@ function payTaxFromSource({tax=0,paySource='portfolio',portfolio=0,savings=0}={}
   return{portfolio:p,savings:s,fromPortfolio,fromSavings,external};
 }
 
-function mortgageSchedule({balance=0,annualRatePct=0,termYears=30,type='annuity',months,extraMonthly=0,startYear=2026,startMonth=1,tax={}}={}){
+// The fixed period counts completed payments from the plan start. At the
+// reset, recalculate over the remaining contractual term after all prior extras.
+function mortgagePayments(initialBalance,annualRatePct,termMonths,type,{fixedRateMonths,resetRatePct}){
+  const supplied=v=>v!=null&&String(v).trim()!=='';
+  const reset=supplied(fixedRateMonths)||supplied(resetRatePct);
+  const fixed=Number(fixedRateMonths),nextRate=Number(resetRatePct);
+  if(reset&&(!Number.isInteger(fixed)||fixed<1||fixed>=termMonths||!supplied(resetRatePct)||!Number.isFinite(nextRate)||nextRate<0||nextRate>100)){
+    throw new RangeError('Enter whole months before the end of the mortgage and a valid new rate, or leave both blank.');
+  }
+  let monthlyRate,payment;
+  function setRate(balance,ratePct,monthsLeft){
+    monthlyRate=nominalAnnualPctToMonthly(ratePct);
+    if(type==='linear'||monthlyRate===0)payment=balance/monthsLeft;
+    else{
+      // Avoid rounding a near-zero rate to a zero annuity denominator.
+      const factor=monthlyRate<1e-8?-Math.expm1(-monthsLeft*Math.log1p(monthlyRate)):1-Math.pow(1+monthlyRate,-monthsLeft);
+      payment=balance*monthlyRate/factor;
+    }
+  }
+  setRate(initialBalance,clamp(Number(annualRatePct)||0,0,100),termMonths);
+  return (index,balance)=>{
+    if(reset&&index===fixed)setRate(balance,nextRate,termMonths-index);
+    const interest=balance*monthlyRate;
+    const principal=Math.min(balance,type==='linear'?payment:Math.max(0,payment-interest));
+    return{interest,principal};
+  };
+}
+
+function mortgageSchedule({balance=0,annualRatePct=0,termYears=30,type='annuity',months,extraMonthly=0,startYear=2026,startMonth=1,tax={},fixedRateMonths,resetRatePct}={}){
   const initialBalance=nonNegative(balance);
-  const annualRate=clamp(Number(annualRatePct)||0,0,100)/100,monthlyRate=ModelContract.nominalAnnualToMonthly(annualRate);
   const termMonths=Math.max(1,Math.round(clamp(Number(termYears)||1,1,100)*12));
   const horizonMonths=Math.max(0,Math.round(months==null?termMonths:months));
   const mortgageType=type==='linear'?'linear':'annuity';
-  const linearPrincipal=initialBalance/termMonths;
-  const annuityPayment=monthlyRate===0?initialBalance/termMonths:initialBalance*monthlyRate/(1-Math.pow(1+monthlyRate,-termMonths));
+  const payment=mortgagePayments(initialBalance,annualRatePct,termMonths,mortgageType,{fixedRateMonths,resetRatePct});
   const taxEnabled=tax.enabled!==false,deductionRate=clamp(Number(tax.deductionRate)||0,0,1),wozValue=nonNegative(tax.wozValue);
   const hraRemainingMonths=tax.hraRemainingMonths==null?Math.min(termMonths,POLICY.ownHome.maximumQualifyingMortgageMonths):Math.max(0,Math.round(Number(tax.hraRemainingMonths)||0));
   const qualifyingInterestFraction=clamp(Number(tax.qualifyingInterestFraction??1)||0,0,1);
@@ -244,8 +271,7 @@ function mortgageSchedule({balance=0,annualRatePct=0,termYears=30,type='annuity'
     totalRequestedExtra+=requestedExtra;
     let interest=0,principal=0,gross=0,extra=0;
     if(outstanding>0){
-      interest=outstanding*monthlyRate;
-      principal=mortgageType==='linear'?Math.min(outstanding,linearPrincipal):Math.min(outstanding,Math.max(0,annuityPayment-interest));
+      ({interest,principal}=payment(i,outstanding));
       gross=interest+principal;outstanding-=principal;
       extra=Math.min(outstanding,requestedExtra);outstanding-=extra;
       if(outstanding<=.005){outstanding=0;if(payoffMonthIndex===null)payoffMonthIndex=i;}
@@ -363,10 +389,10 @@ function simulateInvestmentFlows({
     plannedBox3DebtRepayment,unusedBox3DebtRepayment,box3DebtFallbackInvested,box3DebtFallbackSaved,box3DebtFallbackConsumed,box3DebtRepaymentShortfall,externalBox3DebtFallback,box3DebtCashConservationDifference,box3DebtFallbackDestination};
 }
 
-function equalizeCashFlows(a=[],b=[]){
+function equalizeCashFlows(a=[],b=[],minimumBudget=0){
   const length=Math.max(a.length,b.length),flowA=[],flowB=[],budget=[];
   for(let i=0;i<length;i++){
-    const av=nonNegative(a[i]),bv=nonNegative(b[i]),monthlyBudget=Math.max(av,bv);
+    const av=nonNegative(a[i]),bv=nonNegative(b[i]),monthlyBudget=Math.max(av,bv,nonNegative(minimumBudget));
     budget.push(monthlyBudget);flowA.push(Math.max(0,monthlyBudget-av));flowB.push(Math.max(0,monthlyBudget-bv));
   }
   return{a:flowA,b:flowB,budget};
@@ -384,11 +410,21 @@ function simulatePlan(config={}){
   const phases=Array.isArray(config.phases)?config.phases:[];
   const startYear=Number(config.startYear)||2026,startMonth=clamp(Number(config.startMonth)||1,1,12),bonusMonth=clamp(Number(config.bonusMonth)||12,1,12);
   const annualReturnPct=Number(config.annualReturnPct)||0,monthlyReturn=effectiveAnnualPctToMonthly(annualReturnPct);
-  const mortRatePct=clamp(Number(config.mortRatePct)||0,0,100),monthlyMortRate=nominalAnnualPctToMonthly(mortRatePct);
   const mortTermMonths=Math.max(1,Math.round(clamp(Number(config.mortYears)||1,1,100)*12));
-  const initialMort=nonNegative(config.mortBalance),mortType=config.mortType==='linear'?'linear':'annuity',linearPrincipal=initialMort/mortTermMonths;
-  const annuityPayment=monthlyMortRate===0?initialMort/mortTermMonths:initialMort*monthlyMortRate/(1-Math.pow(1+monthlyMortRate,-mortTermMonths));
+  const initialMort=nonNegative(config.mortBalance),mortType=config.mortType==='linear'?'linear':'annuity';
+  const payment=mortgagePayments(initialMort,config.mortRatePct,mortTermMonths,mortType,config);
   const totalMonths=phases.reduce((sum,p)=>sum+Math.max(0,Math.round((Number(p.years)||0)*12)),0);
+  // A shock replaces one plan year of gross returns. A fund fee reduces the
+  // monthly value before deposits. Inflation never changes nominal cash flows.
+  const fee=Number(config.investmentFeePct??0),shockYear=Number(config.shockYear??0),shockReturn=Number(config.shockReturnPct);
+  if(!Number.isFinite(fee)||fee<0||fee>10)throw new RangeError('Annual fund fee must be between 0% and 10%.');
+  if(!Number.isInteger(shockYear)||shockYear<0||shockYear*12>totalMonths)throw new RangeError('Choose a full plan year for the return change.');
+  if(shockYear&&(!String(config.shockReturnPct??'').trim()||!Number.isFinite(shockReturn)||shockReturn< -99||shockReturn>100))throw new RangeError('The replacement annual return must be between -99% and 100%.');
+  const feeFactor=Math.pow(1-fee/100,1/12);
+  const shockMonthly=shockYear?effectiveAnnualPctToMonthly(shockReturn):monthlyReturn;
+  const grossRateAt=index=>Math.floor(index/12)+1===shockYear?shockMonthly:monthlyReturn;
+  const netRateAt=index=>fee?(1+grossRateAt(index))*feeFactor-1:grossRateAt(index);
+  let portfolioFees=0;
   const monthlySavingsRate=effectiveAnnualPctToMonthly(config.savingsReturnPct),monthlyDebtRate=nominalAnnualPctToMonthly(config.debtInterestPct);
   const hraRemainingMonths=config.hraRemainingMonths==null?Math.min(mortTermMonths,POLICY.ownHome.maximumQualifyingMortgageMonths):Math.max(0,Math.round(Number(config.hraRemainingMonths)||0));
   const qualifyingInterestFraction=clamp(Number(config.qualifyingInterestFraction??1)||0,0,1);
@@ -414,7 +450,8 @@ function simulatePlan(config={}){
     for(let pm=0;pm<phaseMonths;pm++){
       const monthIndex=global;global++;const b=bucket(year);
       if(b.startPortfolio===null){b.startPortfolio=portfolio;b.startSavings=savings;b.startDebt=box3Debt;}
-      const growth=portfolio*monthlyReturn;portfolio+=growth;b.marketGain+=growth;
+      portfolioFees+=portfolio*(1+grossRateAt(monthIndex))*(1-feeFactor);
+      const growth=portfolio*netRateAt(monthIndex);portfolio+=growth;b.marketGain+=growth;
       const saveInterest=savings*monthlySavingsRate;savings+=saveInterest;b.savingsIncome+=saveInterest;
       const debtInterest=box3Debt*monthlyDebtRate;b.debtInterest+=debtInterest;totalDebtInterest+=debtInterest;externalCashFlows[monthIndex]+=debtInterest;
 
@@ -457,8 +494,7 @@ function simulatePlan(config={}){
       const balanceAtStart=mort;
       let interest=0,principal=0,extra=0,grossScheduled=0;
       if(mort>0){
-        interest=mort*monthlyMortRate;grossInterest+=interest;
-        principal=mortType==='linear'?Math.min(mort,linearPrincipal):Math.min(mort,Math.max(0,annuityPayment-interest));
+        ({interest,principal}=payment(monthIndex,mort));grossInterest+=interest;
         grossScheduled=interest+principal;mort-=principal;scheduledPrincipal+=principal;
       }
       let requestedExtra=0;
@@ -496,6 +532,7 @@ function simulatePlan(config={}){
         b.method=canSettle?taxResult.method:`unsettled estimate · ${taxResult.method}`;b.settled=canSettle;b.notionalTax=taxResult.notionalTax;b.actualTax=taxResult.actualTax;
         b.jan1Portfolio=jan1Portfolio;b.jan1Savings=jan1Savings;b.jan1Debt=jan1Debt;
         if(canSettle){
+          if(regime==='current')b.box3TaxableIncome=taxResult.taxableIncome;
           lossCarry=taxResult.lossCarry;b.box3Tax=taxResult.tax;box3Tax+=taxResult.tax;
           if(regime==='current')currentTax+=taxResult.tax;
           const paid=payTaxFromSource({tax:taxResult.tax,paySource:config.box3PaySource,portfolio,savings});
@@ -513,10 +550,15 @@ function simulatePlan(config={}){
   const schedule=allocation.rows,mortTax=allocation.totalTaxBenefit;
   Object.values(yearBuckets).forEach(b=>{const taxBucket=allocation.annualBuckets[b.year];b.mortInterest=taxBucket?.grossInterest??b.mortInterest;b.deductibleInterest=taxBucket?.deductibleInterest??0;b.mortMonths=taxBucket?.ownershipMonths??0;b.mortTax=taxBucket?.taxBenefit??0;b.hillenRelief=taxBucket?.hillenRelief??0;});
   const netFinancialAssets=portfolio+savings-box3Debt;
-  const externalCashFlowFutureValue=terminalValueOfDatedCashFlows(externalCashFlows,annualReturnPct);
+  const externalCashFlowFutureValue=fee||shockYear
+    ?externalCashFlows.reduce((value,paid,index)=>value*(1+netRateAt(index))+paid,0)
+    :terminalValueOfDatedCashFlows(externalCashFlows,annualReturnPct);
+  // Exclude internal transfers and debt budgets already counted in externalCashFlows.
+  const netHouseholdDeposits=invested-nonNegative(config.startPortfolio)-box3DebtFallbackInvested+fallbackSaved
+    -(config.debtRepaymentSource==='savings'?box3DebtFallbackConsumed:0);
   const cashConservationDifference=plannedMortgageExtra-extraPaid-fallbackInvested-fallbackSaved-fallbackConsumed;
   const box3DebtCashConservationDifference=plannedBox3DebtRepayment-totalDebtRepaid-box3DebtFallbackInvested-box3DebtFallbackSaved-box3DebtFallbackConsumed-box3DebtRepaymentShortfall;
-  return{portfolio,savings,box3Debt,netFinancialAssets,householdComparableWealth:netFinancialAssets-externalCashFlowFutureValue-unsettledTaxEstimate,invested,mort,initialMort,grossInterest,mortTax,netInterest:grossInterest-mortTax,extraPaid,plannedMortgageExtra,unusedMortgageCash,fallbackInvested,fallbackSaved,fallbackConsumed,cashConservationDifference,unusedMortgageDestination,scheduledPrincipal,
+  return{portfolio,savings,box3Debt,netFinancialAssets,netHouseholdDeposits,portfolioFees,householdComparableWealth:netFinancialAssets-externalCashFlowFutureValue-unsettledTaxEstimate,invested,mort,initialMort,grossInterest,mortTax,netInterest:grossInterest-mortTax,extraPaid,plannedMortgageExtra,unusedMortgageCash,fallbackInvested,fallbackSaved,fallbackConsumed,cashConservationDifference,unusedMortgageDestination,scheduledPrincipal,
     grossScheduledTotal:grossInterest+scheduledPrincipal,firstScheduled:schedule.length?schedule[0].gross:0,box3Tax,currentTax,futureTax:0,unsettledTaxEstimate,externalTax,taxPaidFromSavings,taxPaidFromPortfolio,
     totalDebtInterest,totalDebtRepaid,externalDebtRepayment,externalCashFlows,externalCashFlowFutureValue,lossCarry,payoffDate,schedule,series,yearBuckets,horizonMonths:global,mortType,hraRemainingMonths,qualifyingInterestFraction,homeOwnershipMonths,
     plannedBox3DebtRepayment,unusedBox3DebtRepayment,box3DebtFallbackInvested,box3DebtFallbackSaved,box3DebtFallbackConsumed,box3DebtRepaymentShortfall,externalBox3DebtFallback,box3DebtCashConservationDifference,box3DebtFallbackDestination,...blocked};

@@ -9,7 +9,7 @@ const deviceProfile=process.env.DIMP_DEVICE&&devices[process.env.DIMP_DEVICE]?de
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const TYPES={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json; charset=utf-8'};
 const APP_KEY=/^(?:dimp|dutch-investment-mortgage-planner)/;
-const CONFIRM='Start fresh? This deletes everything this planner saved in this browser and restores the example values.';
+const CONFIRM='Start fresh? This deletes everything this planner saved in this browser and starts a plan with zero balances.';
 const BORROWING_NOTICE='This planner does not check how much a lender would let you borrow. It does not apply Nibud income limits (LTI) or a lender\'s own assessment. For your maximum mortgage, ask a lender or an AFM-licensed mortgage adviser.';
 const MARKERS=['6.41','6,41','86421','86.421','273641','273.641','13579','13.579','417111','417.111','388222','388.222','19483','19.483'];
 
@@ -166,7 +166,7 @@ try{
   const inputBlob=after.inputs.map(item=>`${item.id}=${item.value}`).join('\n');
   const leaked=MARKERS.filter(marker=>inputBlob.includes(marker)||after.text.includes(marker));
   if(leaked.length)throw new Error(`Personal values remained in inputs or the page: ${leaked.join(', ')}`);
-  if(after.annualReturn!=='5'||after.mortBalance!=='300000'||after.income!=='60000')throw new Error(`Example values were not restored: ${JSON.stringify({annualReturn:after.annualReturn,mortBalance:after.mortBalance,income:after.income})}`);
+  if(after.annualReturn!=='5'||after.mortBalance!=='0'||after.income!=='0')throw new Error(`Opening amounts were not cleared: ${JSON.stringify({annualReturn:after.annualReturn,mortBalance:after.mortBalance,income:after.income})}`);
   if(pageErrors.length)throw new Error(`Browser page errors:\n${pageErrors.join('\n\n')}`);
   console.log(JSON.stringify({resetClearsBrowserStorage:true,scenarioSnapshotsBeforeReset:snapshotKeys,personalValuesAbsent:MARKERS,exampleValuesRestored:true,pageErrors:0},null,2));
   console.log('Start fresh browser storage contract passed.');

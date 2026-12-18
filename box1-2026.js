@@ -31,6 +31,53 @@ function progressiveBox1Tax2026(income){
   },0);
 }
 
+function generalTaxCredit2026(combinedIncome){
+  if(!Number.isFinite(combinedIncome)||combinedIncome<0)return null;
+  const {maximum,phaseOutStart,phaseOutEnd,phaseOutRate}=POLICY.box1.generalCreditPreAow;
+  if(combinedIncome>phaseOutEnd)return 0;
+  return Math.max(0,maximum-phaseOutRate*Math.max(0,combinedIncome-phaseOutStart));
+}
+
+// Each marginal comparison holds the other box constant. At a band boundary
+// their credit changes overlap, so calculate the joint change independently.
+function personalTaxEffects2026({profile,taxPartners,box2Income,yearBucket,employmentIncome}={}){
+  const unavailable=reason=>({available:false,reason});
+  if(!['single-owner','single-renter'].includes(profile)||taxPartners!==1){
+    return unavailable('Confirm a single full-year resident employee below AOW age. Partner allocations need individual tax inputs.');
+  }
+  if(yearBucket?.year!==2026||yearBucket.regime!=='current'||yearBucket.settled!==true||yearBucket.mortMonths!==12){
+    return unavailable('Use a full January to December 2026 plan with current Box 3 rules.');
+  }
+  const {box1Trace:home,box3TaxableIncome:box3Income,box3Tax}=yearBucket;
+  const owner=profile==='single-owner';
+  if(owner&&(!home?.available||!home.enabled||home.method!==METHOD||home.profile!==PROFILE||
+    home.incomeBeforeOwnHome!==employmentIncome||!Number.isFinite(home.taxBenefit))){
+    return unavailable('An automatic 2026 own-home calculation for this employment income is required.');
+  }
+  const afterHome=owner?home.taxableIncomeAfterOwnHome:employmentIncome;
+  const minimum=POLICY.box1.generalCreditPreAow.phaseOutStart;
+  if(![employmentIncome,afterHome].every(value=>Number.isFinite(value)&&value>minimum)){
+    return unavailable('Taxable employment income before and after the own-home items must exceed €29,736. Other credits may limit the benefit at lower incomes.');
+  }
+  if(![box2Income,box3Income,box3Tax].every(value=>Number.isFinite(value)&&value>=0)){
+    return unavailable('Enter non-negative Box 2 income and complete the Box 3 inputs. Enter 0 explicitly if you have no Box 2 income.');
+  }
+  const creditBase=generalTaxCredit2026(employmentIncome+box2Income);
+  const creditBeforeHome=generalTaxCredit2026(employmentIncome+box2Income+box3Income);
+  const creditWithoutBox3=generalTaxCredit2026(afterHome+box2Income);
+  const creditAfterHome=generalTaxCredit2026(afterHome+box2Income+box3Income);
+  if([creditBase,creditBeforeHome,creditWithoutBox3,creditAfterHome].includes(null))return unavailable('Check your annual income amounts.');
+  const homeBenefit=owner?home.taxBenefit:0;
+  const homeCreditChange=creditAfterHome-creditBeforeHome;
+  const box3CreditLoss=creditWithoutBox3-creditAfterHome;
+  return{
+    available:true,creditBeforeHome,creditAfterHome,homeCreditChange,box3CreditLoss,
+    homeBenefitAfterCredit:homeBenefit+homeCreditChange,
+    box3BurdenAfterCredit:box3Tax+box3CreditLoss,
+    combinedBenefit:homeBenefit-box3Tax+creditAfterHome-creditBase
+  };
+}
+
 function unsupportedResult(reason,details={}){
   const reasons=(Array.isArray(reason)?reason:[reason]).filter(Boolean);
   return{
@@ -79,8 +126,9 @@ function ownHomeBox1Tax2026({
   const hillenDeduction=grossOwnHomeBalance>0?grossOwnHomeBalance*relief:0;
   const netOwnHomeIncome=grossOwnHomeBalance-hillenDeduction;
   const taxableIncomeAfterOwnHome=income+netOwnHomeIncome;
-  if(taxableIncomeAfterOwnHome<0){
+  if(enabled&&taxableIncomeAfterOwnHome<0){
     return unsupportedResult('The own-home result creates negative Box 1 income; Box 1 loss treatment is outside this bounded model.',{
+      withheld:true,message:'Box 1 income after own-home deductions is negative. This estimate cannot account for loss treatment.',
       enabled,profile,incomeBeforeOwnHome:income,ewfIncome:ewf,deductibleOwnHomeCosts:deductible,
       grossOwnHomeBalance,hillenRelief:relief,hillenDeduction,netOwnHomeIncome,taxableIncomeAfterOwnHome
     });
@@ -346,7 +394,7 @@ function applyExactMortgageResult(result,tax,core){
     rows:allocation.rows,
     annualTaxBuckets:allocation.annualBuckets,
     totalTaxBenefit:allocation.totalTaxBenefit,
-    box1TaxAvailable:true,
+    box1TaxAvailable:allocation.available,
     box1CalculationMode:allocation.method,
     box1RuleYear:allocation.ruleYear
   };
@@ -379,8 +427,8 @@ function applyExactPlanResult(result,tax,core){
     yearBuckets,
     annualTaxBuckets:allocation.annualBuckets,
     mortTax:allocation.totalTaxBenefit,
-    netInterest:number(result.grossInterest)-allocation.totalTaxBenefit,
-    box1TaxAvailable:true,
+    netInterest:allocation.available?number(result.grossInterest)-allocation.totalTaxBenefit:null,
+    box1TaxAvailable:allocation.available,
     box1CalculationMode:allocation.method,
     box1RuleYear:allocation.ruleYear
   };
@@ -459,6 +507,8 @@ function decorateScenarioCore(scenarioCore){
 return{
   PROFILE,
   METHOD,
+  generalTaxCredit2026,
+  personalTaxEffects2026,
   progressiveBox1Tax2026,
   ownHomeBox1Tax2026,
   allocateExactTax,

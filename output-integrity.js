@@ -100,7 +100,26 @@ function canonicalPlanResult(selectedResult={},beforeBox3Result={},config={}){
   if(beforePortfolio===null)throw new TypeError('canonicalPlanResult requires a finite before-Box-3 portfolio');
   const displaySource=available&&!ignored?selectedResult:beforeBox3Result;
   const status=available?(selectedResult.taxStatus||selectedResult.box3Status||'settled'):(selectedResult.taxStatus||selectedResult.box3Status||'not-estimable');
+  // The actual opening balances can differ from both form defaults and the
+  // Jan 1 tax snapshot, particularly when cash is spent on a home at the start.
+  const first=Object.values(displaySource.yearBuckets||{})[0];
+  const opening=first?first.startPortfolio+first.startSavings-first.startDebt:null;
+  const externalPayments=available?finiteOrNull(selectedResult.externalCashFlows?.reduce((sum,amount)=>sum+amount,0)):null;
+  const deposits=available?finiteOrNull(selectedResult.netHouseholdDeposits):null;
+  const closing=available?finiteOrNull(selectedResult.netFinancialAssets-selectedResult.unsettledTaxEstimate):null;
+  const inflation=finiteOr(config.inflationPct);
+  const reportedGain=[opening,externalPayments,deposits,closing].every(Number.isFinite)
+    ?closing-opening-deposits-externalPayments:null;
   const results={
+    openingPortfolio:finiteOrNull(first?.startPortfolio),
+    portfolioGainBeforeBox3:finiteOrNull(beforePortfolio-beforeBox3Result.invested),
+    openingNetAssets:finiteOrNull(opening),
+    netHouseholdDeposits:deposits,
+    outsidePayments:externalPayments,
+    portfolioFees:available?finiteOrNull(selectedResult.portfolioFees):null,
+    netAssetsAfterEstimatedTax:closing,
+    householdFinancialGain:reportedGain,
+    openingEuroValue:closing!==null&&inflation>0?finiteOrNull(closing/Math.pow(1+inflation/100,selectedResult.horizonMonths/12)):null,
     portfolioBeforeBox3:beforePortfolio,
     portfolioAfterBox3:available?finiteOrNull(selectedResult.portfolio):null,
     savingsBeforeBox3:finiteOrNull(beforeBox3Result.savings),
@@ -137,6 +156,10 @@ function canonicalPlanResult(selectedResult={},beforeBox3Result={},config={}){
       box3Mode:mode,
       box3PaySource:paySource,
       effectiveAnnualInvestmentReturnPct:finiteOrNull(config.annualReturnPct??config.annualReturn),
+      investmentFeePct:finiteOr(config.investmentFeePct),
+      inflationPct:inflation,
+      shockYear:finiteOr(config.shockYear),
+      shockReturnPct:config.shockYear?finiteOrNull(config.shockReturnPct):null,
       startYear:finiteOrNull(config.startYear),
       startMonth:finiteOrNull(config.startMonth)
     },
@@ -158,10 +181,13 @@ function unavailablePlanResult(reason='Complete the required inputs to calculate
       box3Mode:String(config.box3Mode||''),
       box3PaySource:String(config.box3PaySource||''),
       effectiveAnnualInvestmentReturnPct:null,
+      investmentFeePct:null,inflationPct:null,shockYear:null,shockReturnPct:null,
       startYear:null,
       startMonth:null
     },
     results:{
+      openingPortfolio:null,portfolioGainBeforeBox3:null,openingNetAssets:null,netHouseholdDeposits:null,
+      outsidePayments:null,portfolioFees:null,netAssetsAfterEstimatedTax:null,householdFinancialGain:null,openingEuroValue:null,
       portfolioBeforeBox3:null,portfolioAfterBox3:null,savingsBeforeBox3:null,savingsAfterBox3:null,
       box3DebtBeforeBox3:null,box3DebtAfterBox3:null,netFinancialAssetsBeforeBox3:null,netFinancialAssetsAfterBox3:null,
       comparableWealthBeforeBox3:null,comparableWealthAfterBox3:null,mortgageRemaining:null,totalInvested:null,
@@ -239,6 +265,20 @@ function planExportRows(canonical){
     ['Results','Loss carryforward (EUR)',formatExportNumber(r.lossCarry)],
     ['Results','Mortgage remaining (EUR)',formatExportNumber(r.mortgageRemaining)],
     ['Results','Total invested (EUR)',formatExportNumber(r.totalInvested)],
+    ['Investment','Base annual return (%)',formatExportNumber(canonical.assumptions.effectiveAnnualInvestmentReturnPct)],
+    ['Investment','Annual fund fee (%)',formatExportNumber(canonical.assumptions.investmentFeePct)],
+    ['Investment','Inflation per year (%)',formatExportNumber(canonical.assumptions.inflationPct)],
+    ['Investment','Replacement plan year (0 off)',canonical.assumptions.shockYear??''],
+    ['Investment','Replacement annual return (%)',formatExportNumber(canonical.assumptions.shockReturnPct)],
+    ['Investment','Opening portfolio (EUR)',formatExportNumber(r.openingPortfolio)],
+    ['Investment','Portfolio gain before Box 3 (EUR)',formatExportNumber(r.portfolioGainBeforeBox3)],
+    ['Investment','Fund fees included in returns (EUR)',formatExportNumber(r.portfolioFees)],
+    ['Investment','Opening net financial assets (EUR)',formatExportNumber(r.openingNetAssets)],
+    ['Investment','Net deposits excluding outside payments (EUR)',formatExportNumber(r.netHouseholdDeposits)],
+    ['Investment','Outside payments at amounts paid (EUR)',formatExportNumber(r.outsidePayments)],
+    ['Investment','Closing net assets after selected tax including unsettled estimate (EUR)',formatExportNumber(r.netAssetsAfterEstimatedTax)],
+    ['Investment','Household financial gain after net deposits and outside payments (EUR)',formatExportNumber(r.householdFinancialGain)],
+    ['Investment','Closing net assets in start-of-plan euros (EUR)',formatExportNumber(r.openingEuroValue)],
     ['Box 1 estimate','Limitation',BOX1_LIMITATION_LINE]
   ];
 }
@@ -579,7 +619,34 @@ function bootBrowser(){
     body.appendChild(row);
   }
 
+  function updateInvestment(canonical){
+    const {results:r,assumptions:a}=canonical;
+    const active=[
+      a.investmentFeePct&&`Annual fund fee ${formatPercent(a.investmentFeePct)}`,
+      a.shockYear&&`Year ${a.shockYear} return ${formatPercent(a.shockReturnPct)}`,
+      a.inflationPct&&`Annual inflation ${formatPercent(a.inflationPct)}`
+    ].filter(Boolean);
+    setText('activeInvestmentAdjustments',active.join(' · '));
+    $('activeInvestmentAdjustments')?.classList.toggle('hidden',!active.length);
+    const scenarioField=$('r65ScenarioReturnDisplay')||$('scenarioReturnNew')?.closest('.field');
+    if(scenarioField&&active.length&&!$('scenarioConstantReturnNotice')){
+      scenarioField.insertAdjacentHTML('beforeend','<p id="scenarioConstantReturnNotice" class="inline">Comparisons use the constant return shown here. The Investment plan’s fund fee, one-year change and inflation setting stay separate.</p>');
+    }
+    $('scenarioConstantReturnNotice')?.classList.toggle('hidden',!active.length);
+    setText('investmentTotal',formatOptionalMoney(r.totalInvested));
+    setText('investmentDeposits',r.openingPortfolio===null||r.totalInvested===null?'':`${formatMoney(r.openingPortfolio)} at the start plus ${formatMoney(r.totalInvested-r.openingPortfolio)} deposited`);
+    setText('investmentGainBefore',formatOptionalMoney(r.portfolioGainBeforeBox3));
+    setText('householdGainLabel',canonical.ignored?'Household gain with Box 3 off':'Household gain after Box 3');
+    setText('householdGain',formatOptionalMoney(r.householdFinancialGain));
+    setText('investmentBuyingPower',r.openingEuroValue===null?'':`At ${formatPercent(a.inflationPct)} annual inflation, final net financial assets of ${formatMoney(r.netAssetsAfterEstimatedTax)} are worth ${formatMoney(r.openingEuroValue)} in euros at the start of the plan.`);
+    $('investmentBuyingPower')?.classList.toggle('hidden',r.openingEuroValue===null);
+    setText('investmentReconciliation',r.householdFinancialGain===null?'Unavailable until the plan and tax inputs are complete.':
+      `The final portfolio plus savings, less Box 3 debt and any unsettled tax estimate, totals ${formatMoney(r.netAssetsAfterEstimatedTax)}. Subtract opening net assets of ${formatMoney(r.openingNetAssets)}, net deposits of ${formatMoney(r.netHouseholdDeposits)} and ${formatMoney(r.outsidePayments)} in outside payments for tax, debt or redirected cash. The gain uses what you paid, without compounding those payments. Internal transfers cancel out.`+
+      (a.investmentFeePct?` Fund fees of ${formatMoney(r.portfolioFees)} are already reflected in portfolio returns.`:''));
+  }
+
   function updateHousehold(model){
+    updateInvestment(model.canonical);
     window.Box3Household?.renderLiquidity?.(model.canonical);
     const h=model.household;
     const value=item=>model.householdAvailable?formatOptionalMoney(item):'Unavailable';

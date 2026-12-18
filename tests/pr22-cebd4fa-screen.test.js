@@ -170,6 +170,8 @@ test('B2 shows net interest as unavailable in 2027 and the visible taxable-pay f
   try{
     const page=await openPage(browser,`http://127.0.0.1:${server.address().port}/`);
     await page.locator('.tab[data-tab="mortgage"]').click();
+    await setField(page,'mortBalance',300000);
+    await setField(page,'wozValue',400000);
     await setField(page,'startYear',2027);
     await setField(page,'use30Ruling',true);
     const blocked=await page.evaluate(()=>({

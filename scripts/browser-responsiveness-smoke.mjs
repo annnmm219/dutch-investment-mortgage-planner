@@ -113,7 +113,7 @@ async function assertHeaderVisible(label){
     const statusText=(status.textContent||'').replace(/\s+/g,' ').trim();
     const sameLine=button.parentElement?.id==='headerNotAdvice'&&buttonBox.bottom>trustBox.top&&buttonBox.top<trustBox.bottom+buttonBox.height;
     return{
-      ok:shown(trust,trustBox)&&trustText===line&&shown(button,buttonBox)&&buttonBox.width>=24&&buttonBox.height>=24&&sameLine&&panelText===details&&panel.getAttribute('aria-hidden')!=='true'&&getComputedStyle(panel).display!=='none'&&button.getAttribute('aria-expanded')==='false'&&!button.hasAttribute('title')&&!panel.hasAttribute('title')&&(rules.textContent||'').includes(footer)&&shown(rules,rulesBox)&&statusText==='Example values'&&!/saved/i.test(statusText),
+      ok:shown(trust,trustBox)&&trustText===line&&shown(button,buttonBox)&&buttonBox.width>=24&&buttonBox.height>=24&&sameLine&&panelText===details&&panel.getAttribute('aria-hidden')!=='true'&&getComputedStyle(panel).display!=='none'&&button.getAttribute('aria-expanded')==='false'&&!button.hasAttribute('title')&&!panel.hasAttribute('title')&&(rules.textContent||'').includes(footer)&&shown(rules,rulesBox)&&statusText==='New plan'&&!/saved/i.test(statusText),
       trustText,panelText,buttonBox:{width:buttonBox.width,height:buttonBox.height},expanded:button.getAttribute('aria-expanded'),status:statusText,footer:(rules.textContent||'').trim(),rulesBox:{width:rulesBox.width,height:rulesBox.height}
     };
   },{line:HEADER_LINE,details:HEADER_DETAILS,footer:FOOTER_RULES});

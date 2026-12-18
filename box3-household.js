@@ -120,7 +120,9 @@ function decorateCore(FC,getContext){
     };
   }
   FC.simulatePlan=function(config={}){
-    const merged=merge(config),result=originalPlan(merged);
+    const base=merge(config);
+    const merged=typeof window!=='undefined'&&window.PlannerCash?window.PlannerCash.planContext(base):base;
+    const result=originalPlan(merged);
     if(typeof document==='undefined'||!document.getElementById('box3Mode')||document.getElementById('box3Mode').value===merged.box3Mode)renderBalanceSummary(result);
     return result;
   };
@@ -171,6 +173,47 @@ function configureR4Defaults(){
   if(annualReturn&&annualReturn.value==='7')annualReturn.value='5';
 }
 
+function investmentAssumptions(){
+  const value=id=>Number(document.getElementById(id)?.value||0);
+  const shockYear=value('shockYear');
+  return{investmentFeePct:value('investmentFeePct'),inflationPct:value('inflationPct'),shockYear,shockReturnPct:shockYear?value('shockReturnPct'):null};
+}
+
+function syncInvestmentControls(phases){
+  const year=document.getElementById('shockYear');
+  if(!year)return;
+  const months=phases.reduce((sum,phase)=>sum+Math.max(0,Math.round((phase.years||0)*12)),0);
+  const maximum=String(Math.floor(months/12));
+  if(year.max!==maximum)year.max=year.dataset.flexMax=maximum;
+  document.getElementById('shockReturnPct').disabled=!(Number(year.value)>0);
+}
+
+function installInvestmentControls(){
+  const card=document.getElementById('annualReturn')?.closest('.card');
+  if(!card||document.getElementById('investmentAdjustments'))return;
+  card.insertAdjacentHTML('beforeend',`
+    <details class="inner-fold" id="investmentAdjustments"><summary>Fund fees, inflation and a one-year return change</summary>
+      <div class="inner-fold-body">
+      <div class="grid2">
+        <div class="field"><label for="investmentFeePct">Annual fund fee %</label><input id="investmentFeePct" type="number" min="0" max="10" step="0.01" value="0"><p class="inline">Leave at 0 if your return already includes fees. The fee reduces fund value each month before deposits.</p></div>
+        <div class="field"><label for="inflationPct">Annual inflation %</label><input id="inflationPct" type="number" min="0" max="30" step="0.01" value="0"><p class="inline">A positive rate shows the buying power of your final financial assets in euros at the start of the plan. Deposits stay fixed in nominal euros.</p></div>
+        <div class="field"><label for="shockYear">Change the return in plan year (0 for off)</label><input id="shockYear" type="number" min="0" step="1" value="0"><p class="inline">Year 1 covers the first 12 months. Choose any full year in your plan.</p></div>
+        <div class="field"><label for="shockReturnPct">Replacement annual return %</label><input id="shockReturnPct" type="number" min="-99" max="100" step="0.01" value="-20" disabled><p class="inline">This replaces your usual return for 12 months, spread evenly through that year. Any fund fee still applies.</p></div>
+      </div>
+      <p class="subsection-copy">These settings apply to the Investment plan and its chart. Scenario comparisons and example returns use their own constant rates.</p>
+      </div>
+    </details>
+    <p id="activeInvestmentAdjustments" class="inline hidden"></p>`);
+  document.getElementById('investmentResultDisclaimer')?.insertAdjacentHTML('beforebegin',`
+    <div class="summary" id="investmentGains">
+      <div class="summary-item"><p class="k">Total invested</p><p class="v" id="investmentTotal"></p><p class="s" id="investmentDeposits"></p></div>
+      <div class="summary-item"><p class="k">Portfolio gain before Box 3</p><p class="v" id="investmentGainBefore"></p><p class="s">Growth after fees with Box 3 switched off</p></div>
+      <div class="summary-item"><p class="k" id="householdGainLabel">Household financial gain</p><p class="v" id="householdGain"></p><p class="s">Includes savings and Box 3 debt. Excludes housing and new money.</p></div>
+    </div>
+    <p class="callout hidden" id="investmentBuyingPower"></p>
+    <details class="inner-fold"><summary>How the household gain is calculated</summary><div class="inner-fold-body"><p class="subsection-copy" id="investmentReconciliation"></p></div></details>`);
+}
+
 function injectBrowserUI(){
   if(typeof document==='undefined'||document.getElementById('box3HouseholdContext'))return;
   const box3Mode=document.getElementById('box3Mode');
@@ -178,6 +221,7 @@ function injectBrowserUI(){
   const explanation=document.getElementById('regimeExplanation');
   if(!card||!explanation)return;
   configureTaxSource();
+  installInvestmentControls();
 
   const context=document.createElement('div');
   context.id='box3HouseholdContext';
@@ -185,7 +229,7 @@ function injectBrowserUI(){
     <p class="subsection-title">Household financial balances</p>
     <p class="subsection-copy">Savings and Box 3 debt evolve through the plan. Savings earns the entered effective annual yield, Box 3 debt can be repaid, and the next calendar year's Box 3 calculation uses the resulting Jan 1 balances.</p>
     <div class="grid3 advanced-grid">
-      <div class="field"><label for="box3Savings">Starting savings / bank deposits</label><input id="box3Savings" type="number" min="0" step="100" value="50000"><p class="inline">A real balance in the household ledger. Purchase scenarios use this as their starting cash instead of a separate cash pot.</p></div>
+      <div class="field"><label for="box3Savings">Starting savings / bank deposits</label><input id="box3Savings" type="number" min="0" step="100" value="0"><p class="inline">A real balance in the household ledger. Purchase scenarios use this as their starting cash instead of a separate cash pot.</p></div>
       <div class="field"><label for="box3Debt">Starting Box 3 debt</label><input id="box3Debt" type="number" min="0" step="100" value="0"><p class="inline">Only debt that belongs in Box 3. Keep the owner-occupied home mortgage separate.</p></div>
       <div class="field"><label for="box3SavingsReturn">Effective annual savings yield % (your expected rate)</label><input id="box3SavingsReturn" type="number" min="-10" max="30" step="0.01" value="${ACTUAL_RATE_ASSUMPTIONS.savingsYieldPct.toFixed(2)}"><p class="inline">Editable household assumption, not the statutory Box 3 bank-deposit percentage. Savings interest is included in modeled actual return.</p></div>
       <div class="field"><label for="box3DebtInterest">Nominal annual Box 3 debt interest %</label><input id="box3DebtInterest" type="number" min="0" max="30" step="0.01" value="${ACTUAL_RATE_ASSUMPTIONS.debtInterestPct.toFixed(2)}"><p class="inline">Your editable contractual assumption, not the statutory Box 3 debt percentage. Interest is recorded as a dated external household outflow.</p></div>
@@ -246,6 +290,6 @@ function bootBrowser(){
   decorateCore(window.FinanceCore,browserContext);
 }
 
-return{ACTUAL_RATE_ASSUMPTIONS,DEFAULTS,normalizeContext,decorateCore,browserContext,configureTaxSource,configureR4Defaults,injectBrowserUI,renderBalanceSummary,renderLiquidity,bootBrowser};
+return{ACTUAL_RATE_ASSUMPTIONS,DEFAULTS,normalizeContext,decorateCore,browserContext,configureTaxSource,configureR4Defaults,injectBrowserUI,investmentAssumptions,syncInvestmentControls,renderBalanceSummary,renderLiquidity,bootBrowser};
 });
 if(typeof window!=='undefined')window.Box3Household.bootBrowser();

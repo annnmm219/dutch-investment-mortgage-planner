@@ -103,7 +103,7 @@ test('browser save is compact and clearly distinguishes restored data from examp
   assert.match(source,/Start fresh/);
   assert.match(source,/Previous plan restored/);
   assert.match(source,/Saved in this browser/);
-  assert.match(source,/Example values/);
+  assert.match(source,/New plan/);
   assert.match(source,/event\.key!=='Escape'/);
   assert.doesNotMatch(source,/header\.textContent=/);
   assert.match(source,/r65-save-compact/);

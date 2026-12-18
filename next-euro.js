@@ -153,7 +153,10 @@ function render(){
   const model=OI.nextEuroOutputModel(canonical);
   window.__DIMP_CANONICAL_NEXT_EURO=canonical;
   $('nextEuroBreakEven').textContent=model.breakEvenValue;
-  $('nextEuroBreakEvenSub').textContent=model.breakEvenSub+' Investment returns can fall below zero. Money paid into a mortgage can be hard to access.';
+  const rate=config?.mortgage?.ratePct;
+  const equivalent=analysis.main?.valid&&Number.isFinite(rate)
+    ?' At '+rate+'% nominal, the initial loan rate is '+(100*((1+rate/1200)**12-1)).toFixed(3)+'% effective per year before tax.':'';
+  $('nextEuroBreakEvenSub').textContent=model.breakEvenSub+equivalent+' Investment returns can fall below zero. Money paid into a mortgage can be hard to access.';
   $('nextEuroWinner').textContent=model.choiceValue;
   $('nextEuroWinnerSub').textContent=model.choiceSub;
   $('nextEuroDifference').textContent=model.differenceValue;

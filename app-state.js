@@ -40,7 +40,12 @@ function isPersistable(el){
 }
 function appraisalMeta(meta){
   const mode=meta?.purchaseAppraisalMode;
-  return mode==='auto'||mode==='manual'?{purchaseAppraisalMode:mode}:{};
+  const result=mode==='auto'||mode==='manual'?{purchaseAppraisalMode:mode}:{};
+  const state=meta?.wozState;
+  if(typeof state?.existing==='string'&&(state.purchase===null||typeof state.purchase==='string')){
+    result.wozState={existing:state.existing,purchase:state.purchase};
+  }
+  return result;
 }
 function captureControls(controls,meta={}){
   const values={};
@@ -86,7 +91,7 @@ function normalizeDecimalString(value){return String(value??'').trim().replace(/
 
 // Only EUR fields use thousands groups. Rates such as 3.875 and 3,875 retain all digits.
 const MONEY_FIELDS=new Set([
-  'mortBalance','grossAnnualIncome','housePrice','ownSavings','wozValue','purchaseAppraisedValue',
+  'mortBalance','grossAnnualIncome','housePrice','ownSavings','wozValue','purchaseAppraisedValue','purchaseDownPayment','purchaseNhgFee',
   'purchaseGroundLease','purchaseGroundRentNotary','purchaseTransferTax','purchaseNotaryTransfer',
   'purchaseNotaryMortgage','purchaseValuation','purchaseMortgageAdvice','purchaseInspection',
   'purchaseBankGuarantee','purchaseAgentFee','purchaseOtherCosts','startPortfolio','box3Savings',
@@ -191,7 +196,7 @@ function bootBrowser(){
   function controls(){
     return [...document.querySelectorAll('input,select'),...phaseFields.filter(field=>!field.isConnected)].filter(isPersistable);
   }
-  function meta(){return{purchaseAppraisalMode:window.PurchaseCosts?.getAppraisalMode(),activeTab:document.querySelector('.tab.active[data-tab]')?.dataset.tab||null,mortgageType:document.querySelector('.compare-card.active[data-mort-type]')?.dataset.mortType||null}}
+  function meta(){return{wozState:window.PurchaseCosts?.getWozState(),purchaseAppraisalMode:window.PurchaseCosts?.getAppraisalMode(),activeTab:document.querySelector('.tab.active[data-tab]')?.dataset.tab||null,mortgageType:document.querySelector('.compare-card.active[data-mort-type]')?.dataset.mortType||null}}
   function dispatch(el){el?.dispatchEvent(new Event('input',{bubbles:true}));el?.dispatchEvent(new Event('change',{bubbles:true}))}
 
   const style=document.createElement('style');
@@ -208,7 +213,7 @@ function bootBrowser(){
   const modelBody=modelDetails?.querySelector('.fold-body');
   if(modelBody&&!$('r6Methodology')){
     const privacy=document.createElement('div');privacy.id='r6DataHandling';privacy.className='callout r6-methodology';
-    privacy.innerHTML=`<strong>Data handling.</strong> There is no account and no planner server. Your inputs are stored only in this browser's localStorage so they survive a refresh, and they are never uploaded. "Start fresh" deletes everything this planner saved in this browser and restores the example values. You can also clear site data in your browser. All code, including the chart library, is served from this site. No third-party requests, analytics or tracking cookies. Opening the downloaded file locally needs no web host. If you open a preview link, the preview service may log your IP address and page requests. On GitHub Pages, GitHub records your IP address for security. See the GitHub Privacy Statement at <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement</a>`;
+    privacy.innerHTML=`<strong>Data handling.</strong> There is no account and no planner server. Your inputs are stored only in this browser's localStorage so they survive a refresh, and they are never uploaded. "Start fresh" deletes everything this planner saved in this browser and starts a plan with zero balances. You can also clear site data in your browser. All code, including the chart library, is served from this site. No third-party requests, analytics or tracking cookies. Opening the downloaded file locally needs no web host. If you open a preview link, the preview service may log your IP address and page requests. On GitHub Pages, GitHub records your IP address for security. See the GitHub Privacy Statement at <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement</a>`;
     modelBody.appendChild(privacy);
   }
 
@@ -223,7 +228,7 @@ function bootBrowser(){
     const calcIncome=$('grossIncome'),field=calcIncome?.closest('.field');
     if(calcIncome&&field&&!$('grossAnnualIncome')){
       const label=field.querySelector('label[for="grossIncome"]');if(label){label.htmlFor='grossAnnualIncome';label.textContent='Gross annual employment income';}
-      const visible=document.createElement('input');visible.id='grossAnnualIncome';visible.type='number';visible.min='0';visible.step='1000';visible.value=calcIncome.value||'60000';
+      const visible=document.createElement('input');visible.id='grossAnnualIncome';visible.type='number';visible.min='0';visible.step='1000';visible.value=calcIncome.value||'0';
       calcIncome.classList.add('hidden');field.insertBefore(visible,calcIncome);
       const toggle=document.createElement('div');toggle.className='toggle ux-income-toggle';toggle.innerHTML='<input id="use30Ruling" type="checkbox"><label for="use30Ruling">I use the 30% ruling / expat scheme</label>';field.appendChild(toggle);
       const masters=document.createElement('div');masters.className='toggle ux-income-toggle';masters.innerHTML=`<input id="under30Masters" type="checkbox"><label for="under30Masters">Under 30 with a Dutch or equivalent foreign master’s</label>`;field.appendChild(masters);
@@ -239,6 +244,82 @@ function bootBrowser(){
     }
   }
 
+  // One editable opening balance. A Scenario gets an explicit copy, never a live link.
+  const cashIds=['box3Savings','ownSavings'];
+  window.PlannerCash={
+    conflict:false,
+    planContext(config){
+      if($('mortgageMode').value!=='purchase')return config;
+      const p=window.PurchaseCosts?.getSummary();
+      if(!p?.valid)return config;
+      const after={...config,box3Savings:p.remainingSavings};
+      // Closing cash leaves after the opening snapshot. Explicit mid-year
+      // history is authoritative when the plan starts later in the year.
+      if(Number(config.startMonth)===1){
+        after.openingAssessment=true;
+        after.firstJan1Portfolio=config.startPortfolio;
+        after.firstJan1Savings=p.savings;
+        after.firstJan1Debt=config.box3Debt;
+      }
+      return after;
+    }
+  };
+  function mirrorSavings(el){
+    if(restoring||!cashIds.includes(el.id))return;
+    const peer=$(cashIds.find(id=>id!==el.id));
+    peer.value=el.value;
+    window.PlannerCash.conflict=false;
+    $('resolveSavings')?.remove();
+    if(el.id==='box3Savings')window.PurchaseCosts?.sync();
+  }
+  function restoreSavings(values){
+    const investment=values['id:box3Savings']?.value;
+    const purchase=values['id:ownSavings']?.value;
+    if(investment==null||purchase==null||investment===purchase){
+      const amount=investment??purchase??'0';
+      for(const id of cashIds)$(id).value=amount;
+      return;
+    }
+    // Preserve both old drafts until the user resolves them. A zero is a value.
+    window.PlannerCash.conflict=true;
+    const warning=document.createElement('div');
+    warning.id='resolveSavings';warning.className='callout warn';warning.setAttribute('role','alert');
+    warning.textContent='This saved plan has two savings amounts. Choose one opening balance for both tabs or type a new amount.';
+    for(const [name,value] of [['Investment',investment],['Mortgage',purchase]]){
+      if(!value.trim()||!Number.isFinite(Number(value))||Number(value)<0)continue;
+      const button=document.createElement('button');
+      button.type='button';button.textContent=name+' '+Number(value).toLocaleString('nl-NL',{style:'currency',currency:'EUR'});
+      button.addEventListener('click',()=>{$('box3Savings').value=value;dispatch($('box3Savings'));});
+      warning.appendChild(button);
+    }
+    $('planStart').after(warning);
+  }
+  function showPlanContext(){
+    const buying=$('mortgageMode').value==='purchase';
+    const p=window.PurchaseCosts?.getSummary();
+    const context=$('planContext');
+    const balance=Number($('mortBalance').value);
+    let note='Enter your own amounts. Rates and purchase fees are editable examples.';
+    if(buying&&p?.valid){
+      note='Investment and Mortgage share '+fmt(p.savings)+' before closing. ';
+      note+=p.shortfall>0?'Closing cash is short by '+fmt(p.shortfall)+'. The projection assumes the purchase is funded.':fmt(p.remainingSavings)+' remains in savings after closing.';
+      if(p.nonMain||p.occupancy==='mixed')note+=' Use Scenarios for second-home tax. The main projection excludes the property and its loan from Box 3.';
+    }else if(buying)note='Complete the purchase details in Mortgage to update your combined plan.';
+    else if(balance>0)note='The plan includes an existing mortgage of '+fmt(balance)+'. Enter zero in Mortgage for investments only.';
+    if(context.textContent!==note)context.textContent=note;
+  }
+  $('planStart').addEventListener('click',event=>{
+    const goal=event.target.closest('button[data-goal]')?.dataset.goal;
+    if(!goal)return;
+    const tab=goal==='investment'?'investment':'mortgage';
+    if(tab==='mortgage'&&$('mortgageMode').value!==goal){
+      $('mortgageMode').value=goal;dispatch($('mortgageMode'));
+    }
+    document.querySelector('.tab[data-tab="'+tab+'"]').click();
+    const field=$(goal==='purchase'?'housePrice':goal==='existing'?'mortBalance':'startPortfolio');
+    field.focus({preventScroll:true});field.select();
+  });
+
   function restore(){
     const payload=normalizePayload(safeGet());
     if(!payload){setStatus(storageWorks?'Not saved yet':'Local save unavailable');return;}
@@ -253,10 +334,12 @@ function bootBrowser(){
     restoring=true;
     try{
       const purchase=window.PurchaseCosts;
-      const idKeys=Object.keys(payload.controls).filter(k=>k.startsWith('id:')&&!(purchase&&k==='id:purchaseAppraisedValue'));
+      restoreSavings(payload.controls);
+      const idKeys=Object.keys(payload.controls).filter(k=>k.startsWith('id:')&&!(purchase&&(k==='id:purchaseAppraisedValue'||k==='id:wozValue')));
       const priority=['id:phaseCount','id:startMonth','id:startYear','id:grossAnnualIncome','id:use30Ruling','id:under30Masters','id:mortgageReportHorizon','id:mortgageReportYear'];
       const ordered=[...priority.filter(k=>idKeys.includes(k)),...idKeys.filter(k=>!priority.includes(k))];
       ordered.forEach(key=>{const el=byKey(key);if(el&&applyEntry(el,payload.controls[key]))dispatch(el)});
+      purchase?.restoreWoz(payload.meta.wozState,payload.controls['id:wozValue']?.value);
       purchase?.restoreAppraisal(payload.meta.purchaseAppraisalMode,payload.controls['id:purchaseAppraisedValue']?.value);
       // Detached phase controls also retain their drafts when the count is reduced.
       const fieldOrder=['years','mortgageFreq','monthlyInvest','mortgageExtra','annualBonus','bonusDest'];
@@ -276,7 +359,7 @@ function bootBrowser(){
     const context=$('box3HouseholdContext');if(!context||context.dataset.uxSimplified==='1')return;context.dataset.uxSimplified='1';
     const title=context.querySelector('.subsection-title'),copy=context.querySelector('.subsection-copy');if(title)title.textContent='Savings and optional other debt';if(copy)copy.textContent='Do not enter your home mortgage here.';
     const savingsLabel=context.querySelector('label[for="box3Savings"]');if(savingsLabel)savingsLabel.textContent='Savings / cash at start';
-    const savingsHelp=$('box3Savings')?.closest('.field')?.querySelector('.inline');if(savingsHelp)savingsHelp.textContent='Cash and bank savings available to the household at the start of the plan. Purchase scenarios can spend this balance.';
+    const savingsHelp=$('box3Savings')?.closest('.field')?.querySelector('.inline');if(savingsHelp)savingsHelp.textContent='Shared with Mortgage. Enter your full savings before closing. Imported comparisons keep a copy until you refresh them.';
     const grid=context.querySelector('.advanced-grid');if(grid){grid.classList.remove('grid3');grid.classList.add('grid2');}
     const debtFields=['box3Debt','box3DebtInterest','box3DebtMonthlyRepayment','box3DebtRepaymentSource','box3DebtFallbackDestination'].map(id=>$(id)?.closest('.field')).filter(Boolean);
     if(debtFields.length&&grid){const details=document.createElement('details');details.className='inner-fold ux-household-fold';details.innerHTML='<summary>Optional: other Box 3 debt</summary><div class="inner-fold-body"><p class="subsection-copy">Most people only need Savings / cash at start and Savings interest. Open the optional debt section only if you have a debt that actually belongs in Box 3; do not enter your normal owner-occupied home mortgage there. Use this only for debt that belongs in Box 3. Your normal owner-occupied mortgage belongs in the Mortgage tab, not here.</p><div class="grid2" data-ux-debt-grid></div></div>';grid.insertAdjacentElement('afterend',details);const target=details.querySelector('[data-ux-debt-grid]');debtFields.forEach(f=>target.appendChild(f));}
@@ -361,18 +444,24 @@ function bootBrowser(){
     return out;
   }
   function scheduleDate(startYear,startMonth,index){const d=new Date(Date.UTC(startYear,startMonth-1+index,1));return{year:d.getUTCFullYear(),month:d.getUTCMonth()+1,label:`${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`}}
-  function mortgageReport(){
+  function mortgageReport(fullTerm=false){
     if(!FC)return null;
     const rate=$($('mortgageMode')?.value==='purchase'?'purchaseRate':'mortRate');
     if(!window.InputIntegrity.validateControl(rate).valid)return null;
-    const setup=mortgageSetup(),startYear=Math.round(parseFlexibleNumber($('startYear')?.value)||2026),startMonth=Math.max(1,Math.min(12,Math.round(parseFlexibleNumber($('startMonth')?.value)||1))),investmentMonths=Math.round(investmentPlanMonths()),termMonths=Math.max(1,Math.round(setup.years*12)),mode=$('mortgageReportHorizon')?.value||'investment',specificYear=Math.round(parseFlexibleNumber($('mortgageReportYear')?.value)||startYear);
-    const months=mortgageReportingMonths({mode,startYear,startMonth,investmentMonths,mortgageTermMonths:termMonths,specificYear});
+    const setup={...mortgageSetup(),...window.InputIntegrity.mortgageRateChange()},startYear=Math.round(parseFlexibleNumber($('startYear')?.value)||2026),startMonth=Math.max(1,Math.min(12,Math.round(parseFlexibleNumber($('startMonth')?.value)||1))),investmentMonths=Math.round(investmentPlanMonths()),termMonths=Math.max(1,Math.round(setup.years*12)),mode=$('mortgageReportHorizon')?.value||'investment',specificYear=Math.round(parseFlexibleNumber($('mortgageReportYear')?.value)||startYear);
+    const months=fullTerm?termMonths:mortgageReportingMonths({mode,startYear,startMonth,investmentMonths,mortgageTermMonths:termMonths,specificYear});
     const gate=window.PurchaseCosts.getBox1Gate();
     const rulingBlocked=!gate.nonMain&&$('grossIncome')?.dataset.rulingUnavailable==='1';
-    const extra=phaseExtraSeries(months,startYear,startMonth),deductionRate=FC.appliedOwnHomeDeductionRate({mode:$('deductionMode')?.value||'auto',manualRatePct:manualDeductionPercent($('manualDeduction')?.value),grossIncome:rulingBlocked?0:parseFlexibleNumber($('grossIncome')?.value)||0}),noBox1=gate.nonMain||gate.blocked||rulingBlocked,tax={enabled:noBox1?false:$('mortTaxEnabled')?.checked!==false,deductionRate:noBox1?0:deductionRate,wozValue:noBox1?0:Math.max(0,parseFlexibleNumber($('wozValue')?.value)||0),box1Withheld:false};
+    const additional=window.PurchaseCosts.getDeductibleCosts(startYear,startMonth,months);
+    const extra=phaseExtraSeries(months,startYear,startMonth),deductionRate=FC.appliedOwnHomeDeductionRate({mode:$('deductionMode')?.value||'auto',manualRatePct:manualDeductionPercent($('manualDeduction')?.value),grossIncome:rulingBlocked?0:parseFlexibleNumber($('grossIncome')?.value)||0}),noBox1=gate.nonMain||gate.blocked||rulingBlocked,tax={additionalDeductibleOwnHomeCosts:additional,enabled:noBox1?false:$('mortTaxEnabled')?.checked!==false,deductionRate:noBox1?0:deductionRate,wozValue:noBox1?0:Math.max(0,parseFlexibleNumber($('wozValue')?.value)||0),box1Withheld:false};
     const type=document.querySelector('.compare-card.active[data-mort-type]')?.dataset.mortType==='linear'?'linear':'annuity';
-    return{gate,withhold:gate.blocked||rulingBlocked,setup,startYear,startMonth,months,mode,specificYear,extra,tax,type,selected:FC.mortgageSchedule({balance:setup.balance,annualRatePct:setup.ratePct,termYears:setup.years,type,months,extraMonthly:extra,startYear,startMonth,tax}),linear:FC.mortgageSchedule({balance:setup.balance,annualRatePct:setup.ratePct,termYears:setup.years,type:'linear',months,extraMonthly:extra,startYear,startMonth,tax}),annuity:FC.mortgageSchedule({balance:setup.balance,annualRatePct:setup.ratePct,termYears:setup.years,type:'annuity',months,extraMonthly:extra,startYear,startMonth,tax})};
+    return{gate,withhold:gate.blocked||rulingBlocked,setup,startYear,startMonth,months,mode,specificYear,extra,tax,type,selected:FC.mortgageSchedule({...setup,annualRatePct:setup.ratePct,termYears:setup.years,type,months,extraMonthly:extra,startYear,startMonth,tax}),linear:FC.mortgageSchedule({...setup,annualRatePct:setup.ratePct,termYears:setup.years,type:'linear',months,extraMonthly:extra,startYear,startMonth,tax}),annuity:FC.mortgageSchedule({...setup,annualRatePct:setup.ratePct,termYears:setup.years,type:'annuity',months,extraMonthly:extra,startYear,startMonth,tax})};
   }
+  // Rebuild on demand with the same method, tax profile and extra repayments as the on-screen report.
+  window.PlannerState.fullMortgageReport=()=>{
+    if(window.__DIMP_CANONICAL_RESULT?.status==='invalid-input'||!$('scheduleBody')?.rows.length)return null;
+    return mortgageReport(true);
+  };
   function renderMortgageSchedule(rows,withhold){
     const tax=v=>withhold?'Unavailable':fmtSigned(v),net=v=>withhold?'Unavailable':fmt(v);
     const body=$('scheduleBody');if(!body)return;body.innerHTML='';
@@ -381,19 +470,58 @@ function bootBrowser(){
     }else rows.forEach(r=>{const tr=document.createElement('tr');tr.innerHTML=`<td>${MONTHS[r.month-1]} ${r.year}</td><td>${fmt(r.balance)}</td><td>${fmt(r.gross)}</td><td>${fmt(r.principal)}</td><td>${fmt(r.interest)}</td><td>${tax(r.taxReturn)}</td><td>${net(r.net)}</td><td>${fmt(r.extra)}</td>`;body.appendChild(tr)});
   }
   function renderMortgageCompare(result){
-    function card(el,x,label,type){if(!el)return;const active=result.type===type;el.className='compare-card selectable'+(active?' active':'');el.setAttribute('aria-pressed',active?'true':'false');el.innerHTML=`<h3>${label}</h3><p class="tag ${active?'selected-tag':''}">${active?'Used in combined plan & schedule':'Click to use this method'}</p><div class="metric"><span>First scheduled payment</span><strong>${fmt(x.firstScheduled)}</strong></div><div class="metric"><span>Gross scheduled paid</span><strong>${fmt(x.totalScheduledPaid)}</strong></div><div class="metric"><span>Gross interest</span><strong>${fmt(x.totalInterest)}</strong></div><div class="metric"><span>Estimated tax benefit</span><strong>${result.withhold?'Unavailable':fmtSigned(x.totalTaxBenefit)}</strong></div><div class="metric"><span>Extra repayments</span><strong>${fmt(x.totalExtra)}</strong></div><div class="metric"><span>End balance</span><strong>${fmt(x.balance)}</strong></div>`;}
+    function card(el,x,label,type){if(!el)return;const active=result.type===type;el.className='compare-card selectable'+(active?' active':'');el.setAttribute('aria-pressed',active?'true':'false');el.innerHTML=`<h3>${label}</h3><p class="tag ${active?'selected-tag':''}">${active?'Used in combined plan & schedule':'Click to use this method'}</p><div class="metric"><span>First scheduled payment</span><strong>${fmt(x.firstScheduled)}</strong></div><div class="metric"><span>Gross scheduled paid</span><strong>${fmt(x.totalScheduledPaid)}</strong></div><div class="metric"><span>Gross interest</span><strong>${fmt(x.totalInterest)}</strong></div><div class="metric"><span>Estimated tax benefit</span><strong>${result.withhold||x.box1TaxAvailable===false?'Unavailable':fmtSigned(x.totalTaxBenefit)}</strong></div><div class="metric"><span>Extra repayments</span><strong>${fmt(x.totalExtra)}</strong></div><div class="metric"><span>End balance</span><strong>${fmt(x.balance)}</strong></div>`;}
     card($('linearCompare'),result.linear,'Linear mortgage','linear');card($('annuityCompare'),result.annuity,'Annuity mortgage','annuity');
+  }
+  function showPurchaseBudget(report){
+    const line=$('purchaseMonthlyCheck');
+    if(!line)return;
+    const owner=$('purchaseOwnerMonthly'),budget=$('purchaseComfortMonthly');
+    line.hidden=$('mortgageMode').value!=='purchase'||(!owner.value&&!budget.value);
+    line.textContent='';
+    if(line.hidden)return;
+    const p=window.PurchaseCosts.getSummary(),first=report?.selected.rows[0];
+    const valid=p?.valid&&first&&window.InputIntegrity.validateIds([owner.id,budget.id]).valid;
+    line.classList.toggle('warn',!valid);
+    if(!valid){line.textContent='Monthly budget check unavailable. Review the purchase and payment inputs.';return;}
+    const money=n=>'€'+n.toLocaleString('nl-NL',{minimumFractionDigits:2,maximumFractionDigits:2});
+    const costs=Number(owner.value)+p.groundLeaseAnnual/12;
+    const gross=first.gross+first.extra+costs;
+    const difference=budget.value?gross-Number(budget.value):null;
+    const pressure=difference===null?'':Math.abs(difference)<0.005?' (on budget)':
+      ' ('+money(Math.abs(difference))+(difference>0?' over':' under')+' budget)';
+    line.classList.toggle('warn',difference>=0.005);
+    const net=report.withhold?'Tax estimate unavailable.':!report.tax.enabled?'With tax relief off, net equals gross.':
+      'Estimated net '+money(first.net+first.extra+costs)+'. Tax refunds can arrive later.';
+    const fees=p.deductibleFinancingCosts+p.nhgFee;
+    const once=!report.withhold&&report.tax.enabled&&p.deductionsEligible&&$('purchaseDeductFees').checked&&p.requiredLoan>0&&fees>0;
+    line.textContent='First month before tax '+money(gross)+pressure+'. '+net+
+      (once?' The first year includes a one-time financing cost deduction based on '+money(fees)+' before applying the qualifying share. Review these amounts in the purchase cost breakdown.':'')+
+      (first.extra>0?' Includes '+money(first.extra)+' extra repayment.':'')+
+      (!owner.value?' Other owner costs excluded.':'')+(p.groundLeaseAnnual>0?' Includes one month of ground rent.':'');
   }
   function updateMortgageReporting(){
     // The main renderer already cleared dependent cards and the schedule on invalid input.
     // Never repopulate them via the reporting horizon using a fallback zero rate.
-    if(window.__DIMP_CANONICAL_RESULT?.status==='invalid-input')return;
-    const r=mortgageReport();if(!r)return;
+    if(window.__DIMP_CANONICAL_RESULT?.status==='invalid-input'){showPurchaseBudget(null);return;}
+    const r=mortgageReport();
+    if(r)r.withhold=r.withhold||r.selected.box1TaxAvailable===false;
+    showPurchaseBudget(r);
+    if(!r)return;
     const yearField=$('mortgageReportYearField');if(yearField)yearField.classList.toggle('hidden',r.mode!=='year');
     const start=scheduleDate(r.startYear,r.startMonth,0),end=scheduleDate(r.startYear,r.startMonth,r.months-1),period=`${start.label} – ${end.label}`;
     let box=$('mortgageSummaryPeriod');if(!box&&$('mortgageHorizonControls')){box=document.createElement('div');box.id='mortgageSummaryPeriod';box.className='callout ux-period';$('mortgageHorizonControls').insertAdjacentElement('afterend',box);}
     const modeLabel=r.mode==='mortgage'?'end of mortgage term':r.mode==='year'?`through ${r.specificYear}`:'end of investment plan';
     if(box)box.innerHTML=`<strong>Mortgage summary: ${period} (${modeLabel}).</strong><br><span>This selector changes the Mortgage tab totals and payment schedule only. Your Investment phases and Scenario comparison horizons stay independent.</span>`;
+    const fixed=r.setup.fixedRateMonths;
+    if(box&&fixed){
+      const changed=scheduleDate(r.startYear,r.startMonth,fixed),before=r.selected.rows[fixed-1],after=r.selected.rows[fixed];
+      const message=!after?'The change falls beyond this report.':!before.balance?'This loan is already paid off by then.':
+        `On ${fmt(before.balance)} outstanding, the scheduled gross payment changes from ${fmt(before.gross)} to ${fmt(after.gross)} per month, before any extra repayment.`;
+      const line=document.createElement('p');
+      line.textContent=`Assumed rate from ${changed.label} is ${r.setup.resetRatePct}%. ${message}`;
+      box.appendChild(line);
+    }
     $('mGrossInterest').textContent=fmt(r.selected.totalInterest);$('mTaxBenefit').textContent=r.withhold?'unavailable':r.gate.nonMain?'€0':fmtSigned(r.selected.totalTaxBenefit);$('mNetInterest').textContent=r.withhold?'unavailable':fmt(r.selected.totalInterest-(r.gate.nonMain?0:r.selected.totalTaxBenefit));
     let nonMainLine=$('mortgageNonMainRelief');if(!nonMainLine&&$('mTaxBenefit')){nonMainLine=document.createElement('p');nonMainLine.id='mortgageNonMainRelief';nonMainLine.className='inline';$('mTaxBenefit').closest('.summary-item')?.appendChild(nonMainLine);}if(nonMainLine)nonMainLine.textContent=r.gate.blocked?r.gate.reason:r.gate.nonMain?'Mortgage-interest deduction: €0. This is not your main home, so there is no deduction in Box 1. The home and this mortgage count in Box 3 (wealth tax) instead.':'';
     const withheld=r.selected?.annualTaxBuckets&&Object.values(r.selected.annualTaxBuckets).some(bucket=>bucket.withheld);
@@ -422,6 +550,7 @@ function bootBrowser(){
 
   let uxRefreshing=false;
   function refreshUx(){
+    showPlanContext();
     if(uxRefreshing)return;
     uxRefreshing=true;
     try{simplifyHousehold();simplifyPhasesToMonthly();explainIncomeAndDeduction();scenarioAssumptions();reframeNextEuro();reframeComparableWealth();updateMortgageReporting();placeCreditDisclosure();}
@@ -436,19 +565,19 @@ function bootBrowser(){
   });
   const numberObserver=new MutationObserver(records=>records.forEach(r=>r.addedNodes.forEach(n=>{if(n.nodeType===1)prepareAllNumberInputs(n)})));numberObserver.observe(document.body,{childList:true,subtree:true});
   // Normalize before phase, purchase, scenario and storage handlers read the field.
-  for(const type of ['input','change'])document.addEventListener(type,e=>normalizeEntry(e.target),true);
+  for(const type of ['input','change'])document.addEventListener(type,e=>{normalizeEntry(e.target);mirrorSavings(e.target);},true);
   document.addEventListener('input',e=>{if(isPersistable(e.target))save();refreshUx();});
   document.addEventListener('change',e=>{if(isPersistable(e.target))save();refreshUx();});
   document.addEventListener('blur',e=>{
     const el=e.target;
     if(el?.dataset?.flexNumber!=='1')return;
-    if(el.dataset.field&&!window.InputIntegrity.validateControl(el).valid)return;
+    if(!window.InputIntegrity.validateControl(el).valid)return;
     const min=parseFlexibleNumber(el.dataset.flexMin),max=parseFlexibleNumber(el.dataset.flexMax),n=clampFlexibleValue(el.value,min,max);
     if(n!==null&&String(n)!==el.value){el.value=String(n);el.dispatchEvent(new Event('input',{bubbles:true}));}
     refreshUx();
   },true);
   document.querySelectorAll('.tab[data-tab],.compare-card[data-mort-type]').forEach(el=>el.addEventListener('click',()=>{if(!restoring)save();refreshUx()}));
-  $('plannerReset')?.addEventListener('click',()=>{if(window.confirm('Start fresh? This deletes everything this planner saved in this browser and restores the example values.')){safeRemove();window.location.reload();}});
+  $('plannerReset')?.addEventListener('click',()=>{if(window.confirm('Start fresh? This deletes everything this planner saved in this browser and starts a plan with zero balances.')){safeRemove();window.location.reload();}});
 
   restore();refreshUx();
   const uxTargetIds=['phaseList','strategyAResultNew','strategyBResultNew','scenarioVerdictNew'];

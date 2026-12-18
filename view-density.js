@@ -191,7 +191,7 @@ function bootBrowser(){
 
   function showExampleStatus(status){
     status.dataset.saveState='example';
-    status.textContent='Example values';
+    status.textContent='New plan';
     status.removeAttribute('title');
     status.removeAttribute('role');
     status.removeAttribute('aria-label');
@@ -229,7 +229,7 @@ function bootBrowser(){
     if(fresh){showSavedStatus(status,fresh[1]);return;}
     if(raw==='Saved locally'||/Restored/i.test(raw)){showRestoredStatus(status);return;}
     if(/Not saved/i.test(raw)){showExampleStatus(status);return;}
-    if(raw==='Example values'||raw==='Previous plan restored')return;
+    if(raw==='New plan'||raw==='Previous plan restored')return;
     if(status.dataset.saveState==='saved'&&raw.includes('Saved in this browser'))return;
   }
   function ensureHeaderTrust(){
@@ -245,7 +245,7 @@ function bootBrowser(){
     bar.classList.add('r65-save-compact');
     header.appendChild(bar);
     const reset=$('plannerReset');
-    if(reset){reset.textContent='Start fresh';reset.title='Clear the saved plan in this browser and restore the example values.';}
+    if(reset){reset.textContent='Start fresh';reset.title='Clear the saved plan in this browser and start with zero balances.';}
     syncSaveStatus();
   }
 

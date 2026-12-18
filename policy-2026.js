@@ -18,6 +18,12 @@ const MAX_POLICY_VERIFIED_AGE_DAYS=365;
 const BOX3_LEGISLATION_VERIFIED_AT='2026-12-17';
 
 const SOURCES=deepFreeze({
+  generalCreditPreAow:{
+    sourceTitle:'Tabel algemene heffingskorting 2026',
+    sourceUrl:'https://www.belastingdienst.nl/wps/wcm/connect/bldcontentnl/belastingdienst/prive/inkomstenbelasting/heffingskortingen_boxen_tarieven/heffingskortingen/algemene_heffingskorting/tabel-algemene-heffingskorting-2026',
+    authority:'Belastingdienst',
+    lastVerifiedAt:'2026-12-18'
+  },
   box1Rates:{
     sourceTitle:'Box 1: uitleg en tarieven',
     sourceUrl:'https://www.belastingdienst.nl/wps/wcm/connect/bldcontentnl/belastingdienst/prive/inkomstenbelasting/heffingskortingen_boxen_tarieven/boxen_en_tarieven/box_1/box_1',
@@ -137,6 +143,7 @@ const SOURCES=deepFreeze({
 const VALUES=deepFreeze({
   taxYear:TAX_YEAR,
   box1:{
+    generalCreditPreAow:{maximum:3115,phaseOutStart:29736,phaseOutEnd:78426,phaseOutRate:.06398},
     preAowBrackets:[
       {lower:0,upper:38883,rate:.3575},
       {lower:38883,upper:78426,rate:.3756},
@@ -238,6 +245,11 @@ function item(key,value,status,sourceKey,notes='',extra={}){
 }
 
 const ITEMS=deepFreeze([
+  item('box1.generalCreditPreAow',VALUES.box1.generalCreditPreAow,'final','generalCreditPreAow','The general credit depends on combined income across all three boxes after personal deductions. The separate 2026 illustration requires a full-year resident below AOW age without personal deductions.',{
+    taxYearScope:'2026-only',
+    additionalSourceTitle:'Wat is de algemene heffingskorting en hoeveel krijg ik?',
+    additionalSourceUrl:'https://www.belastingdienst.nl/wps/wcm/connect/bldcontentnl/belastingdienst/prive/inkomstenbelasting/heffingskortingen_boxen_tarieven/heffingskortingen/algemene_heffingskorting/'
+  }),
   item('box1.preAowBrackets',VALUES.box1.preAowBrackets,'final','box1Rates'),
   item('box1.ownHomeDeductionMaxRate',VALUES.box1.ownHomeDeductionMaxRate,'final','ownHomeDeductionAdjustment'),
   item('box1.ownHomeHighIncomeAdjustmentRate',VALUES.box1.ownHomeHighIncomeAdjustmentRate,'final','ownHomeDeductionAdjustment','For taxpayers in the highest 2026 Box 1 bracket, this rate adjustment limits the own-home deduction effect to 37.56%.'),

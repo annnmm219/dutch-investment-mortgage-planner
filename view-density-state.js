@@ -76,6 +76,7 @@ function bootBrowser(){
   }
   function selectedMortgageType(){return document.querySelector('.compare-card.active[data-mort-type]')?.dataset.mortType||'annuity';}
   function isMainPlanConfig(config={}){
+    if(config.canonicalOutputScope!=='main')return false;
     if(!Array.isArray(config.phases)||!config.phases.length)return false;
     const count=Math.max(1,Number($('phaseCount')?.value)||3);
     const mode=$('box3Mode')?.value||'none';

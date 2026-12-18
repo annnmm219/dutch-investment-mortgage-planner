@@ -20,6 +20,36 @@ function csvEscape(value){
   return /[",\n\r]/.test(text)?`"${text.replace(/"/g,'""')}"`:text;
 }
 function rowsToCsv(rows=[]){return rows.map(row=>Array.from(row||[],csvEscape).join(',')).join('\r\n');}
+// Preserve sub-cent precision so sums can be rounded once, as in the planner.
+function csvAmount(n){return Number.isFinite(n)?Number(n.toFixed(8)):null;}
+function mortgageRows(report){
+  if(!report?.selected?.rows?.length||!(report.selected.initialBalance>0))return [];
+  const {selected,withhold,gate,tax,type,setup}=report;
+  const rows=[['Month','Method','Opening loan EUR','Gross scheduled EUR','Scheduled principal EUR','Interest EUR','Extra principal EUR','Closing loan EUR','Box 1 treatment','Allocated tax benefit EUR','Net scheduled EUR','Unused extra EUR','Nominal annual rate %','Total bank payment EUR']];
+  let opening=selected.initialBalance;
+  for(const r of selected.rows){
+    const bucket=selected.annualTaxBuckets?.[r.year];
+    const withheld=withhold||bucket?.withheld;
+    const status=withheld?'Unavailable':gate.nonMain?'Non-main home':!tax.enabled?'Excluded':bucket?.box1Trace?'Automatic 2026':'Manual rate';
+    const annualRate=setup.fixedRateMonths!=null&&r.monthIndex>=setup.fixedRateMonths?setup.resetRatePct:setup.ratePct;
+    rows.push([`${r.year}-${String(r.month).padStart(2,'0')}`,type,csvAmount(opening),csvAmount(r.gross),csvAmount(r.principal),
+      csvAmount(r.interest),csvAmount(r.extra),csvAmount(r.balance),status,withheld?null:csvAmount(r.taxReturn),withheld?null:csvAmount(r.net),
+      csvAmount(r.unusedExtra),opening>0?annualRate:null,csvAmount(r.gross+r.extra)]);
+    opening=r.balance;
+  }
+  return rows;
+}
+function box3Rows(plan){
+  if(!plan?.available||!plan.yearBuckets?.length)return [];
+  const rows=[['Year','Rules','Method','1 Jan investments EUR','1 Jan savings EUR','1 Jan debt EUR','Portfolio before tax EUR','Settled Box 3 EUR','Unsettled estimate EUR','Paid from savings EUR','Paid from investments EUR','Paid externally EUR','Portfolio after settlement EUR','Closing savings EUR','Closing debt EUR']];
+  for(const b of plan.yearBuckets){
+    rows.push([b.year,b.regime==='current'?'2026 rules':'Box 3 excluded',b.method,csvAmount(b.jan1Portfolio),csvAmount(b.jan1Savings),
+      csvAmount(b.jan1Debt),csvAmount(b.endBeforeTax),csvAmount(b.box3Tax),csvAmount(b.unsettledTax),
+      csvAmount(b.taxPaidFromSavings),csvAmount(b.taxPaidFromPortfolio),csvAmount(b.externalTax),
+      csvAmount(b.endAfterTax),csvAmount(b.endSavings),csvAmount(b.endDebt)]);
+  }
+  return rows;
+}
 function normalizeMortgageType(value){return value==='linear'?'linear':value==='annuity'?'annuity':null;}
 function manualRateActive(treatment){return treatment==='manual';}
 function mortgageAuthority(explicitStage91,visibleSelection,legacyPlanner){
@@ -157,11 +187,20 @@ function bootBrowser(){
       const p=root.PurchaseCosts?.getSummary();
       if(p){
         rows.push(['Mortgage','Occupancy',p.occupancy]);
-        for(const [label,key] of [['Transfer tax','transferTax'],['Required loan','requiredLoan'],['Cash required at 100% LTV','totalCashRequired'],['Total cash shortfall','totalCashShortfall']]){
+        for(const [label,key] of [['Transfer tax','transferTax'],['Required loan','requiredLoan'],['Cash required at 100% LTV','totalCashRequired'],['Total cash shortfall','totalCashShortfall'],
+          ['Down payment','downPayment'],['Cash needed at closing','cashNeeded'],['Remaining savings','remainingSavings'],
+          ['Deductible financing costs','deductibleFinancingCosts'],['Annual ground rent','groundLeaseAnnual'],['NHG fee','nhgFee']]){
           rows.push(['Mortgage',label,p.valid&&Number.isFinite(p[key])?p[key].toFixed(2):'']);
         }
       }
     }
+    for(const [id,title] of [['purchaseMonthlyCheck','Monthly budget check'],['creditResult2026','2026 general tax credit sensitivity'],['purchasePartnerResult','2026 partner allocation sensitivity']]){
+      const el=$(id);
+      if(el?.textContent.trim()&&!el.closest('[hidden],.hidden')&&!(id!=='creditResult2026'&&$('mortgageMode').value!=='purchase')){
+        rows.push(['Mortgage',title,el.textContent.trim()]);
+      }
+    }
+    rows.push(...(root.Stage91Remediation?.contributionRows?.()||[]));
     const importedProfile=$('scenarioImportedHomeProfile')?.value;
     if($('scenarioSourceImported')?.checked&&importedProfile&&!root.ScenarioCore.isPurchaseMode($('comparisonType').value)){
       rows.push(['Scenarios','Imported mortgage profile',importedProfile]);
@@ -170,12 +209,39 @@ function bootBrowser(){
     canonical.forEach(row=>rows.push(row));
     return rows;
   }
+  function downloadCsv(name,rows){
+    const csv='\uFEFF'+rowsToCsv(rows),blob=new Blob([csv],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),link=document.createElement('a');
+    link.href=url;link.download=`${name}-${root.MODEL_META?.version||'R6.6'}-${new Date().toISOString().slice(0,10)}.csv`;
+    document.body.appendChild(link);link.click();link.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }
   document.addEventListener('click',event=>{
     const button=event.target?.closest?.('#exportAssumptionsCsv');if(!button)return;
     event.preventDefault();event.stopImmediatePropagation();
-    const csv='\uFEFF'+rowsToCsv(exportRows()),blob=new Blob([csv],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),link=document.createElement('a');
-    link.href=url;link.download=`dutch-investment-mortgage-plan-${root.MODEL_META?.version||'R6.6'}-${new Date().toISOString().slice(0,10)}.csv`;document.body.appendChild(link);link.click();link.remove();URL.revokeObjectURL(url);
+    downloadCsv('dutch-investment-mortgage-plan',exportRows());
   },true);
+
+  function addTableExport(bodyId,id,label,filename,getRows){
+    const wrap=$(bodyId)?.closest('.table-wrap');if(!wrap||$(id))return;
+    const button=document.createElement('button');
+    button.id=id;button.type='button';button.className='table-export';button.textContent=label;
+    const status=document.createElement('p');status.className='table-export-status';status.setAttribute('role','status');
+    wrap.before(button,status);
+    button.addEventListener('click',()=>{
+      const rows=getRows();
+      if(!rows.length){
+        status.textContent='Export unavailable. '+(bodyId==='scheduleBody'?'Check the loan and complete the required inputs.':'Complete the plan and resolve the Box 3 warnings.');
+        return;
+      }
+      downloadCsv(filename,rows);
+      status.textContent=`CSV prepared with ${rows.length-1} ${bodyId==='scheduleBody'?'monthly':'annual'} rows.`;
+    });
+    const clear=()=>{if(status.textContent)status.textContent='';};
+    document.addEventListener('input',clear);
+    document.addEventListener('change',clear);
+  }
+  addTableExport('scheduleBody','exportMortgageCsv','Export full term by month (CSV)','HuisMath-mortgage',()=>mortgageRows(root.PlannerState?.fullMortgageReport?.()));
+  addTableExport('box3YearBody','exportBox3Csv','Export Box 3 by year (CSV)','HuisMath-box3',()=>box3Rows(root.__DIMP_CANONICAL_RESULT));
 
   function ensureChartTable(){
     const canvas=$('mainChart'),wrap=canvas?.closest('.chart-wrap');if(!canvas||!wrap||$('stage91ChartTable'))return;
@@ -191,6 +257,17 @@ function bootBrowser(){
   }
   let queued=false;function queue(){if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;renderChartTable();});}
   ensureChartTable();renderChartTable();document.addEventListener('input',queue);document.addEventListener('change',queue);window.addEventListener('load',queue,{once:true});
+  const tableNames={
+    scheduleBody:'Mortgage payment schedule',box3YearBody:'Annual Box 3 amounts',box1BridgeBody:'Annual Box 1 calculation',
+    stage91ChartTableBody:'Investment and mortgage timeline',scenarioBreakdownBodyNew:'Strategy comparison',
+    scenarioFundingBodyNew:'Purchase funding',sensitivityBodyNew:'Investment return sensitivity',nextEuroQuickBody:'Extra payment comparisons'
+  };
+  for(const [id,title] of Object.entries(tableNames)){
+    const wrap=$(id)?.closest('.table-wrap');if(!wrap)continue;
+    wrap.tabIndex=0;wrap.setAttribute('role','region');wrap.setAttribute('aria-label',title);
+    const hint=document.createElement('p');hint.className='table-pan-hint';
+    hint.textContent='Scroll sideways for more columns.';wrap.before(hint);
+  }
 }
 
 if(typeof document!=='undefined'){if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bootBrowser,{once:true});else bootBrowser();}else patchOutputIntegrity();
