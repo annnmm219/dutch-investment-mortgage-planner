@@ -44,6 +44,14 @@ function formatMoney(value){
   return '€'+Math.round(number).toLocaleString('nl-NL');
 }
 
+function formatClosingCash(value){
+  const n=finiteOrNull(value);
+  if(n===null)return 'Unavailable';
+  const rounded=Math.round(n*100)/100;
+  if(Number.isInteger(rounded))return formatMoney(rounded===0?0:rounded);
+  return '€'+rounded.toLocaleString('nl-NL',{minimumFractionDigits:2,maximumFractionDigits:2});
+}
+
 function formatOptionalMoney(value,fallback='Unavailable'){
   const number=finiteOrNull(value);
   return number===null?fallback:formatMoney(number);
@@ -753,12 +761,19 @@ function bootBrowser(){
   schedule();
 }
 
+function settlementPeriod(plan){
+  const last=plan?.yearBuckets?.findLast(bucket=>bucket.settled);
+  return last?'December '+last.year:'No year settled';
+}
+
 return{
+  settlementPeriod,
   RELEASE_META,
   CANONICAL_KINDS,
   finiteOrNull,
   taxAdjustedAvailable,
   formatMoney,
+  formatClosingCash,
   formatOptionalMoney,
   formatExportNumber,
   formatPercent,

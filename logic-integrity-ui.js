@@ -317,7 +317,8 @@ function syncHistoricalSnapshots(){
   const scenarioMode=get('comparisonType')?.value;
   const currentRules=get('scenarioBox3ModeFresh')?.value==='current';
   const hasPurchase=scenarioMode==='buy-rent'||scenarioMode==='downpayment';
-  const scenarioUsesHistory=currentRules&&(hasPurchase||readNumber('scenarioStartMonthFresh',1)>1);
+  const linked=get('scenarioSourceImported')?.checked&&Boolean(get('scenarioPurchaseSnapshot')?.value);
+  const scenarioUsesHistory=currentRules&&(hasPurchase||linked||readNumber('scenarioStartMonthFresh',1)>1);
   setHistoricalSnapshotVisibility(HISTORICAL_BALANCES.map(asset=>`scenarioFirstJan1${asset}Fresh`),scenarioUsesHistory);
   const note=get('scenarioPeildatumLine');
   if(note){

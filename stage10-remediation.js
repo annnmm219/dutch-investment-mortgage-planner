@@ -141,7 +141,12 @@ function calculateScenarioPurchase2026(input={}){
   if(nhg.code==='nhg-non-main')errors.push({code:'nhg-non-main',message:nhg.warning});
   else if(nhg.code==='nhg-date-order')errors.push({code:'nhg-date-order',message:nhg.warning});
   else if(nhg.enabled&&!nhg.eligible)errors.push({code:'nhg-ineligible',message:nhg.warning||'The selected NHG route is not eligible for these scenario inputs.'});
-  const nhgFee=nhg.fee,totalCosts=base+transferTax.amount+nhgFee,buyerCashForCosts=totalCosts,totalBuyerCash=down+buyerCashForCosts,totalUses=price+energySpend+totalCosts,totalSources=mortgageProceeds+totalBuyerCash,identityDifference=totalSources-totalUses,fundingShortfall=Math.max(0,totalBuyerCash-cash),remainingSavings=Math.max(0,cash-totalBuyerCash);
+  const nhgFee=nhg.fee;
+  const {totalCosts,totalBuyerCash,fundingShortfall,remainingSavings}=PR.closingCash({
+    availableSavings:cash,baseCosts:base,transferTax:transferTax.amount,nhgFee,downPayment:down
+  });
+  const buyerCashForCosts=totalCosts,totalUses=price+energySpend+totalCosts;
+  const totalSources=mortgageProceeds+totalBuyerCash,identityDifference=totalSources-totalUses;
   if(fundingShortfall>TOL)errors.push({code:'purchase-cash-shortfall',message:`Starting savings are ${fundingShortfall.toFixed(2)} below the complete cash-at-closing requirement.`});
   if(Math.abs(identityDifference)>TOL)errors.push({code:'sources-uses-mismatch',message:`Purchase sources and uses differ by ${Math.abs(identityDifference).toFixed(2)}.`});
   const ltv=PR.ltv2026({mortgageAmount:mortgageProceeds,appraisedValue:appraisal});ltv.supportedEnergyAboveAppraisal=supportedEnergyAboveAppraisal;ltv.supportedLoanLimit=supportedLtvLoan;ltv.overSupportedLimit=mortgageProceeds>supportedLtvLoan+TOL;
@@ -171,8 +176,14 @@ function additionalDeductibleCostsByYear(config={},months=0,mortgageCallIndex=0)
   const out=annualGroundLeaseByYear(config,months),existing=config.tax?.additionalDeductibleOwnHomeCosts,years=Object.keys(out);
   if(existing&&typeof existing==='object'&&!Array.isArray(existing))Object.entries(existing).forEach(([year,value])=>{out[year]=(out[year]||0)+nonNegative(value);});
   else if(Number.isFinite(Number(existing)))years.forEach(year=>{out[year]=(out[year]||0)+nonNegative(existing);});
-  if(isPurchase(config.mode)&&inferredPropertyUse(config.purchaseRules)==='main-residence'){
-    const funding=purchaseFundingForCall(config,mortgageCallIndex),firstYear=String(finite(config.startYear,2026)),explicit=nonNegative(config.purchaseRules?.deductibleFinancingCosts),qualifyingShare=clamp(config.purchaseRules?.qualifyingInterestFraction??config.tax?.qualifyingInterestFraction??1,0,1),deductibleNhgFee=nonNegative(funding?.nhgFee)*qualifyingShare;out[firstYear]=(out[firstYear]||0)+explicit+deductibleNhgFee;
+  const linked=config.importedClosing;
+  const rules=linked?.rules||config.purchaseRules;
+  if((linked?.ledger||isPurchase(config.mode))&&inferredPropertyUse(rules)==='main-residence'){
+    const funding=linked?.ledger||purchaseFundingForCall(config,mortgageCallIndex);
+    const firstYear=String(finite(config.startYear,2026));
+    const share=clamp(rules?.qualifyingInterestFraction??config.tax?.qualifyingInterestFraction??1,0,1);
+    // A fee paid in Mortgage is already included in the explicit deduction.
+    out[firstYear]=(out[firstYear]||0)+nonNegative(rules?.deductibleFinancingCosts)+nonNegative(funding?.nhgFee)*share;
   }
   return out;
 }
@@ -323,6 +334,18 @@ function installPatches(){
     const months=args.months==null?Math.max(1,Math.round((Number(args.termYears)||30)*12)):Math.max(0,Math.round(Number(args.months)||0)),additional=additionalDeductibleCostsByYear(config,months,callIndex);return priorMortgage({...args,tax:{...(args.tax||{}),additionalDeductibleOwnHomeCosts:additional}});
   };
   SC.runScenario=function(config={}){
+    // Next Euro and sensitivity runs can override tax settings after UI validation.
+    const linked=config.importedClosing;
+    if(linked){
+      const other=linked.rules?.propertyUse==='non-main'||linked.profile==='non-main';
+      if(!linked.ledger?.valid||linked.reason)return invalidScenario(linked.reason||'Review purchase funding in Buy vs Rent.',config.mode);
+      if(other&&(config.tax?.enabled||config.box3?.mode!=='none'))
+        return invalidScenario('Only a gross loan comparison is available for this non-main purchase.',config.mode);
+      if(config.tax?.enabled&&(!linked.jointConfirmed||linked.profile==='unconfirmed'))
+        return invalidScenario('Confirm the joint Box 1 allocation in Buy vs Rent.',config.mode);
+      if(config.box3?.mode==='current'&&['firstJan1Portfolio','firstJan1Savings','firstJan1Debt'].some(key=>finiteOrNull(config.box3[key])==null))
+        return invalidScenario('Enter the pre-purchase 1 January balances.',config.mode);
+    }
     const prepared=clone(config),rules={...(prepared.purchaseRules||{})};if(isPurchase(prepared.mode)){rules.purchaseType=normalizePurchaseType(rules.purchaseType)||'existing-home';rules.propertyUse=normalizePropertyUse(rules.propertyUse)||inferredPropertyUse(rules);if(rules.propertyUse)rules.starterMainResidence=rules.propertyUse==='main-residence';prepared.purchaseRules=rules;const check=validateStage10Config(prepared);if(!check.valid)return invalidScenario(check.reason,prepared.mode);}
     const previous=activeRun;activeRun={config:prepared,investmentCall:0,mortgageCall:0};try{return priorRun(prepared);}finally{activeRun=previous;}
   };

@@ -318,14 +318,28 @@ function bootBrowser(){
     const context=$('planContext');
     const balance=Number($('mortBalance').value);
     let note='Enter your own amounts. Rates and purchase fees are editable examples.';
-    if(buying&&p?.valid){
-      note='Investment and Mortgage share '+fmt(p.savings)+' before closing. ';
-      note+=p.shortfall>0?'Closing cash is short by '+fmt(p.shortfall)+'. The projection assumes the purchase is funded.':fmt(p.remainingSavings)+' remains in savings after closing.';
+    if($('tab-scenarios').classList.contains('active')){
+      const result=window.__DIMP_CANONICAL_COMPARISON;
+      const ledger=result?.sourcesAndUses?.A||window.__DIMP_ACTIVE_SCENARIO_CONFIG?.importedClosing?.ledger;
+      if(result?.sourcesAndUses?.B)note='Check the cash needed for each down payment in the funding table.';
+      else if(ledger?.fundingShortfall>0)note='Closing cash is short by '+window.OutputIntegrity.formatClosingCash(ledger.fundingShortfall)+'.';
+      else if(result?.valid&&Number.isFinite(ledger?.remainingSavings))
+        note=window.OutputIntegrity.formatClosingCash(ledger.totalBuyerCash)+' needed at closing. '+window.OutputIntegrity.formatClosingCash(ledger.remainingSavings)+' left after closing.';
+      else note='Scenarios use a separate copy of your inputs. Refresh the import to include changes to your plan.';
+    }else if(buying&&p?.valid){
+      note='Investment and Mortgage share '+window.OutputIntegrity.formatClosingCash(p.savings)+' before closing. ';
+      const cash=window.OutputIntegrity.formatClosingCash;
+      if(p.totalCashShortfall==null)note+='Enter an appraisal to check the total cash needed at closing.';
+      else if(p.totalCashShortfall>0)note+='Total cash shortfall at closing is '+cash(p.totalCashShortfall)+'. The projection assumes the purchase is funded.';
+      else if(p.cashGap>0)note+='Covering the valuation gap would use '+cash(p.cashGap)+' of the '+cash(p.remainingSavings)+' set aside. The projection uses your planned down payment.';
+      else note+=cash(p.remainingSavings)+' remains in savings after closing.';
+      if(p.nhgPending)note='Closing cash excludes the pending NHG fee. Check the full amount in Buy vs Rent.';
       if(p.nonMain||p.occupancy==='mixed')note+=' Use Scenarios for second-home tax. The main projection excludes the property and its loan from Box 3.';
     }else if(buying)note='Complete the details under Buy a home to update your combined plan.';
     else if(balance>0)note='The plan includes an existing mortgage of '+fmt(balance)+'. Enter zero under Manage a mortgage for investments only.';
     if(context.textContent!==note)context.textContent=note;
   }
+  $('decisionEngine')?.addEventListener('scenario-result-updated',showPlanContext);
   // The two mortgage goals share a panel. Store its name and the loan mode
   // separately so previously saved plans still reopen in the right place.
   const goalButtons=Array.from($('planStart').querySelectorAll('[data-goal]'));
@@ -339,6 +353,7 @@ function bootBrowser(){
     }
     document.querySelectorAll('.panel').forEach(el=>el.classList.toggle('active',el===panel));
     panel.setAttribute('aria-labelledby',button.id);
+    showPlanContext();
   }
   function mortgageGoal(){
     return $('mortgageMode').value==='purchase'?$('planner-tab-purchase'):$('planner-tab-mortgage');

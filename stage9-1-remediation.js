@@ -81,10 +81,12 @@ function calculateScenarioPurchase2026(input={}){
 
   const nhg=nhg2026({purchasePrice:price,appraisedValue:appraisal,mortgageAmount:mortgageProceeds,mode:input.nhgMode,qualifyingEnergyExpenditure:energySpend});
   if(nhg.enabled&&!nhg.eligible)errors.push({code:'nhg-ineligible',message:nhg.warning||'The selected NHG route is not eligible for these scenario inputs.'});
-  const nhgFee=nhg.fee,totalCosts=base+transferTax.amount+nhgFee;
-  const buyerCashForCosts=totalCosts,totalBuyerCash=down+buyerCashForCosts;
-  const totalUses=price+energySpend+totalCosts,totalSources=mortgageProceeds+totalBuyerCash,identityDifference=totalSources-totalUses;
-  const fundingShortfall=Math.max(0,totalBuyerCash-cash),remainingSavings=Math.max(0,cash-totalBuyerCash);
+  const nhgFee=nhg.fee;
+  const {totalCosts,totalBuyerCash,fundingShortfall,remainingSavings}=PR.closingCash({
+    availableSavings:cash,baseCosts:base,transferTax:transferTax.amount,nhgFee,downPayment:down
+  });
+  const buyerCashForCosts=totalCosts,totalUses=price+energySpend+totalCosts;
+  const totalSources=mortgageProceeds+totalBuyerCash,identityDifference=totalSources-totalUses;
   if(fundingShortfall>TOL)errors.push({code:'purchase-cash-shortfall',message:`Starting savings are ${fundingShortfall.toFixed(2)} below the complete cash-at-closing requirement.`});
   if(Math.abs(identityDifference)>TOL)errors.push({code:'sources-uses-mismatch',message:`Purchase sources and uses differ by ${Math.abs(identityDifference).toFixed(2)}.`});
   const ltv=PR.ltv2026({mortgageAmount:mortgageProceeds,appraisedValue:appraisal});
@@ -236,7 +238,7 @@ function installCorePatches(){
         resolved.box3.firstJan1Portfolio=null;
         resolved.box3.firstJan1Savings=null;
         resolved.box3.firstJan1Debt=null;
-      }else if(resolved.startMonth===1&&!isPurchase(resolved.mode)){
+      }else if(resolved.startMonth===1&&!isPurchase(resolved.mode)&&!resolved.importedClosing){
         resolved.box3.firstJan1Portfolio=resolved.startPortfolio;
         resolved.box3.firstJan1Savings=resolved.box3.savings;
         resolved.box3.firstJan1Debt=resolved.box3.debt;
@@ -453,7 +455,7 @@ function browserBoot(){
         ?'Choose where unused monthly repayments go in Scenarios and Next €.'
         :'Optional. This setting has no effect without a monthly repayment.';
     }
-    const mode=$('comparisonType')?.value,purchase=isPurchase(mode),transfer=$('scenarioTransferTaxModeNew')?.value,nonMain=['other-home','other-real-estate'].includes(transfer)||(transfer==='starter'&&$('scenarioStarterMainResidenceNew')?.checked===false),q=$('scenarioPurchaseQualifyingDebtPctNew'),y=$('scenarioPurchaseHraYearsNew'),e=$('scenarioQualifyingEnergySpendNew'),energy=$('scenarioPurchaseNhgModeNew')?.value==='energy';[q,y].forEach(el=>{if(!el)return;el.required=purchase&&!nonMain;el.disabled=!purchase||nonMain;if(nonMain)el.value='0';});if(e){e.required=purchase&&energy;e.disabled=!purchase||!energy;if(e.disabled)e.value='0';}}
+    const mode=$('comparisonType')?.value,purchase=isPurchase(mode),transfer=$('scenarioTransferTaxModeNew')?.value,nonMain=['other-home','other-real-estate'].includes(transfer)||(transfer==='starter'&&$('scenarioStarterMainResidenceNew')?.checked===false),q=$('scenarioPurchaseQualifyingDebtPctNew'),y=$('scenarioPurchaseHraYearsNew'),e=$('scenarioQualifyingEnergySpendNew'),energy=$('scenarioPurchaseNhgModeNew')?.value==='energy';[q,y].forEach(el=>{if(!el)return;el.required=purchase&&!nonMain;el.disabled=!purchase||nonMain;if(nonMain)el.value='0';});if(e){e.required=purchase&&energy;e.disabled=!purchase||!energy;if(!energy)e.value='0';}}
 
   function captureControls(){const values={};document.querySelectorAll('#tab-scenarios input,#tab-scenarios select').forEach(el=>{if(!el.id&&el.name!=='scenarioDataSource')return;const key=el.id||`name:${el.name}:${el.value}`;values[key]=(el.type==='checkbox'||el.type==='radio')?{kind:'checked',value:Boolean(el.checked)}:{kind:'value',value:String(el.value??'')};});const provenance={};document.querySelectorAll('.scenario-source-tag[data-source-for]').forEach(t=>provenance[t.dataset.sourceFor]=t.textContent||'');return{version:2,importedSchedule,sourceMode:document.querySelector('input[name="scenarioDataSource"]:checked')?.value||null,values,provenance,activeConfig:root.__DIMP_ACTIVE_SCENARIO_CONFIG?clone(root.__DIMP_ACTIVE_SCENARIO_CONFIG):null,canonical:root.__DIMP_CANONICAL_COMPARISON?clone(root.__DIMP_CANONICAL_COMPARISON):null,savedAt:new Date().toISOString()};}
   function saveSnapshot(){if(restoring||!document.querySelector('input[name="scenarioDataSource"]:checked'))return;try{localStorage.setItem(SNAPSHOT_KEY,JSON.stringify(captureControls()));}catch(_){}}

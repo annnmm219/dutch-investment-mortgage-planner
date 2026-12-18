@@ -112,6 +112,19 @@ function ltv2026({mortgageAmount=0,appraisedValue=0}={}){
   };
 }
 
+// Only the caller decides which charges apply. A paid NHG fee belongs
+// either in base costs or in nhgFee, never in both.
+function closingCash({availableSavings,baseCosts,transferTax=0,nhgFee=0,downPayment,price}){
+  const cents=n=>Math.round(n*100)/100;
+  const totalCosts=cents(baseCosts+transferTax+nhgFee);
+  const savingsAfterCosts=Math.max(0,cents(availableSavings-totalCosts));
+  const down=downPayment??Math.min(price,savingsAfterCosts);
+  const totalBuyerCash=cents(down+totalCosts);
+  const balance=cents(availableSavings-totalBuyerCash);
+  return {totalCosts,savingsAfterCosts,downPayment:down,totalBuyerCash,
+    remainingSavings:Math.max(0,balance),fundingShortfall:Math.max(0,-balance)};
+}
+
 function calculatePurchase2026({
   housePrice=0,
   ownSavings=0,
@@ -192,26 +205,18 @@ function calculatePurchase2026({
   }
   transfer.taxableAcquisition=acquired;
 
-  let nhgFee=0;
-  let loan=0;
-  let totalCosts=0;
-  let nhg=nhg2026({purchasePrice:price,appraisedValue:appraisal,mortgageAmount:0,mode:nhgMode,bindingOfferDate});
+  // With no fixed down payment the fee changes the principal that sets the fee.
+  const cashAtFee=nhgFee=>closingCash({availableSavings:savings,price,baseCosts:base,transferTax:transfer.amount,nhgFee});
+  let closing=cashAtFee(0),loan,nhg;
   for(let i=0;i<12;i++){
-    totalCosts=base+transfer.amount+nhgFee;
-    const savingsAfterCosts=Math.max(0,savings-totalCosts);
-    loan=Math.max(0,price-savingsAfterCosts);
+    loan=Math.round((price-closing.downPayment)*100)/100;
     nhg=nhg2026({purchasePrice:price,appraisedValue:appraisal,mortgageAmount:loan,mode:nhgMode,bindingOfferDate});
-    const nextFee=nhg.fee;
-    if(Math.abs(nextFee-nhgFee)<.01){nhgFee=nextFee;break;}
-    nhgFee=nextFee;
+    const next=cashAtFee(nhg.fee);
+    const stable=closing.downPayment===next.downPayment;
+    closing=next;
+    if(stable)break;
   }
-  totalCosts=base+transfer.amount+nhgFee;
-  const savingsAfterCosts=Math.max(0,savings-totalCosts);
-  const shortfall=Math.max(0,totalCosts-savings);
-  loan=Math.max(0,price-savingsAfterCosts);
-  nhg=nhg2026({purchasePrice:price,appraisedValue:appraisal,mortgageAmount:loan,mode:nhgMode,bindingOfferDate});
-  nhgFee=nhg.fee;
-  totalCosts=base+transfer.amount+nhgFee;
+  const nhgFee=nhg.fee;
   const ltv=ltv2026({mortgageAmount:loan,appraisedValue:appraisal});
 
   return{
@@ -223,9 +228,9 @@ function calculatePurchase2026({
     transferTax:transfer,
     nhg,
     nhgFee,
-    totalCosts,
-    savingsAfterCosts:Math.max(0,savings-totalCosts),
-    shortfall:Math.max(0,totalCosts-savings),
+    totalCosts:closing.totalCosts,
+    savingsAfterCosts:closing.savingsAfterCosts,
+    shortfall:closing.fundingShortfall,
     requiredLoan:loan,
     ltv
   };
@@ -400,14 +405,11 @@ function calculateScenarioPurchase2026({
   const nhg=nhg2026({purchasePrice:price,appraisedValue:appraisal,mortgageAmount:mortgageProceeds,mode:nhgMode});
   if(nhg.enabled&&!nhg.eligible)errors.push({code:'nhg-ineligible',message:nhg.warning||'The selected NHG route is not eligible for these scenario inputs.'});
   const nhgFee=nhg.fee;
-  const totalCosts=base+transferTax.amount+nhgFee;
-  const buyerCashForCosts=totalCosts;
-  const totalBuyerCash=down+buyerCashForCosts;
-  const totalUses=price+totalCosts;
-  const totalSources=mortgageProceeds+totalBuyerCash;
-  const identityDifference=totalSources-totalUses;
-  const fundingShortfall=Math.max(0,totalBuyerCash-cash);
-  const remainingSavings=Math.max(0,cash-totalBuyerCash);
+  const {totalCosts,totalBuyerCash,fundingShortfall,remainingSavings}=closingCash({
+    availableSavings:cash,baseCosts:base,transferTax:transferTax.amount,nhgFee,downPayment:down
+  });
+  const buyerCashForCosts=totalCosts,totalUses=price+totalCosts;
+  const totalSources=mortgageProceeds+totalBuyerCash,identityDifference=totalSources-totalUses;
   if(fundingShortfall>.005)errors.push({code:'purchase-cash-shortfall',message:`Starting savings are ${fundingShortfall.toFixed(2)} below the complete cash-at-closing requirement.`});
   if(Math.abs(identityDifference)>.005)errors.push({code:'sources-uses-mismatch',message:`Purchase sources and uses differ by ${Math.abs(identityDifference).toFixed(2)}.`});
   const ltv=ltv2026({mortgageAmount:mortgageProceeds,appraisedValue:appraisal});
@@ -530,5 +532,5 @@ function residentialNonMainProposalNote({transferTaxMode,notaryTransferDate,acqu
   return eightPercent&&year>=2027?TRANSFER_2027_NOTE:'';
 }
 
-return{RULES_2026,starterAcquisitionYear,starterLimitForAcquisitionYear,transferYear,resolveErfpachtCanon,starterPropertyValue,taxableAcquisitionValue,applyStarterWithErfpacht,jointAcquisitionTax,mortgageTabTransfer,residentialNonMainProposalNote,JOINT_INTRO,JOINT_UNAVAILABLE,JOINT_MANUAL_LABEL,JOINT_SHARE_RANGE,JOINT_SHARE_SUM,JOINT_AGE_REQUIRED,TRANSFER_2027_NOTE,ERFPACHT_CANON_MULTIPLE,ERFPACHT_STARTER_UNDETERMINED_NOTE,STARTER_AGE_BLANK,STARTER_AGE_RANGE,STARTER_UNDETERMINED_STATUS,ERFPACHT_INCLUDED_NOTE_2026,ERFPACHT_INCLUDED_NOTE_FROM_2027,ERFPACHT_ABOVE_STARTER_LIMIT_NOTE,ERFPACHT_NOTARY_INCLUDED_NOTE_2026,ERFPACHT_NOTARY_INCLUDED_NOTE_FROM_2027,ERFPACHT_NOTARY_ABOVE_STARTER_LIMIT_NOTE,transferTax2026,nhg2026,ltv2026,calculatePurchase2026,starterEligibility2026,calculateScenarioPurchase2026};
+return{closingCash,RULES_2026,starterAcquisitionYear,starterLimitForAcquisitionYear,transferYear,resolveErfpachtCanon,starterPropertyValue,taxableAcquisitionValue,applyStarterWithErfpacht,jointAcquisitionTax,mortgageTabTransfer,residentialNonMainProposalNote,JOINT_INTRO,JOINT_UNAVAILABLE,JOINT_MANUAL_LABEL,JOINT_SHARE_RANGE,JOINT_SHARE_SUM,JOINT_AGE_REQUIRED,TRANSFER_2027_NOTE,ERFPACHT_CANON_MULTIPLE,ERFPACHT_STARTER_UNDETERMINED_NOTE,STARTER_AGE_BLANK,STARTER_AGE_RANGE,STARTER_UNDETERMINED_STATUS,ERFPACHT_INCLUDED_NOTE_2026,ERFPACHT_INCLUDED_NOTE_FROM_2027,ERFPACHT_ABOVE_STARTER_LIMIT_NOTE,ERFPACHT_NOTARY_INCLUDED_NOTE_2026,ERFPACHT_NOTARY_INCLUDED_NOTE_FROM_2027,ERFPACHT_NOTARY_ABOVE_STARTER_LIMIT_NOTE,transferTax2026,nhg2026,ltv2026,calculatePurchase2026,starterEligibility2026,calculateScenarioPurchase2026};
 });

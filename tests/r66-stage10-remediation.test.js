@@ -205,3 +205,50 @@ test('F-03 standalone NHG cannot regain eligibility through hidden exact-stack i
   assert.equal(x.nhgFee,0);
   assert.match(x.nhg.warning,/intentionally unavailable|Scenario purchase-rule/i);
 });
+
+function linkedLoan(){
+  const purchase=purchaseConfig({
+    upfrontCashTreatment:'savings',investmentReturnPct:6,startPortfolio:100000,
+    box3:{firstJan1Portfolio:100000,savingsReturnPct:2},
+    purchaseRules:{deductibleFinancingCosts:2000,nhgMode:'standard',nhgNonEnergyCostStack:400000}
+  });
+  const ledger=S10.purchaseFundingForCall(purchase);
+  const loan={...purchase,mode:'mortgage-invest',mortgageType:'annuity',
+    mortgage:{balance:ledger.mortgageProceeds,ratePct:4,years:30},mortgageInvest:{extraMonthly:0},
+    box3:{...purchase.box3,savings:ledger.remainingSavings},
+    importedClosing:{ledger,rules:purchase.purchaseRules,jointConfirmed:true,profile:'main'}};
+  return {purchase,loan};
+}
+
+test('A January purchase and its linked loan use identical opening assets and purchase-year costs',()=>{
+  const {purchase,loan}=linkedLoan();
+  const buy=SC.runScenario(purchase),repay=SC.runScenario(loan);
+  assert.ok(buy.valid&&repay.valid,repay.reason||buy.reason);
+  assert.ok(buy.A.box3>0);
+  for(const field of ['interest','mortgage','box3','mortTax'])assert.equal(repay.A[field],buy.A[field],field);
+  const costs=S10.additionalDeductibleCostsByYear(loan,24);
+  assert.equal(costs[2026],3200);
+  assert.equal(costs[2027]||0,0);
+  const standalone=SC.runScenario({...loan,importedClosing:null});
+  assert.ok(standalone.valid&&standalone.A.mortTax<repay.A.mortTax);
+});
+
+test('Switching tax treatments cannot bypass a linked purchase restriction',()=>{
+  const {loan}=linkedLoan();
+  loan.importedClosing.jointConfirmed=false;
+  assert.equal(SC.runScenario(loan).valid,false);
+  loan.importedClosing.jointConfirmed=true;
+  loan.importedClosing.rules.propertyUse='non-main';
+  assert.equal(SC.runScenario(loan).valid,false);
+  loan.tax.enabled=false;
+  assert.equal(SC.runScenario(loan).valid,false);
+  loan.box3.mode='none';
+  const gross=SC.runScenario(loan);
+  assert.equal(gross.valid,true,gross.reason);
+  assert.equal(gross.A.mortTax,0);
+});
+
+test('Closing amounts distinguish one cent from zero without adding decimals to whole euros',()=>{
+  const {formatClosingCash}=require('../output-integrity.js');
+  assert.deepEqual([0,.01,58339.99,58340,null].map(formatClosingCash),['€0','€0,01','€58.339,99','€58.340','Unavailable']);
+});

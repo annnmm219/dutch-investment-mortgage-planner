@@ -88,7 +88,7 @@ function installScenarioSourceAuthority(){
   const original=SC.resolveScenarioInputSource.bind(SC);
   SC.resolveScenarioInputSource=function(args={}){
     const resolved=original(args),type=authoritativeImportedMortgageType(args.sourceMode,resolved.mode,readMortgageAuthority(),resolved.mortgageType);
-    if(type&&args.sourceMode==='imported'&&resolved.mode!=='buy-rent'&&resolved.mode!=='downpayment')resolved.mortgageType=type;
+    if(!resolved.importedClosing&&type&&args.sourceMode==='imported'&&resolved.mode!=='buy-rent'&&resolved.mode!=='downpayment')resolved.mortgageType=type;
     return resolved;
   };
   Object.defineProperty(SC,'__stage91MortgageSourceAuthority',{value:true,enumerable:false});
@@ -115,7 +115,7 @@ function installMortgageTypePersistence(){
   };
   const imported=()=>document.querySelector('input[name="scenarioDataSource"]:checked')?.value==='imported';
   const enforceImported=()=>{
-    if(!imported())return null;
+    if(!imported()||document.getElementById('scenarioPurchaseSnapshot')?.value)return null;
     const type=restore()||readMortgageAuthority();if(!type)return null;
     const field=document.getElementById('scenarioMortgageMethodFresh');
     if(field&&field.value!==type){field.value=type;field.dispatchEvent(new Event('change',{bubbles:true}));}
@@ -181,13 +181,13 @@ function bootBrowser(){
     });
     const plan=root.__DIMP_CANONICAL_RESULT;
     if(plan?.available&&!plan.ignored&&plan.yearBuckets?.length){
-      const first=plan.yearBuckets[0],lastSettled=plan.yearBuckets.findLast(b=>b.settled);
+      const first=plan.yearBuckets[0];
       const opening=plan.assumptions.startMonth===1||$('assumePlanStartAsJan1')?.checked;
       rows.push(['Investment','1 January balance source',opening?'Plan-start balances':'Historical balances'],
         ['Investment','1 January investments used (EUR)',csvAmount(first.jan1Portfolio)],
         ['Investment','1 January savings used (EUR)',csvAmount(first.jan1Savings)],
         ['Investment','1 January debt used (EUR)',csvAmount(first.jan1Debt)],
-        ['Investment','Box 3 settled through',lastSettled?'December '+lastSettled.year:'No year settled']);
+        ['Investment','Box 3 settled through',root.OutputIntegrity.settlementPeriod(plan)]);
     }
     const gate=root.PurchaseCosts?.getBox1Gate?.();
     if(gate?.blocked||gate?.nonMain)rows.push(['Mortgage','Box 1 treatment',gate.blocked?gate.reason:'Non-main home. No mortgage relief or eigenwoningforfait.']);
@@ -195,6 +195,7 @@ function bootBrowser(){
       const p=root.PurchaseCosts?.getSummary();
       if(p){
         rows.push(['Mortgage','Occupancy',p.occupancy]);
+        if(p.nhgPending)rows.push(['Mortgage','Closing cash basis','Excludes pending NHG fee']);
         for(const [label,key] of [['Transfer tax','transferTax'],['Required loan','requiredLoan'],['Cash required at 100% LTV','totalCashRequired'],['Total cash shortfall','totalCashShortfall'],
           ['Down payment','downPayment'],['Cash needed at closing','cashNeeded'],['Remaining savings','remainingSavings'],
           ['Deductible financing costs','deductibleFinancingCosts'],['Annual ground rent','groundLeaseAnnual'],['NHG fee','nhgFee']]){
@@ -213,7 +214,13 @@ function bootBrowser(){
     if(purchaseAssumptions)rows.push(['Scenarios','Purchase assumptions',purchaseAssumptions]);
     const importedProfile=$('scenarioImportedHomeProfile')?.value;
     if($('scenarioSourceImported')?.checked&&importedProfile&&!root.ScenarioCore.isPurchaseMode($('comparisonType').value)){
-      rows.push(['Scenarios','Imported mortgage profile',importedProfile]);
+      const closing=root.__DIMP_ACTIVE_SCENARIO_CONFIG?.importedClosing;
+      const linked=Boolean($('scenarioPurchaseSnapshot')?.value);
+      const profile=linked&&!closing?'Unavailable':closing?.rules.propertyUse==='non-main'?'non-main':importedProfile;
+      rows.push(['Scenarios','Imported mortgage profile',profile]);
+      if(closing)rows.push(['Scenarios','NHG fee at closing',csvAmount(closing.fee)],
+        ['Scenarios','Total cash required at closing',csvAmount(closing.ledger.totalBuyerCash)],
+        ['Scenarios','Savings after closing',csvAmount(closing.ledger.remainingSavings)]);
     }
     const canonical=root.OutputIntegrity?.canonicalExportRows?.({plan:root.__DIMP_CANONICAL_RESULT,comparison:root.__DIMP_CANONICAL_COMPARISON,nextEuro:root.__DIMP_CANONICAL_NEXT_EURO})||[];
     canonical.forEach(row=>rows.push(row));

@@ -115,7 +115,6 @@ loanFields.insertAdjacentHTML('afterend',`
   </div>
   <p class="callout" id="purchaseMonthlyCheck" role="status" hidden></p>`);
 const downInput=document.getElementById('purchaseDownPayment');
-document.getElementById('purchaseShortfall').previousElementSibling.textContent='Cash shortfall at closing';
 document.getElementById('purchaseSavingsAfterCosts').closest('.summary-item').insertAdjacentHTML('afterend',`
   <div class="summary-item"><p class="k">Cash left after closing</p><p class="v" id="purchaseRemainingSavings"></p><p class="s" id="purchaseDownPaymentApplied"></p></div>`);
 
@@ -320,11 +319,11 @@ function sync(){
   const valid=!reason;
   if(!manual)transferInput.value=valid?String(Math.round(transferAmount*100)/100):'';
   const cents=n=>Math.round(n*100)/100;
-  const totalCosts=valid?cents(result.baseCosts+transferAmount+nhgFee):null;
-  const savingsAfterCosts=valid?Math.max(0,cents(savings-totalCosts)):null;
-  const downPayment=!valid?null:fixedDown?Number(downInput.value):Math.min(price,savingsAfterCosts);
-  const cashNeeded=valid?cents(totalCosts+downPayment):null;
-  const remainingSavings=valid?Math.max(0,cents(savings-cashNeeded)):null;
+  const closing=valid?PR.closingCash({availableSavings:savings,price,baseCosts:result.baseCosts,
+    transferTax:transferAmount,nhgFee,downPayment:fixedDown?Number(downInput.value):null}):null;
+  const {totalCosts,savingsAfterCosts,downPayment,totalBuyerCash:cashNeeded,remainingSavings}=closing||{
+    totalCosts:null,savingsAfterCosts:null,downPayment:null,totalBuyerCash:null,remainingSavings:null
+  };
   const requiredLoan=valid?cents(price-downPayment):null;
   const ltv=!valid||marketValue===null?null:PR.ltv2026({mortgageAmount:requiredLoan,appraisedValue:marketValue});
   const minimumCashRequired=ltv?cents(totalCosts+Math.max(0,price-marketValue)):null;
@@ -334,7 +333,7 @@ function sync(){
   const deductibleFinancingCosts=deductionsEligible&&requiredLoan>0&&deductFees.checked?
     cents(['purchaseNotaryMortgage','purchaseValuation','purchaseMortgageAdvice'].reduce((sum,id)=>sum+Number(document.getElementById(id).value),0)):0;
   summary={valid,reason,occupancy,nonMain,box1Reason,box1Blocked:Boolean(box1Reason),transferTax:valid?transferAmount:null,
-    price,savings,costs:totalCosts,baseCosts:result.baseCosts,savingsAfterCosts,shortfall:valid?Math.max(0,cents(cashNeeded-savings)):null,requiredLoan,
+    price,savings,costs:totalCosts,baseCosts:result.baseCosts,savingsAfterCosts,shortfall:closing?.fundingShortfall??null,nhgPending:!nhgInput.disabled&&nhgFee===0,requiredLoan,
     downPayment,cashNeeded,remainingSavings,nhgFee,deductibleFinancingCosts,deductionsEligible,groundLeaseAnnual,fiscalPartners,
     appraisal:marketValue,ltv:ltv?.percentage??null,ltvResult:ltv,cashGap:ltv?.cashGap??null,appraisalSource,
     minimumCashRequired,totalCashRequired,totalCashShortfall:ltv?Math.max(0,cents(totalCashRequired-savings)):null};
