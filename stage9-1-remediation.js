@@ -475,8 +475,6 @@ function browserBoot(){
   engine.addEventListener('input',saveAfterEdit);
   engine.addEventListener('change',saveAfterEdit);
 
-  const tabs=Array.from(document.querySelectorAll('.tabs .tab[data-tab]'));tabs.forEach((tab,i)=>{tab.setAttribute('role','tab');tab.id=tab.id||`planner-tab-${tab.dataset.tab}`;const panel=$(`tab-${tab.dataset.tab}`);if(panel){panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby',tab.id);}const active=tab.classList.contains('active');tab.setAttribute('aria-selected',String(active));tab.tabIndex=active?0:-1;tab.addEventListener('click',()=>tabs.forEach(t=>{const a=t===tab;t.setAttribute('aria-selected',String(a));t.tabIndex=a?0:-1;}));tab.addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();let j=i;if(e.key==='ArrowLeft')j=(i-1+tabs.length)%tabs.length;if(e.key==='ArrowRight')j=(i+1)%tabs.length;if(e.key==='Home')j=0;if(e.key==='End')j=tabs.length-1;tabs[j].focus();tabs[j].click();});});
-
   syncRequirements();const restored=restoreSnapshot();if(!restored){const selected=document.querySelector('input[name="scenarioDataSource"]:checked');if(selected?.value==='imported')refreshStage91Imported();else if(selected?.value==='fresh')resetStage91Fresh();syncRequirements();fireUpdate();saveSnapshot();}
 }
 

@@ -224,6 +224,6 @@ for(const event of ['input','change']){
   $('phaseList').addEventListener(event,editPhase);
   document.querySelectorAll('input,select').forEach(el=>{if(!el.closest('#phaseList'))el.addEventListener(event,editInput)});
 }
-document.querySelectorAll('.compare-card[data-mort-type]').forEach(card=>card.addEventListener('click',()=>{mortTypeState=card.dataset.mortType==='linear'?'linear':'annuity';update()}));document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));document.querySelectorAll('.panel').forEach(x=>x.classList.remove('active'));b.classList.add('active');$('tab-'+b.dataset.tab).classList.add('active')}));
+document.querySelectorAll('.compare-card[data-mort-type]').forEach(card=>card.addEventListener('click',()=>{mortTypeState=card.dataset.mortType==='linear'?'linear':'annuity';update()}));
 initMonths();renderPhases();update();
 })();

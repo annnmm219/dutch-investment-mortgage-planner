@@ -196,7 +196,7 @@ function bootBrowser(){
   function controls(){
     return [...document.querySelectorAll('input,select'),...phaseFields.filter(field=>!field.isConnected)].filter(isPersistable);
   }
-  function meta(){return{wozState:window.PurchaseCosts?.getWozState(),purchaseAppraisalMode:window.PurchaseCosts?.getAppraisalMode(),activeTab:document.querySelector('.tab.active[data-tab]')?.dataset.tab||null,mortgageType:document.querySelector('.compare-card.active[data-mort-type]')?.dataset.mortType||null}}
+  function meta(){return{wozState:window.PurchaseCosts?.getWozState(),purchaseAppraisalMode:window.PurchaseCosts?.getAppraisalMode(),activeTab:document.querySelector('.panel.active')?.id.slice(4)||null,mortgageType:document.querySelector('.compare-card.active[data-mort-type]')?.dataset.mortType||null}}
   function dispatch(el){el?.dispatchEvent(new Event('input',{bubbles:true}));el?.dispatchEvent(new Event('change',{bubbles:true}))}
 
   const style=document.createElement('style');
@@ -304,20 +304,46 @@ function bootBrowser(){
       note='Investment and Mortgage share '+fmt(p.savings)+' before closing. ';
       note+=p.shortfall>0?'Closing cash is short by '+fmt(p.shortfall)+'. The projection assumes the purchase is funded.':fmt(p.remainingSavings)+' remains in savings after closing.';
       if(p.nonMain||p.occupancy==='mixed')note+=' Use Scenarios for second-home tax. The main projection excludes the property and its loan from Box 3.';
-    }else if(buying)note='Complete the purchase details in Mortgage to update your combined plan.';
-    else if(balance>0)note='The plan includes an existing mortgage of '+fmt(balance)+'. Enter zero in Mortgage for investments only.';
+    }else if(buying)note='Complete the details under Buy a home to update your combined plan.';
+    else if(balance>0)note='The plan includes an existing mortgage of '+fmt(balance)+'. Enter zero under Manage a mortgage for investments only.';
     if(context.textContent!==note)context.textContent=note;
   }
-  $('planStart').addEventListener('click',event=>{
-    const goal=event.target.closest('button[data-goal]')?.dataset.goal;
-    if(!goal)return;
-    const tab=goal==='investment'?'investment':'mortgage';
-    if(tab==='mortgage'&&$('mortgageMode').value!==goal){
-      $('mortgageMode').value=goal;dispatch($('mortgageMode'));
+  // The two mortgage goals share a panel. Store its name and the loan mode
+  // separately so previously saved plans still reopen in the right place.
+  const goalButtons=Array.from($('planStart').querySelectorAll('[data-goal]'));
+  function showGoal(button){
+    const panel=$(button.getAttribute('aria-controls'));
+    for(const tab of goalButtons){
+      const selected=tab===button;
+      tab.classList.toggle('active',selected);
+      tab.setAttribute('aria-selected',String(selected));
+      tab.tabIndex=selected?0:-1;
     }
-    document.querySelector('.tab[data-tab="'+tab+'"]').click();
-    const field=$(goal==='purchase'?'housePrice':goal==='existing'?'mortBalance':'startPortfolio');
-    field.focus({preventScroll:true});field.select();
+    document.querySelectorAll('.panel').forEach(el=>el.classList.toggle('active',el===panel));
+    panel.setAttribute('aria-labelledby',button.id);
+  }
+  function mortgageGoal(){
+    return $('mortgageMode').value==='purchase'?$('planner-tab-purchase'):$('planner-tab-mortgage');
+  }
+  goalButtons.forEach((button,index)=>{
+    button.addEventListener('click',()=>{
+      showGoal(button);
+      if(button.getAttribute('aria-controls')==='tab-mortgage'&&button!==mortgageGoal()){
+        $('mortgageMode').value=button.dataset.goal;
+        dispatch($('mortgageMode'));
+      }
+    });
+    button.addEventListener('keydown',event=>{
+      const count=goalButtons.length;
+      const next={ArrowLeft:(index-1+count)%count,ArrowRight:(index+1)%count,Home:0,End:count-1}[event.key];
+      if(!Number.isInteger(next))return;
+      event.preventDefault();
+      goalButtons[next].focus();
+      goalButtons[next].click();
+    });
+  });
+  $('mortgageMode').addEventListener('change',()=>{
+    if($('tab-mortgage').classList.contains('active'))showGoal(mortgageGoal());
   });
 
   function restore(){
@@ -346,7 +372,10 @@ function bootBrowser(){
       const phaseKeys=Object.keys(payload.controls).filter(k=>k.startsWith('phase:')).sort((a,b)=>{const ma=/^phase:(\d+):(.+)$/.exec(a),mb=/^phase:(\d+):(.+)$/.exec(b);const di=Number(ma?.[1]||0)-Number(mb?.[1]||0);if(di)return di;return fieldOrder.indexOf(ma?.[2])-fieldOrder.indexOf(mb?.[2]);});
       phaseKeys.forEach(key=>{const el=byKey(key);if(el&&applyEntry(el,payload.controls[key]))dispatch(el)});
       if(payload.meta.mortgageType)document.querySelector(`.compare-card[data-mort-type="${payload.meta.mortgageType}"]`)?.click();
-      if(payload.meta.activeTab)document.querySelector(`.tab[data-tab="${payload.meta.activeTab}"]`)?.click();
+      if(payload.meta.activeTab){
+        const button=payload.meta.activeTab==='mortgage'?mortgageGoal():$('planner-tab-'+payload.meta.activeTab);
+        showGoal(button);
+      }
       if(payload.migratedFrom===1){const migrated={...payload,migratedFrom:undefined};safeSet(JSON.stringify(migrated));setStatus('Restored and upgraded local save');}
       else if(payload.savedAt){const d=new Date(payload.savedAt);setStatus(Number.isNaN(d.getTime())?'Saved locally':`Restored local save · ${d.toLocaleDateString('nl-NL')}`)}else setStatus('Restored local save');
     }finally{restoring=false;}
