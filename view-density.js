@@ -234,8 +234,12 @@ function bootBrowser(){
   }
   function ensureHeaderTrust(){
     const line=$('headerTrustLine'),panel=$('headerTrustPanel'),button=$('headerTrustInfo');
-    if(line)line.textContent=HEADER_TRUST_LINE;
-    if(panel)panel.innerHTML=HEADER_TRUST_DETAILS.replace('GitHub Privacy Statement','<a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement" target="_blank" rel="noopener">GitHub Privacy Statement</a>');
+    const temporary=$('plannerSaveStatus')?.dataset.saveState==='unavailable';
+    if(line)line.textContent=temporary
+      ?'Planning estimates only, not financial, tax or mortgage advice. Your inputs are calculated in this page. Automatic saving is unavailable.'
+      :HEADER_TRUST_LINE;
+    const details=temporary?HEADER_TRUST_DETAILS.replace('Your inputs are stored only in this browser (localStorage).','This page cannot save your changes in browser storage.').replace('"Start fresh" deletes everything this planner saved in this browser.','Closing or reloading this page discards unsaved changes.'):HEADER_TRUST_DETAILS;
+    if(panel)panel.innerHTML=details.replace('GitHub Privacy Statement','<a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement" target="_blank" rel="noopener">GitHub Privacy Statement</a>');
     if(button)button.dataset.bound='1';
   }
 
@@ -615,7 +619,7 @@ function bootBrowser(){
     document.querySelector('.tab[data-tab="scenarios"]')?.click();
     document.getElementById('exampleReturns')?.focus();
   });
-  document.addEventListener('dimp-save-status',syncSaveStatus);
+  document.addEventListener('dimp-save-status',()=>{syncSaveStatus();ensureHeaderTrust();});
   document.addEventListener('input',queueRefresh);
   document.addEventListener('change',queueRefresh);
   window.addEventListener('load',refresh,{once:true});

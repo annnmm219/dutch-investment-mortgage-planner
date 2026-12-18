@@ -60,11 +60,9 @@ function authoritativeImportedMortgageType(sourceMode,mode,persisted,resolvedTyp
   return normalizeMortgageType(persisted)||normalizeMortgageType(resolvedType);
 }
 function readPersistedMortgageType(){
-  if(typeof localStorage==='undefined')return null;
   try{return normalizeMortgageType(localStorage.getItem(MORTGAGE_TYPE_KEY));}catch(_error){return null;}
 }
 function readLegacyPlannerMortgageType(){
-  if(typeof localStorage==='undefined')return null;
   try{const planner=JSON.parse(localStorage.getItem(PLANNER_STATE_KEY)||'null');return normalizeMortgageType(planner?.meta?.mortgageType);}catch(_error){return null;}
 }
 function visibleMortgageType(){

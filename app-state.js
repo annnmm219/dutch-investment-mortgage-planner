@@ -10,6 +10,10 @@ const RULING_CAP=Policy2026.VALUES.thirtyPercentRuling.maxTaxFreeAllowance;
 
 const STORAGE_KEY='dutch-investment-mortgage-planner:r6';
 const PLANNER_STORAGE_KEY_PATTERN=/^(?:dimp|dutch-investment-mortgage-planner)/;
+// File previews and sandboxed frames may throw before even returning Storage.
+function browserStorage(){
+  try{return window.localStorage||null;}catch{return null;}
+}
 function clearPlannerStorage(storage){
   if(!storage||typeof storage.key!=='function'||typeof storage.removeItem!=='function')return [];
   const keys=[];
@@ -182,8 +186,8 @@ function mortgageReportingMonths({mode='investment',startYear=2026,startMonth=1,
 
 function bootBrowser(){
   if(typeof window==='undefined'||typeof document==='undefined')return;
-  const storage=window.localStorage,FC=window.FinanceCore;
-  let restoring=false,storageWorks=true,syncingIncome=false,convertingPhase=false;
+  const storage=browserStorage(),FC=window.FinanceCore;
+  let restoring=false,storageWorks=Boolean(storage),syncingIncome=false,convertingPhase=false;
   const $=id=>document.getElementById(id);
   const fmt=v=>'€'+Math.round(Number(v)||0).toLocaleString('nl-NL');
   const fmtSigned=v=>(Number(v)<0?'−':'+')+fmt(Math.abs(Number(v)||0));
@@ -218,7 +222,21 @@ function bootBrowser(){
   }
 
   const status=$('plannerSaveStatus');
-  function setStatus(text){if(status)status.textContent=text}
+  function setStatus(text){
+    if(!status)return;
+    if(!storageWorks){
+      if(status.dataset.saveState==='unavailable')return;
+      status.dataset.saveState='unavailable';
+      const privacy=$('r6DataHandling');
+      if(privacy)privacy.textContent='Automatic saving is unavailable in this browser. Closing or reloading this page discards unsaved inputs. Exported files contain personal financial data. Store them privately.';
+      status.removeAttribute('aria-labelledby');
+      status.setAttribute('role','status');
+      status.textContent='Unsaved changes clear on reload.';
+      document.dispatchEvent(new Event('dimp-save-status'));
+      return;
+    }
+    status.textContent=text;
+  }
   let persistReady=document.readyState==='complete';
   function save(){if(restoring||!persistReady)return;const payload=captureControls(controls(),meta());if(safeSet(JSON.stringify(payload))){const t=new Date();setStatus(`Saved locally ${String(t.getHours()).padStart(2,'0')}:${String(t.getMinutes()).padStart(2,'0')}`);document.dispatchEvent(new Event('dimp-save-status'));}else setStatus('Local save unavailable')}
   if(!persistReady)window.addEventListener('load',()=>{persistReady=true;},{once:true});
@@ -609,6 +627,7 @@ function bootBrowser(){
   $('plannerReset')?.addEventListener('click',()=>{if(window.confirm('Start fresh? This deletes everything this planner saved in this browser and starts a plan with zero balances.')){safeRemove();window.location.reload();}});
 
   restore();refreshUx();
+  if($('scenarioSourceFresh')&&$('phaseList')?.childElementCount)$('plannerStartup')?.remove();
   const uxTargetIds=['phaseList','strategyAResultNew','strategyBResultNew','scenarioVerdictNew'];
   let uxObserver=null,uxObserverQueued=false;
   function observeUxTargets(){
@@ -630,7 +649,7 @@ function bootBrowser(){
   observeUxTargets();
 }
 
-return{STORAGE_KEY,PLANNER_STORAGE_KEY_PATTERN,clearPlannerStorage,STATE_KIND,SCHEMA_VERSION,controlKey,isPersistable,captureControls,validControlKey,normalizeControls,migrateV1,normalizePayload,applyEntry,normalizeDecimalString,parseFlexibleNumber,clampFlexibleValue,estimateTaxableIncome2026,rulingPayState,rulingResultGate,manualDeductionPercent,RULING_2027_LINE,RULING_LATER_YEARS_LINE,monthlyEquivalentExtra,mortgageReportingMonths,bootBrowser};
+return{STORAGE_KEY,PLANNER_STORAGE_KEY_PATTERN,browserStorage,clearPlannerStorage,STATE_KIND,SCHEMA_VERSION,controlKey,isPersistable,captureControls,validControlKey,normalizeControls,migrateV1,normalizePayload,applyEntry,normalizeDecimalString,parseFlexibleNumber,clampFlexibleValue,estimateTaxableIncome2026,rulingPayState,rulingResultGate,manualDeductionPercent,RULING_2027_LINE,RULING_LATER_YEARS_LINE,monthlyEquivalentExtra,mortgageReportingMonths,bootBrowser};
 });
 
 if(typeof window!=='undefined'&&window.document)window.PlannerState.bootBrowser();

@@ -53,6 +53,12 @@ details.fold{background:var(--surface);border:.5px solid var(--border);border-ra
 }
 
 /* First steps and saved-balance reconciliation */
+/* Do not offer inactive forms in viewers that cannot run the planner. */
+#plannerStartup ~ #planStart,#plannerStartup ~ .panel{display:none}
+.container:has(#plannerStartup) #headerNotAdvice{display:none}
+#plannerStartup p{margin-top:8px}
+#plannerReset{white-space:nowrap}
+#plannerStartup a{color:var(--accenttext);font-weight:600;overflow-wrap:anywhere}
 .plan-start{padding:14px 16px;margin:12px 0 16px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);font-size:14px}
 #resolveSavings{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .plan-actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:10px}

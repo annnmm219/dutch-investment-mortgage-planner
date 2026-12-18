@@ -65,7 +65,7 @@ function bootBrowser(){
   const $=id=>document.getElementById(id);
   const state=window.PlannerState;
   const key=state?.STORAGE_KEY||'dutch-investment-mortgage-planner:r6';
-  const payload=readPayload(window.localStorage,key);
+  const payload=readPayload(state?.browserStorage?.(),key);
   let latestMainPlan=null;
   let refreshQueued=false;
 
