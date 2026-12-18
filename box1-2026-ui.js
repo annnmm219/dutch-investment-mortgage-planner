@@ -203,6 +203,17 @@ function renderBridge(){
   if(!status||!body)return;
   body.innerHTML='';
 
+  const gate=root.PurchaseCosts.getBox1Gate();
+  const invalid=root.__DIMP_CANONICAL_RESULT?.status==='invalid-input';
+  if(gate.blocked||gate.nonMain||invalid){
+    const message=invalid?'Unavailable. Complete the required inputs to calculate Box 1.':gate.reason||'The home is outside Box 1. No mortgage-interest relief or eigenwoningforfait applies here.';
+    status.textContent=message;
+    $('deductionDisplay').textContent=!invalid&&gate.nonMain?'€0':'Unavailable';
+    $('deductionWhy').textContent=message;
+    $('wozImpact').textContent=gate.nonMain?'No Box 1 eigenwoningforfait is included for this home.':'Box 1 property estimate unavailable.';
+    return;
+  }
+
   if($('deductionMode')?.value==='manual'){
     status.innerHTML='<strong>Manual override selected.</strong><br><span>The legacy one-rate estimate is preserved as an explicit manual assumption, so no progressive before-and-after Box 1 bridge is shown.</span>';
     return;

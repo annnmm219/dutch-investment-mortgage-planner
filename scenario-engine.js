@@ -253,6 +253,7 @@ function normalize(config={}){
     partOfBuilding:rawPurchaseRules.partOfBuilding===true,
     buyingWith:['alone','one','three'].includes(rawPurchaseRules.buyingWith)?rawPurchaseRules.buyingWith:'alone',
     jointManual:rawPurchaseRules.jointManual===true,
+    ownedAtJan1:rawPurchaseRules.ownedAtJan1===true,
     ownedAllCalendarYear:rawPurchaseRules.ownedAllCalendarYear,
     boughtDuringYear:rawPurchaseRules.boughtDuringYear===true,
     soldDuringYear:rawPurchaseRules.soldDuringYear===true
@@ -444,7 +445,10 @@ function runScenario(config={}){
     reason:FC.BOX3_UNAVAILABLE_REASON
   };
   const S=normalize(config),owner=ownerCosts(S);
-  let A,B,note='',cashA=[],cashB=[],sourcesAndUses=null;
+  if(!isPurchaseMode(S.mode)&&S.mortgage.balance>0&&S.mortgage.years>30&&S.tax.enabled){
+    return invalidComparison('This remaining term exceeds the 30-year Box 1 model. Select Exclude mortgage tax for a gross comparison.');
+  }
+  let A,B,note='',cashA=[],cashB=[],sourcesAndUses=null,firstGrossHousing=null;
 
   if(S.mode==='buy-rent'){
     const d=S.buyRent,price=d.price;
@@ -453,6 +457,7 @@ function runScenario(config={}){
     if(!funding.valid)return invalidComparison(purchaseFundingReason(funding,'Buy-home strategy'),['Buy home','Rent + invest'],[],[],{sourcesAndUses});
     const purchaseTax={wozValue:d.wozValue||price,hraRemainingMonths:Math.min(Math.round(d.mortgageYears*12),360),qualifyingInterestFraction:1};
     const m=mortgage(S,funding.mortgageProceeds,d.mortgageRatePct,d.mortgageYears,d.mortgageType,0,purchaseTax);
+    firstGrossHousing=m.firstScheduled+owner.monthly[0];
     cashA=m.rows.map((r,i)=>r.cash+owner.monthly[i]);
     cashB=rentSeries(S,d.monthlyRent);
     const buyerCash=allocateRemainingCash(S,funding.remainingSavings),renterCash=allocateRemainingCash(S,d.cash);
@@ -498,7 +503,7 @@ function runScenario(config={}){
       vve:owner.vve,maintenance:owner.maintenance,ownerTaxes:owner.ownerTaxes,insurance:owner.insurance,groundLease:owner.groundLease,label:'Comparable wealth*'});
     B=result('Invest instead',{net:ib.wealth-mb.balance,...financialResult(ib),mortgage:mb.balance,interest:mb.totalInterest,mortTax:mb.totalTaxBenefit,owner:owner.total,
       vve:owner.vve,maintenance:owner.maintenance,ownerTaxes:owner.ownerTaxes,insurance:owner.insurance,groundLease:owner.groundLease,label:'Comparable wealth*'});
-    note='*The home value is identical in both strategies, so it is excluded. Any planned repayment left after the mortgage is cleared is invested rather than discarded.';
+    note='*Both strategies exclude the same home value. The monthly budget follows the higher cash requirement and can fall after payoff. We invest any unused extra repayment. We do not automatically reinvest the original scheduled payment.';
   }else if(S.mode==='linear-annuity'){
     const m=S.mortgage,ma=mortgage(S,m.balance,m.ratePct,m.years,'linear'),mb=mortgage(S,m.balance,m.ratePct,m.years,'annuity');
     cashA=ma.rows.map((r,i)=>r.cash+owner.monthly[i]);cashB=mb.rows.map((r,i)=>r.cash+owner.monthly[i]);
@@ -522,7 +527,7 @@ function runScenario(config={}){
     B=result('Sell now + rent/invest',{net:ib.wealth,...financialResult(ib),equity:0,rent:sum(cashB),selling:sellingNow});
     note='Net sale proceeds are invested at the start of Strategy B; the household savings and Box 3 debt ledgers continue alongside the investment portfolio.';
   }
-  return finalize(A,B,note,cashA,cashB,{sourcesAndUses});
+  return finalize(A,B,note,cashA,cashB,{sourcesAndUses,firstGrossHousing});
 }
 
 return{runScenario,normalize,upfrontAllocation,purchaseSourcesAndUses,scenarioPurchaseFunding,INPUT_SOURCE_MODES,isPurchaseMode,scenarioInputData,resolveScenarioInputSource};
@@ -562,13 +567,13 @@ engine.innerHTML=`
     <div class="inner-fold-body">
       <p class="subsection-copy">These inputs belong to the active purchase comparison. They do not read the Mortgage tab's purchase price, costs, transfer-tax choice, NHG choice, WOZ or mortgage structure.</p>
       <div class="grid3 advanced-grid">
-        <div class="field"><label for="scenarioPurchaseAppraisedValueNew">Estimated market / appraised value</label><input id="scenarioPurchaseAppraisedValueNew" type="number" min="0" step="1000" placeholder="Defaults to scenario price"><p class="inline">Used for transfer tax, LTV and the simplified NHG rule check. Leave blank to use the scenario price.</p></div>
+        <div class="field"><label for="scenarioPurchaseAppraisedValueNew">Estimated market / appraised value</label><input id="scenarioPurchaseAppraisedValueNew" type="number" min="0" step="1000" required aria-describedby="scenarioAppraisalHelp"><div class="toggle"><input id="scenarioAppraisalAtPriceNew" type="checkbox" checked><label for="scenarioAppraisalAtPriceNew">Use purchase price as estimated value</label></div><p class="inline" id="scenarioAppraisalHelp">Enter a valuation to replace the estimate. Clearing it pauses the funding and NHG checks.</p></div>
         <div class="field"><label for="scenarioTransferTaxModeNew">Transfer-tax treatment</label><select id="scenarioTransferTaxModeNew"><option value="main" selected>Main residence · 2%</option><option value="starter">Starter exemption · verify all conditions</option><option value="other-home">Residential property, not main residence · 8%</option><option value="other-real-estate">Other real estate · 10.4%</option><option value="manual">Manual amount</option></select></div>
         <div class="field hidden" id="scenarioManualTransferTaxFieldNew"><label for="scenarioManualTransferTaxNew">Manual transfer-tax amount</label><input id="scenarioManualTransferTaxNew" type="number" min="0" step="100" value="0"></div>
         <div class="field"><label for="scenarioPurchaseNhgModeNew">NHG treatment</label><select id="scenarioPurchaseNhgModeNew"><option value="none" selected>No NHG</option><option value="standard">Standard NHG</option><option value="energy">NHG with qualifying energy measures</option></select><p class="inline">The simplified rule check uses this scenario's price, appraisal and mortgage amount.</p></div>
         <div class="field hidden" id="scenarioBindingOfferDateField"><label for="scenarioBindingOfferDateNew">Expected date of the binding mortgage offer (bindend aanbod)</label><input id="scenarioBindingOfferDateNew" type="date"></div>
         <div class="field"><label for="scenarioBuyingWithNew">Buying alone or with someone?</label><select id="scenarioBuyingWithNew"><option value="alone" selected>Buying alone</option><option value="one">With one other person</option><option value="three">Three or more buyers</option></select><p class="inline">Buying with someone else? Each buyer is checked on their own. The starter exemption only covers the part of the home that a starter buys. The price limit is for the whole home, not for each part.</p></div>
-        <div class="field hidden" id="scenarioJointManualField"><label for="scenarioJointTransferTaxNew">Transfer tax from your notary, €</label><input id="scenarioJointTransferTaxNew" type="number" min="0" step="100" value=""><p class="inline">We can't work out transfer tax for this purchase yet. Please ask your notary for the amount and enter it here.</p></div>
+        <div class="field hidden" id="scenarioJointManualField"><label for="scenarioJointTransferTaxNew">Transfer tax from your notary, €</label><input id="scenarioJointTransferTaxNew" type="number" min="0" step="100" value=""><p class="inline">We can't work out transfer tax for this purchase yet. Please ask your notary for the amount and enter it here.</p><label id="scenarioJointProfileLabel"><input type="checkbox" id="scenarioJointProfile"> Both buyers live here as fiscal partners and assign the full home result to this income. Enter the qualifying debt share below. Otherwise select Exclude mortgage tax.</label></div>
         <div class="field hidden" id="scenarioBuyerAgeFieldNew"><label for="scenarioBuyerAgeNew">Buyer age at acquisition</label><input id="scenarioBuyerAgeNew" type="number" min="0" max="120" step="1" value="35"></div>
       </div>
       <div id="scenarioStarterConditionsNew" class="grid2 hidden">
@@ -593,7 +598,7 @@ engine.innerHTML=`
 const sourceCard=document.createElement('div');
 sourceCard.className='card scenario-source-card';
 sourceCard.id='scenarioSourceCard';
-sourceCard.innerHTML=`<div class="section-head"><div><p class="section-label">1 · Choose your starting data</p><p class="section-note">Scenarios never read another tab silently. Import a visible snapshot or enter an independent comparison.</p></div></div><div class="scenario-source-grid"><label class="scenario-source-option"><input id="scenarioSourceImported" type="radio" name="scenarioDataSource" value="imported"><span><strong>Use my existing planner data</strong><small>Copy relevant values from Investing and Mortgage for review.</small></span></label><label class="scenario-source-option"><input id="scenarioSourceFresh" type="radio" name="scenarioDataSource" value="fresh"><span><strong>Start blank.</strong><small>Enter new values here.</small></span></label></div><div id="scenarioSourceStatus" class="callout"><strong>Choose a starting-data option.</strong> Results stay locked until you choose and review the required inputs.</div><button type="button" id="scenarioRefreshImport" class="secondary hidden">Refresh snapshot from planner</button>`;
+sourceCard.innerHTML=`<input type="hidden" id="scenarioImportedHomeProfile"><div class="section-head"><div><p class="section-label">1 · Choose your starting data</p><p class="section-note">Scenarios never read another tab silently. Import a visible snapshot or enter an independent comparison.</p></div></div><div class="scenario-source-grid"><label class="scenario-source-option"><input id="scenarioSourceImported" type="radio" name="scenarioDataSource" value="imported"><span><strong>Use my existing planner data</strong><small>Copy relevant values from Investing and Mortgage for review.</small></span></label><label class="scenario-source-option"><input id="scenarioSourceFresh" type="radio" name="scenarioDataSource" value="fresh"><span><strong>Start blank.</strong><small>Enter new values here.</small></span></label></div><div id="scenarioSourceStatus" class="callout"><strong>Choose a starting-data option.</strong> Results stay locked until you choose and review the required inputs.</div><button type="button" id="scenarioRefreshImport" class="secondary hidden">Refresh snapshot from planner</button>`;
 engine.prepend(sourceCard);
 
 const startingCard=document.createElement('div');
@@ -671,7 +676,16 @@ economicDisclosure.innerHTML='Future euros, before inflation. Investment returns
 $('scenarioBudgetStatusNew')?.insertAdjacentElement('beforebegin',economicDisclosure);
 
 function selectedMortType(){const v=$('scenarioMortgageMethodNew').value;if(v==='linear'||v==='annuity')return v;return document.querySelector('.compare-card.active[data-mort-type]')?.dataset.mortType||'annuity'}
-function mainMortgage(){if($('mortgageMode')?.value==='purchase'){const price=Math.max(0,num('housePrice',0)),savings=Math.max(0,num('ownSavings',0)),cost=Math.max(0,num('purchaseCosts',0));return{balance:Math.max(0,price-Math.max(0,savings-cost)),ratePct:clamp(num('purchaseRate',4),0,20),years:clamp(num('purchaseYears',30),1,40)}}return{balance:Math.max(0,num('mortBalance',0)),ratePct:clamp(num('mortRate',4),0,20),years:clamp(num('mortYears',25),1,40)}}
+function mainMortgage(){
+  const buying=$('mortgageMode')?.value==='purchase';
+  const purchase=buying?window.PurchaseCosts?.getSummary():null;
+  return {
+    balance:buying?(purchase?.valid?purchase.requiredLoan:''):$('mortBalance').value,
+    ratePct:$(buying?'purchaseRate':'mortRate').value,
+    years:$(buying?'purchaseYears':'mortYears').value,
+    purchase
+  };
+}
 function hraContext(){return window.LogicIntegrityUI?.mortgageTaxContext?.()||{hraRemainingMonths:360,qualifyingInterestFraction:1}}
 function plannerBox3(){
   return{
@@ -723,7 +737,18 @@ function applyPlannerSnapshot(){
   setScenarioValue('scenarioStartMonthFresh',x.startMonth);setScenarioValue('scenarioStartYearFresh',x.startYear);setScenarioValue('scenarioReturnNew',x.investmentReturnPct);setScenarioValue('scenarioStartPortfolioFresh',x.startPortfolio);setScenarioValue('scenarioStartSavingsFresh',b.savings);setScenarioValue('scenarioStartDebtFresh',b.debt);setScenarioValue('scenarioBox3ModeFresh',b.mode);setScenarioValue('scenarioTaxPartnersFresh',b.taxPartners);setScenarioValue('scenarioBox3PaySourceFresh',b.paySource);setScenarioValue('scenarioSavingsReturnFresh',b.savingsReturnPct);setScenarioValue('scenarioDebtInterestFresh',b.debtInterestPct);
   setScenarioValue('scenarioCurrentTaxRateFresh',b.currentTaxRate*100);setScenarioValue('scenarioCurrentAllowanceFresh',b.currentAllowance);setScenarioValue('scenarioInvestmentNotionalFresh',b.currentNotional*100);setScenarioValue('scenarioSavingsNotionalFresh',b.currentSavingsNotional*100);setScenarioValue('scenarioDebtNotionalFresh',b.currentDebtNotional*100);setScenarioValue('scenarioDebtThresholdFresh',b.currentDebtThreshold);setScenarioValue('scenarioDebtRepaymentFresh',b.debtMonthlyRepayment);setScenarioValue('scenarioDebtRepaymentSourceFresh',b.debtRepaymentSource);setScenarioValue('scenarioFirstJan1PortfolioFresh',b.firstJan1Portfolio);if(b.firstJan1Savings!=null)setScenarioValue('scenarioFirstJan1SavingsFresh',b.firstJan1Savings);if(b.firstJan1Debt!=null)setScenarioValue('scenarioFirstJan1DebtFresh',b.firstJan1Debt);
   setScenarioValue('scenarioMortgageBalanceFresh',x.mortgage.balance);setScenarioValue('scenarioMortgageRateFresh',x.mortgage.ratePct);setScenarioValue('scenarioMortgageYearsFresh',x.mortgage.years);setScenarioValue('scenarioMortgageMethodFresh',x.mortgageType);setScenarioValue('scenarioTaxTreatmentFresh',t.enabled===false?'none':t.calculationMode==='manual-rate'?'manual':'auto');setScenarioValue('scenarioIncomeFresh',t.box1IncomeBeforeOwnHome);setScenarioValue('scenarioWozFresh',t.wozValue);setScenarioValue('scenarioManualDeductionFresh',t.deductionRate*100);setScenarioValue('scenarioHraYearsFresh',t.hraRemainingMonths/12);setScenarioValue('scenarioQualifyingDebtFresh',t.qualifyingInterestFraction*100);
+  // Keep the imported tax scope with its snapshot, independent of later Mortgage edits.
+  const p=x.mortgage.purchase;
+  const profile=!p?'existing':!p.valid?'invalid':p.nonMain?'non-main':p.box1Blocked?'unconfirmed':'main';
+  setScenarioValue('scenarioImportedHomeProfile',profile);
+  if(profile==='non-main'){
+    setScenarioValue('scenarioTaxTreatmentFresh','none');
+    setScenarioValue('scenarioHraYearsFresh',0);
+    setScenarioValue('scenarioQualifyingDebtFresh',0);
+  }
   setSourceTags('Imported snapshot');
+  const cashTag=document.querySelector('[data-source-for="scenarioStartSavingsFresh"]');
+  if(cashTag&&p)cashTag.textContent='Investment savings. Mortgage purchase cash was '+fmt(p.savings)+'. Check the amount here.';
 }
 
 function clearPersonalScenarioFields(){
@@ -731,18 +756,25 @@ function clearPersonalScenarioFields(){
 }
 
 function startFreshScenario(){
+  setScenarioValue('scenarioImportedHomeProfile','');
+  $('scenarioJointProfile').checked=false;
   clearPersonalScenarioFields();['scenarioFirstJan1PortfolioFresh','scenarioFirstJan1SavingsFresh','scenarioFirstJan1DebtFresh'].forEach(id=>{const el=$(id);if(el)el.value='';});
   const defaults={scenarioStartMonthFresh:1,scenarioStartYearFresh:2026,scenarioHorizonNew:10,scenarioReturnNew:5,scenarioBox3ModeFresh:'current',scenarioTaxPartnersFresh:1,scenarioBox3PaySourceFresh:'savings',scenarioSavingsReturnFresh:2,scenarioDebtInterestFresh:4,scenarioMortgageMethodFresh:'annuity',scenarioTaxTreatmentFresh:'auto',scenarioManualDeductionFresh:DEDUCTION_CAP_PCT,scenarioCurrentTaxRateFresh:B3.taxRate*100,scenarioCurrentAllowanceFresh:B3.allowancePerPerson,scenarioInvestmentNotionalFresh:B3.investmentDeemedRate*100,scenarioSavingsNotionalFresh:B3.savingsDeemedRate*100,scenarioDebtNotionalFresh:B3.debtDeemedRate*100,scenarioDebtThresholdFresh:B3.debtThresholdPerPerson,scenarioDebtRepaymentFresh:0,scenarioDebtRepaymentSourceFresh:'external',scenarioHomeGrowthNew:2,scenarioRentGrowthNew:2.5,scenarioSellingCostNew:2,scenarioOwnerCostGrowthNew:2};
   Object.entries(defaults).forEach(([id,value])=>setScenarioValue(id,value));if($('scenarioOwnerItemizedNew'))$('scenarioOwnerItemizedNew').checked=false;setSourceTags('Entered here');
   ['scenarioStartMonthFresh','scenarioStartYearFresh','scenarioSavingsReturnFresh','scenarioDebtInterestFresh'].forEach(id=>{const tag=document.querySelector(`[data-source-for="${id}"]`);if(tag)tag.textContent='Calculator assumption';});
 }
 
+// Store the user's choice alongside the value. A cleared manual valuation stays
+// unknown across price changes, a change of comparison and saved-plan restore.
+const valuation=$('scenarioPurchaseAppraisedValueNew'),estimateAtPrice=$('scenarioAppraisalAtPriceNew');
+for(const event of ['input','change'])valuation.addEventListener(event,()=>{estimateAtPrice.checked=false;});
 function purchaseRuleConfig(){
   return{
     enabled:true,
     transferTaxMode:$('scenarioTransferTaxModeNew')?.value||'main',
     manualTransferTax:Math.max(0,num('scenarioManualTransferTaxNew',0)),
     appraisedValue:optional('scenarioPurchaseAppraisedValueNew'),
+    appraisalAtPrice:estimateAtPrice.checked,
     nhgMode:$('scenarioPurchaseNhgModeNew')?.value||'none',
     bindingOfferDate:$('scenarioBindingOfferDateNew')?.value||'',
     buyingWith:$('scenarioBuyingWithNew')?.value||'alone',
@@ -776,6 +808,7 @@ function question(mode){
 }
 function visibility(){
   const mode=$('comparisonType').value,purchaseMode=mode==='buy-rent'||mode==='downpayment',transferMode=$('scenarioTransferTaxModeNew')?.value||'main';
+  if(purchaseMode&&estimateAtPrice.checked)valuation.value=$(mode==='buy-rent'?'scenarioBuyPriceNew':'scenarioDpPriceNew').value;
   document.querySelectorAll('.scenario-specific-new').forEach(el=>el.classList.toggle('hidden',el.dataset.scenario!==mode));
   document.querySelectorAll('.scenario-upfront-field').forEach(el=>el.classList.toggle('hidden',!purchaseMode));
   document.querySelectorAll('.scenario-existing-mortgage-method-field').forEach(el=>el.classList.add('hidden'));
@@ -790,11 +823,14 @@ function visibility(){
   $('scenarioExistingMortgageFresh')?.classList.toggle('hidden',purchaseMode);
   document.querySelectorAll('.scenario-tax-eligibility').forEach(el=>el.classList.toggle('hidden',purchaseMode||$('scenarioTaxTreatmentFresh')?.value==='none'));
   const taxTreatment=$('scenarioTaxTreatmentFresh')?.value||'auto';
+  const showJointProfile=purchaseMode&&$('scenarioBuyingWithNew').value==='one'&&taxTreatment!=='none'&&$('scenarioPropertyUseNew')?.value==='main-residence';
+  $('scenarioJointProfileLabel').classList.toggle('hidden',!showJointProfile);
+  $('scenarioJointProfile').disabled=!showJointProfile;
   document.querySelectorAll('.scenario-tax-auto').forEach(el=>el.classList.toggle('hidden',taxTreatment!=='auto'));
   document.querySelectorAll('.scenario-tax-manual').forEach(el=>el.classList.toggle('hidden',taxTreatment!=='manual'));
   document.querySelectorAll('.scenario-tax-enabled').forEach(el=>el.classList.toggle('hidden',taxTreatment==='none'));
   $('scenarioQuestionNoteNew').textContent=question(mode);
-  const note=$('scenarioCashSourceNoteNew');if(note){note.classList.toggle('hidden',!purchaseMode);if(purchaseMode)note.innerHTML=`<strong>Starting savings used by this comparison: ${fmt(Math.max(0,num('scenarioStartSavingsFresh',0)))}</strong><br><span>Transfer tax, NHG and purchase costs are calculated from this scenario. Mortgage-tab purchase inputs are not read after the snapshot is created.</span>`;}
+  const note=$('scenarioCashSourceNoteNew');if(note){note.classList.toggle('hidden',!purchaseMode);if(purchaseMode)note.innerHTML=`<strong>Starting savings used by this comparison: ${fmt(Math.max(0,num('scenarioStartSavingsFresh',0)))}</strong><br><span>Transfer tax, NHG and purchase costs are calculated from this scenario. Mortgage-tab purchase inputs are not read after the snapshot is created.</span>${estimateAtPrice.checked?'<br><span>The market value is estimated at the purchase price. Enter a valuation under Scenario purchase rules to check the actual funding gap.</span>':''}`;}
 }
 function card(el,r,lead,valid=true){
   el.className='strategy-result-new'+(lead?' leader':'');
@@ -812,7 +848,13 @@ function renderFunding(x){
   if(!details||!body||!status)return;
   const funding=x?.sourcesAndUses;
   details.classList.toggle('hidden',!funding);
-  if(!funding){body.innerHTML='';status.textContent='';return;}
+  if(!funding){
+    body.replaceChildren();status.textContent='';
+    const rule=$('scenarioPurchaseRuleStatusNew'),erfpacht=$('scenarioErfpachtStarterNote');
+    if(rule){rule.classList.remove('warn');rule.textContent='';}
+    if(erfpacht)erfpacht.textContent='';
+    return;
+  }
   const A=funding.A,B=funding.B;
   $('fundingAHeadNew').textContent=x.strategies?.A?.name||x.A?.name||'Strategy A';
   $('fundingBHeadNew').textContent=B?(x.strategies?.B?.name||x.B?.name||'Strategy B'):'Not applicable';
@@ -865,7 +907,8 @@ function budgetStatus(x){
     show('unfunded',`Starting housing-cost check unavailable. ${gaps.join(' ')}`);
     return 0;
   }
-  if(!input?.value.trim()){
+  const hasLimit=Boolean(input?.value.trim());
+  if(!hasLimit&&!Number.isFinite(x.firstGrossHousing)){
     show('optional','Optional comfortable housing limit not entered.');
     return 0;
   }
@@ -873,7 +916,14 @@ function budgetStatus(x){
     show('incomplete','Starting housing-cost check unavailable. Complete the comparison and resolve any funding gaps first.');
     return 0;
   }
-  const budget=Math.max(0,num('scenarioMonthlyBudgetNew',0)),gap=x.firstRequirement-budget;
+  const budget=Math.max(0,num('scenarioMonthlyBudgetNew',0));
+  if(Number.isFinite(x.firstGrossHousing)){
+    const money=new Intl.NumberFormat('nl-NL',{style:'currency',currency:'EUR'});
+    const gross=x.firstGrossHousing,gap=hasLimit?Math.max(gross,x.cashB[0])-budget:0;
+    show(!hasLimit?'optional':gap>.01?'over':'passed',`First month including owner costs, before a possible refund ${money.format(gross)}, after estimated tax ${money.format(x.cashA[0])}. Rent ${money.format(x.cashB[0])}. ${!hasLimit?'':gap>.01?'The higher gross cost exceeds your limit by '+money.format(gap)+'.':'Both gross costs fit your limit.'}`);
+    return gap;
+  }
+  const gap=x.firstRequirement-budget;
   if(gap>.01)show('over',`The higher starting housing cost is ${fmt(x.firstRequirement)}/mo, ${fmt(gap)}/mo above your comfortable limit.`);
   else show('passed',`Starting housing-cost check passed. The higher starting cost is ${fmt(x.firstRequirement)}/mo against your ${fmt(budget)} limit.`);
   return gap;
@@ -932,7 +982,26 @@ function sensitivity(){
 }
 function scenarioInputReport(mode){
   const controls=[...engine.querySelectorAll('input')].filter(el=>!sensitivityFold.contains(el)&&!el.closest('#nextEuroCard'));
-  return II.validateControls(controls);
+  const report=II.validateControls(controls);
+  const usesBox1=$('scenarioTaxTreatmentFresh').value!=='none';
+  const profile=$('scenarioImportedHomeProfile').value;
+  let reason='';
+  if(!SC.isPurchaseMode(mode)&&scenarioSourceMode===SC.INPUT_SOURCE_MODES.IMPORTED){
+    if(profile==='invalid')reason='Complete the purchase details in Mortgage and refresh the snapshot.';
+    else if(usesBox1&&profile==='non-main')reason='This imported property is not a main home. Select Exclude mortgage tax.';
+    else if(usesBox1&&profile==='unconfirmed')reason='Joint Box 1 allocation is unconfirmed. Exclude mortgage tax or confirm the purchase details and refresh the snapshot.';
+  }
+  if(SC.isPurchaseMode(mode)&&usesBox1&&$('scenarioPropertyUseNew')?.value==='main-residence'){
+    const buyers=$('scenarioBuyingWithNew').value;
+    if(buyers==='three'||(buyers==='one'&&!$('scenarioJointProfile').checked))reason='Confirm the joint Box 1 allocation under Scenario purchase rules or select Exclude mortgage tax.';
+  }
+  if(reason){report.valid=false;report.errors.unshift({code:'home-profile',message:reason});}
+  if(SC.isPurchaseMode(mode)&&!estimateAtPrice.checked&&!(Number(valuation.value)>0)&&!report.errors.some(e=>e.control===valuation)){
+    valuation.setAttribute('aria-invalid','true');valuation.classList.add('input-invalid');
+    report.valid=false;
+    report.errors.unshift({control:valuation,id:valuation.id,code:'appraisal-required',message:'Enter an appraised value above zero or select the purchase price estimate under Scenario purchase rules.'});
+  }
+  return report;
 }
 function ownerMonthlyTotal(){return num('scenarioVveNew',0)+(num('scenarioMaintenanceNew',0)+num('scenarioOwnerTaxesNew',0)+num('scenarioInsuranceNew',0)+num('scenarioGroundLeaseNew',0))/12}
 function syncOwnerMode(){
@@ -969,7 +1038,13 @@ function updateEngine(){
   $('scenarioTaxNoteNew').textContent='';
   if(!canonical.valid){card($('strategyAResultNew'),A,false,false);card($('strategyBResultNew'),B,false,false);verdict.classList.add('invalid');verdict.innerHTML=`<strong>${model.title}</strong><span> ${model.detail}</span>`;$('scenarioBreakdownBodyNew').innerHTML='';$('sensitivityBodyNew').innerHTML='';$('sensitivitySummaryNew').innerHTML='<strong>Sensitivity unavailable.</strong> Resolve the comparison inputs first.';return;}
   verdict.classList.remove('invalid');card($('strategyAResultNew'),A,canonical.outcome==='A',true);card($('strategyBResultNew'),B,canonical.outcome==='B',true);
-  verdict.innerHTML=`<strong>${model.title}</strong><span> ${model.detail}</span>${canonical.note?`<small>${canonical.note}</small>`:''}${gap>.01?`<small class="scenario-budget-warning">Starting housing-cost warning: the higher strategy exceeds your comfortable limit by ${fmt(gap)}.</small>`:''}`;
+  verdict.innerHTML=`<strong>${model.title}</strong><span> ${model.detail}</span>${canonical.note?`<small class="${mode==='mortgage-invest'?'scenario-payoff-note':''}">${canonical.note}</small>`:''}${gap>.01?`<small class="scenario-budget-warning">Starting housing-cost warning: the higher strategy exceeds your comfortable limit by ${fmt(gap)}.</small>`:''}`;
+  if(!SC.isPurchaseMode(mode)&&scenarioSourceMode===SC.INPUT_SOURCE_MODES.IMPORTED&&['non-main','unconfirmed'].includes($('scenarioImportedHomeProfile').value)){
+    const scope=document.createElement('small');
+    scope.className='scenario-payoff-note';
+    scope.textContent='Gross loan comparison only. Personal Box 1 relief and any Box 3 tax on this home and its loan are excluded.';
+    verdict.appendChild(scope);
+  }
   const startMonth=clamp(num('scenarioStartMonthFresh',1),1,12),midYear=startMonth>1,endMonth=((startMonth-1+years*12-1)%12)+1;
   $('scenarioTaxNoteNew').textContent=`Box 3: ${$('scenarioBox3ModeFresh')?.selectedOptions?.[0]?.textContent||'not set'}. Mortgage-interest tax: ${$('scenarioTaxTreatmentFresh')?.selectedOptions?.[0]?.textContent||'not set'}.${midYear?' A first-year 1 January snapshot is required for a mid-year start.':''}${endMonth!==12?' Final partial-year Box 3 remains an unsettled estimate.':''}`;
   breakdown(A,B);sensitivity();

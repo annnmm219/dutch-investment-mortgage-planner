@@ -147,12 +147,20 @@ test('new purchase mortgage over 30 years cannot receive default HRA',()=>{
   assert.equal(grossOnly.valid,true);
 });
 
-test('existing long-term mortgage may still use explicitly entered remaining HRA eligibility',()=>{
+test('existing mortgages over 30 years require a gross comparison even with remaining HRA years',()=>{
   const {SC}=fresh();
-  const scenario=SC.runScenario(baseScenario({mode:'mortgage-invest',startMonth:1,months:12,horizonYears:1,
+  const config=baseScenario({mode:'mortgage-invest',startMonth:1,months:12,horizonYears:1,
     box3:{...currentBox3(),mode:'none'},mortgage:{balance:200000,ratePct:4,years:40},
-    tax:{enabled:true,deductionRate:.3756,wozValue:250000,hraRemainingMonths:120,qualifyingInterestFraction:1},mortgageInvest:{extraMonthly:100}}));
-  assert.equal(scenario.valid,true);
-  assert.ok(scenario.A.mortTax>0);
-  assert.ok(scenario.B.mortTax>0);
+    tax:{enabled:true,deductionRate:.3756,wozValue:250000,hraRemainingMonths:120,qualifyingInterestFraction:1},mortgageInvest:{extraMonthly:100}});
+  const blocked=SC.runScenario(config);
+  assert.equal(blocked.valid,false);
+  assert.match(blocked.reason,/30-year Box 1/);
+  const gross=SC.runScenario({...config,tax:{...config.tax,enabled:false}});
+  assert.equal(gross.valid,true);
+  assert.equal(gross.A.mortTax,0);
+  assert.equal(gross.B.mortTax,0);
+  const supported=SC.runScenario({...config,mortgage:{...config.mortgage,years:30}});
+  assert.equal(supported.valid,true);
+  assert.ok(supported.A.mortTax>0);
+  assert.ok(supported.B.mortTax>0);
 });

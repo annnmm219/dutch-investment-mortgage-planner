@@ -65,6 +65,37 @@ function renderBalanceSummary(result){
   if(externalFutureValue)externalFutureValue.textContent=format(result.externalCashFlowFutureValue);
 }
 
+// Use the main plan only. The example return cards also call simulatePlan.
+function renderLiquidity(canonical){
+  const notice=document.getElementById('householdLiquidity');
+  if(!notice)return;
+  const parts=[];
+  let warning=false;
+  if(canonical.available){
+    const r=canonical.results;
+    const money=value=>'€'+value.toLocaleString('nl-NL',{minimumFractionDigits:Number.isInteger(value)?0:2,maximumFractionDigits:2});
+    const usedSavings=r.taxPaidFromSavings>0||r.totalDebtRepaid>r.externalDebtRepayment;
+    const savingsGap=r.box3DebtRepaymentShortfall>=.005;
+    const taxGap=canonical.assumptions.box3PaySource==='savings'&&r.externalBox3Tax>=.005;
+    const depleted=usedSavings&&r.savingsAfterBox3<.005;
+    warning=savingsGap||taxGap||depleted;
+    if(depleted)parts.push('Projected savings reach zero.');
+    else if(savingsGap||taxGap)parts.push('Savings could not cover all planned payments.');
+    if(taxGap)parts.push(`${money(r.externalBox3Tax)} of Box 3 tax needs external cash.`);
+    if(r.plannedBox3DebtRepayment>0){
+      parts.push(`Box 3 debt repayments over the plan · Planned ${money(r.plannedBox3DebtRepayment)} · Paid ${money(r.totalDebtRepaid)} · Unfunded ${money(r.box3DebtRepaymentShortfall)}.`);
+      // The budget continues after payoff. A shortfall then affects the
+      // chosen destination and does not imply unpaid principal.
+      if(r.unusedBox3DebtRepayment>=.005)parts.push(`${money(r.unusedBox3DebtRepayment)} redirected after payoff.`);
+      if(savingsGap&&r.box3DebtAfterBox3<.005)parts.push('The debt is paid off. The remaining budget could not be fully redirected.');
+    }
+  }
+  const message=parts.join(' ');
+  if(notice.textContent!==message)notice.textContent=message;
+  notice.classList.toggle('warn',warning);
+  notice.classList.toggle('hidden',!message);
+}
+
 function decorateCore(FC,getContext){
   if(!FC||FC.__box3HouseholdDecorated)return FC;
   const read=typeof getContext==='function'?getContext:()=>normalizeContext();
@@ -169,6 +200,7 @@ function injectBrowserUI(){
       <div class="summary-item"><p class="k">Box 3 paid externally</p><p class="v" id="householdExternalTax">—</p></div>
       <div class="summary-item"><p class="k">External outflows at plan horizon</p><p class="v" id="householdExternalFutureValue">—</p><p class="s">dated tax, Box 3 debt interest and external repayments carried at the selected investment return</p></div>
     </div>
+    <div role="status" aria-atomic="true"><p id="householdLiquidity" class="callout hidden"></p></div>
     <div class="callout"><strong>Household balance-sheet behavior:</strong> Box 3 tax paid from savings reduces savings; tax paid from investments reduces the portfolio. External tax, debt interest and repayments are recorded when paid and valued at the plan horizon, so an early outflow is not treated like a final-month outflow. Debt principal still reduces the debt balance and is not classified as an economic expense.</div>`;
   card.insertBefore(context,explanation);
 
@@ -214,6 +246,6 @@ function bootBrowser(){
   decorateCore(window.FinanceCore,browserContext);
 }
 
-return{ACTUAL_RATE_ASSUMPTIONS,DEFAULTS,normalizeContext,decorateCore,browserContext,configureTaxSource,configureR4Defaults,injectBrowserUI,renderBalanceSummary,bootBrowser};
+return{ACTUAL_RATE_ASSUMPTIONS,DEFAULTS,normalizeContext,decorateCore,browserContext,configureTaxSource,configureR4Defaults,injectBrowserUI,renderBalanceSummary,renderLiquidity,bootBrowser};
 });
 if(typeof window!=='undefined')window.Box3Household.bootBrowser();

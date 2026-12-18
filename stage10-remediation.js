@@ -26,6 +26,8 @@ const NHG_HELP_2026='For a binding offer in 2026, NHG requires costs a–g of at
 const NHG_HELP_2027='For a binding offer from 1 Jan 2027, NHG requires costs a–g of at most €500,000. Qualifying energy-saving measures (item h) can raise a–h to at most €530,000.';
 const NHG_FALLBACK_LINE='No offer date entered, so the 2026 NHG limits are used. Enter the expected offer date to use the 2027 limits.';
 const NHG_DATE_ORDER_LINE='The binding mortgage offer usually comes before the notary transfer. Check both dates.';
+const APPRAISAL_REQUIRED='Enter an appraised value above zero or select the purchase price estimate under Scenario purchase rules.';
+const FUTURE_TRANSFER_BLOCK='Automatic non-main residential transfer tax and purchase totals are unavailable for transfers after 2026. '+PR.TRANSFER_2027_NOTE;
 const DAY_RULE_LINE='A day counts either as rented out or as your own use, not both. Days the home stands empty count as your own use.';
 const LEEGWAARDE_LINE='For a home let long-term to a tenant with rent protection, Box 3 may use a lower value than the WOZ value (the leegwaarderatio). This estimate uses the full WOZ value, so the Box 3 tax shown may be higher than you will pay.';
 const OWN_USE_DAY_LINE='Your own-use days are all days you can use the home, even when you are not there. Days the home is let, or can\'t be used because of building work, don\'t count.';
@@ -64,13 +66,17 @@ function propertyTransferTaxAlignment(propertyUse,transferTaxMode){
   if(use==='non-main'&&!['other-home','other-real-estate'].includes(mode))return{valid:false,reason:'Non-main property classification conflicts with the selected main-residence/starter transfer-tax treatment. Use the matching non-main rate or Manual amount.'};
   return{valid:true};
 }
+function supportedEnergyAllowance(appraisal,energySpend){
+  return Math.min(energySpend,appraisal*.06);
+}
 function nhg2026Exact({purchasePrice=0,appraisedValue=0,mortgageAmount=0,mode='none',qualifyingEnergyExpenditure=0,nonEnergyCostStack=null,propertyUse=null,offerDate=null,notaryTransferDate=null}={}){
-  const purchase=nonNegative(purchasePrice),appraisal=nonNegative(appraisedValue)||purchase,loan=nonNegative(mortgageAmount);
+  const purchase=nonNegative(purchasePrice),appraisal=nonNegative(finiteOrNull(appraisedValue)),loan=nonNegative(mortgageAmount);
   const energy=mode==='energy',enabled=mode==='standard'||energy,energySpend=energy?nonNegative(qualifyingEnergyExpenditure):0,stack=finiteOrNull(nonEnergyCostStack);
   const referenceValues=[purchase,appraisal].filter(x=>x>0),referenceValue=referenceValues.length?Math.min(...referenceValues):0;
   if(!enabled)return{enabled:false,eligible:false,energy:false,limit:0,fee:0,referenceValue,nonEnergyCostStack:stack,totalCostStack:stack,qualifyingEnergyExpenditure:energySpend,warning:'',lines:[]};
   const use=propertyUse==='non-main'?'non-main':propertyUse==='main-residence'?'main-residence':null;
   if(use==='non-main')return{enabled:true,eligible:false,energy,limit:0,fee:0,feeRate:0,referenceValue,nonEnergyCostStack:stack,totalCostStack:stack,qualifyingEnergyExpenditure:energySpend,warning:NHG_NON_MAIN_LINE,lines:[NHG_NON_MAIN_LINE],code:'nhg-non-main',unavailable:true};
+  if(!(appraisal>0))return{enabled:true,eligible:false,energy,limit:0,fee:0,feeRate:0,referenceValue:null,warning:APPRAISAL_REQUIRED,lines:[APPRAISAL_REQUIRED],code:'appraisal-required',unavailable:true};
   const offer=isoDate(offerDate),transfer=isoDate(notaryTransferDate);
   if(offer&&transfer&&offer>transfer)return{enabled:true,eligible:false,energy,limit:0,fee:0,feeRate:0,referenceValue,nonEnergyCostStack:stack,totalCostStack:stack,qualifyingEnergyExpenditure:energySpend,warning:NHG_DATE_ORDER_LINE,lines:[NHG_DATE_ORDER_LINE],code:'nhg-date-order',unavailable:true};
   const picked=nhgTableForOfferDate(offer),table=picked.table,year=table.year,standard=table.standard,enhanced=table.energy,feeRate=table.fee;
@@ -80,7 +86,8 @@ function nhg2026Exact({purchasePrice=0,appraisedValue=0,mortgageAmount=0,mode='n
   const eligibleByNonEnergyLoan=nonEnergyLoan<=standard+TOL,eligibleByTotalLoan=loan<=(energy?enhanced:standard)+TOL;
   const requiredEnergyExpenditure=energy?Math.max(0,loan-standard):0,eligibleByEnergySpend=!energy||energySpend+TOL>=requiredEnergyExpenditure;
   const costStackBelowReference=costStackKnown&&referenceValue>0&&stack+TOL<referenceValue;
-  const eligible=costStackKnown&&!costStackBelowReference&&eligibleByNonEnergyCost&&eligibleByTotalCost&&eligibleByNonEnergyLoan&&eligibleByTotalLoan&&eligibleByEnergySpend;
+  const withinValuation=loan<=appraisal+supportedEnergyAllowance(appraisal,energySpend)+TOL;
+  const eligible=withinValuation&&costStackKnown&&!costStackBelowReference&&eligibleByNonEnergyCost&&eligibleByTotalCost&&eligibleByNonEnergyLoan&&eligibleByTotalLoan&&eligibleByEnergySpend;
   let warning='';
   if(!costStackKnown)warning='Enter the official NHG non-energy cost stack (items a–g) before NHG eligibility can be assessed.';
   else if(costStackBelowReference)warning=NHG_COST_STACK_BELOW_REFERENCE_WARNING;
@@ -89,6 +96,7 @@ function nhg2026Exact({purchasePrice=0,appraisedValue=0,mortgageAmount=0,mode='n
   else if(!eligibleByNonEnergyLoan)warning=`NHG is unavailable because the non-energy part of the loan exceeds ${euroLabel(standard)}.`;
   else if(!eligibleByTotalLoan)warning=`The mortgage exceeds the ${energy?'energy-enhanced ':''}${year} NHG loan limit of ${euroLabel(energy?enhanced:standard)}.`;
   else if(!eligibleByEnergySpend)warning=`At least ${euroLabel(Math.ceil(requiredEnergyExpenditure))} of the mortgage above ${euroLabel(standard)} must be fully allocated to qualifying energy measures.`;
+  else if(!withinValuation)warning='The mortgage exceeds the appraisal plus any supported qualifying energy expenditure.';
   const lines=[NHG_LIMITS_LINE];
   if(picked.fallback)lines.push(NHG_FALLBACK_LINE);
   if(warning)lines.push(warning);
@@ -100,9 +108,13 @@ function transferTaxPropertyValue({price=0,appraisal=0}={}){
 }
 function calculateScenarioPurchase2026(input={}){
   const purchaseType=normalizePurchaseType(input.purchaseType)||'existing-home';
-  const price=nonNegative(input.housePrice),cash=nonNegative(input.availableSavings),appraisal=nonNegative(input.appraisedValue)||price,down=nonNegative(input.downPayment),base=nonNegative(input.baseCosts),energySpend=input.nhgMode==='energy'?nonNegative(input.qualifyingEnergyExpenditure):0,errors=[];
+  const price=nonNegative(input.housePrice),cash=nonNegative(input.availableSavings),appraisal=nonNegative(finiteOrNull(input.appraisedValue)),down=nonNegative(input.downPayment),base=nonNegative(input.baseCosts),energySpend=input.nhgMode==='energy'?nonNegative(input.qualifyingEnergyExpenditure):0,errors=[];
   if(purchaseType==='new-build')errors.push({code:'new-build-unsupported',message:'R6.6 purchase scenarios support existing homes only. New-build purchase, VAT/transfer-tax and NHG cost rules use a separate structure and are not modeled in this release.'});
   if(price<=0)errors.push({code:'property-price-required',message:'Enter a property price greater than zero.'});
+  if(!appraisal){
+    errors.push({code:'appraisal-required',message:APPRAISAL_REQUIRED});
+    return{valid:false,purchaseType,appraisedValue:null,ltv:null,nhg:{eligible:false,unavailable:true,fee:0,warning:APPRAISAL_REQUIRED},totalBuyerCash:null,mortgageProceeds:null,warnings:[],errors};
+  }
   if(down>price+TOL)errors.push({code:'buyer-cash-exceeds-price',message:`Buyer cash toward the purchase price exceeds the property price by ${(down-price).toFixed(2)}.`});
   const appraisalGap=Math.max(0,price-appraisal);if(down+TOL<appraisalGap)errors.push({code:'appraisal-gap-unfunded',message:`The purchase price is €${Math.round(appraisalGap).toLocaleString('nl-NL')} above the appraised value. Fund at least that appraisal gap explicitly with buyer cash.`});
   const acquired=PR.taxableAcquisitionValue({price,appraisal,yearlyCanon:input.yearlyCanon,boughtOff:input.groundRentBoughtOff===true,perpetual:input.groundRentPerpetual||'dont-know',notaryAmount:input.notaryCapitalisedCanon,unencumberedValue:input.unencumberedValue,notaryTransferDate:input.notaryTransferDate,acquisitionYear:input.acquisitionYear});
@@ -118,7 +130,11 @@ function calculateScenarioPurchase2026(input={}){
   const transferTax=PR.transferTax2026({propertyValue:transferTaxBase,mode:effective,manualAmount:input.manualTransferTax,acquisitionYear:transferYear});transferTax.requestedMode=requested;transferTax.effectiveMode=effective;transferTax.starterEligibility=starterEligibility;transferTax.erfpachtNote=erfpachtNote;transferTax.proposalNote=PR.residentialNonMainProposalNote({transferTaxMode:effective,notaryTransferDate:input.notaryTransferDate,acquisitionYear:transferYear,mainHome:effective!=='other-home'&&effective!=='other-real-estate'});
   if(requested==='starter'&&starterEligibility?.undetermined)transferTax.warning=erfpachtNote;
   else if(requested==='starter'&&!starterEligibility?.eligible)transferTax.warning=`Starter exemption not applied: ${starterEligibility.reasons.join('; ')}. ${effective==='other-home'?'The 8% residential non-main-residence rate is used.':'The 2% main-residence rate is used.'}`;
-  const baseMortgage=Math.max(0,price-Math.min(price,down)),mortgageProceeds=baseMortgage+energySpend,supportedEnergyAboveAppraisal=input.nhgMode==='energy'?Math.min(energySpend,appraisal*.06):0,supportedLtvLoan=appraisal+supportedEnergyAboveAppraisal;
+  if(effective==='other-home'&&transferYear>=2027){
+    errors.push({code:'future-transfer-tax',message:FUTURE_TRANSFER_BLOCK});
+    return{valid:false,purchaseType,transferTax,transferTaxBase,appraisedValue:appraisal,ltv:null,nhg:{eligible:false,unavailable:true,fee:0},totalBuyerCash:null,mortgageProceeds:null,warnings:[FUTURE_TRANSFER_BLOCK],errors};
+  }
+  const baseMortgage=Math.max(0,price-Math.min(price,down)),mortgageProceeds=baseMortgage+energySpend,supportedEnergyAboveAppraisal=supportedEnergyAllowance(appraisal,energySpend),supportedLtvLoan=appraisal+supportedEnergyAboveAppraisal;
   if(mortgageProceeds>supportedLtvLoan+TOL)errors.push({code:'mortgage-above-supported-ltv',message:`The planned mortgage is €${Math.round(mortgageProceeds-supportedLtvLoan).toLocaleString('nl-NL')} above the supported appraisal-based financing limit. Increase buyer cash or reduce the mortgage.`});
   const propertyUse=input.propertyUse==='non-main'?'non-main':input.propertyUse==='main-residence'?'main-residence':(['other-home','other-real-estate'].includes(requested)?'non-main':null);
   const nhg=nhg2026Exact({purchasePrice:price,appraisedValue:appraisal,mortgageAmount:mortgageProceeds,mode:input.nhgMode,qualifyingEnergyExpenditure:energySpend,nonEnergyCostStack:input.nhgNonEnergyCostStack,propertyUse,offerDate:input.bindingOfferDate,notaryTransferDate:input.notaryTransferDate});
@@ -165,6 +181,14 @@ function privateUseAddition({woz=0,ownUseDays=0,year=2026}={}){
   const days=clamp(ownUseDays,0,daysInYear(year));
   return nonNegative(woz)*OWN_USE_RATE_2026*(days/daysInYear(year));
 }
+function secondHomeTimingIssue(rules={},boxMode='current'){
+  if(rules.ownedAtJan1===true)return 'This purchase comparison starts after the 1 January snapshot. A home you already owned then needs its opening property value and debt instead of a new purchase.';
+  if(rules.ownedAllCalendarYear===false||rules.boughtDuringYear===true||rules.soldDuringYear===true||
+      (boxMode!=='none'&&rules.notaryTransferDate&&rules.notaryTransferDate!=='2026-01-01')){
+    return 'This second-home estimate assumes a purchase immediately after the 1 January 2026 snapshot and a full year of ownership. Other purchase or sale dates are outside its scope.';
+  }
+  return '';
+}
 function secondHomeProfile(rules={},config={}){
   const pattern=rules.propertyUsePattern==='long-term'?'long-term':rules.propertyUsePattern==='own-holiday'?'own-holiday':null;
   const year=finite(config.startYear,2026),month=clamp(config.startMonth||1,1,12);
@@ -174,7 +198,9 @@ function secondHomeProfile(rules={},config={}){
   const rent=nonNegative(rules.grossRentalIncomeAnnual);
   if(pattern==='own-holiday'&&daysLet+building>365)return{profile:'out-of-scope',message:'Days let and days of building work together can\'t be more than 365.',ownUseDays:0,daysLet,buildingDays:building};
   if(rent>0&&ownUse===365&&daysLet===0)return{profile:'blocked',message:DAY_RULE_LINE,ownUseDays:365,daysLet:0,buildingDays:building};
-  const partYear=month!==1||year!==2026||rules.ownedAllCalendarYear===false||rules.boughtDuringYear===true||rules.soldDuringYear===true;
+  const timingIssue=secondHomeTimingIssue(rules,config.box3?.mode);
+  if(timingIssue)return{profile:'out-of-scope',message:timingIssue,ownUseDays:ownUse,daysLet,buildingDays:building};
+  const partYear=month!==1||year!==2026;
   const excluded=rules.fixedTermLease===true||rules.relatedPartyRent===true||rules.partOfBuilding===true;
   if(!pattern){
     const legacyOwn=clamp(rules.privateUseDays??0,0,365);
@@ -183,8 +209,7 @@ function secondHomeProfile(rules={},config={}){
     const disclosure=rent>0&&legacyOwn===0?LEEGWAARDE_LINE:'';
     return{profile:'legacy',message:'',disclosure,ownUseDays:legacyOwn,daysLet,buildingDays:building};
   }
-  const full2026=year===2026&&month===1&&rules.ownedAllCalendarYear!==false&&rules.boughtDuringYear!==true&&rules.soldDuringYear!==true;
-  if(excluded||!full2026)return{profile:'out-of-scope',message:SECOND_HOME_OUT_OF_SCOPE,ownUseDays:ownUse,daysLet,buildingDays:building};
+  if(excluded||partYear)return{profile:'out-of-scope',message:SECOND_HOME_OUT_OF_SCOPE,ownUseDays:ownUse,daysLet,buildingDays:building};
   if(pattern==='long-term')return{profile:'p2',message:'',disclosure:LEEGWAARDE_LINE,ownUseDays:0,daysLet:0,buildingDays:0,longTermNote:'A home let long-term has no own-use days.'};
   if(daysLet+ownUse+building!==365)return{profile:'out-of-scope',message:SECOND_HOME_OUT_OF_SCOPE,ownUseDays:ownUse,daysLet,buildingDays:building};
   return{profile:'p1',message:'',disclosure:OWN_USE_DAY_LINE,ownUseDays:ownUse,daysLet,buildingDays:building};
@@ -227,6 +252,8 @@ function validateStage10Config(config={}){
   if(!isPurchase(config.mode))return{valid:true};const rules=config.purchaseRules||{},purchaseType=normalizePurchaseType(rules.purchaseType)||'existing-home',use=inferredPropertyUse(rules),alignment=propertyTransferTaxAlignment(use,rules.transferTaxMode);
   if(purchaseType==='new-build')return{valid:false,reason:'Comparison unavailable: R6.6 purchase scenarios support existing homes only. New-build purchase, VAT/transfer-tax and NHG rules use a separate structure and are not modeled.'};
   if(!use)return{valid:false,reason:'Comparison unavailable: choose the property income-tax classification.'};if(!alignment.valid)return{valid:false,reason:`Comparison unavailable: ${alignment.reason}`};
+  if(rules.enabled&&!(finiteOrNull(rules.appraisedValue)>0))return{valid:false,reason:APPRAISAL_REQUIRED};
+  if(rules.transferTaxMode==='other-home'&&PR.transferYear({notaryTransferDate:rules.notaryTransferDate,acquisitionYear:config.startYear})>=2027)return{valid:false,reason:FUTURE_TRANSFER_BLOCK};
   if(rules.nhgMode&&rules.nhgMode!=='none'&&finiteOrNull(rules.nhgNonEnergyCostStack)===null)return{valid:false,reason:'Comparison unavailable: enter the official NHG non-energy cost stack (items a–g).'};
   const d=config.mode==='buy-rent'?config.buyRent:config.downpayment;
   if(use==='main-residence'){
@@ -235,6 +262,7 @@ function validateStage10Config(config={}){
   }
   const boxMode=config.box3?.mode||'none';
   if(boxMode==='future'||boxMode==='transition')return{valid:false,reason:'Tax-adjusted non-main-property scenarios are unavailable for adopted/transition Box 3 because the adopted framework (passed by the Eerste Kamer on 15 Dec 2026; awaiting Royal Assent, Staatsblad publication and commencement decree) uses an asset-specific real-estate and financial-instrument structure that this 2026 release does not model.'};
+  if(rules.ownedAtJan1===true)return{valid:false,reason:secondHomeTimingIssue(rules,boxMode)};
   if(boxMode==='current'){
     if(!rules.propertyUsePattern)return{valid:false,reason:'Choose how this second home is used.'};
     const profile=secondHomeProfile(rules,config);
@@ -272,7 +300,10 @@ function installPatches(){
     if(typeof document!=='undefined'){
       const $=id=>document.getElementById(id),n=id=>finiteOrNull($(id)?.value);rules.purchaseType=normalizePurchaseType($('scenarioPurchaseTypeNew')?.value)||'existing-home';rules.propertyUse=normalizePropertyUse($('scenarioPropertyUseNew')?.value)||inferredPropertyUse(rules);rules.starterMainResidence=rules.propertyUse==='main-residence';rules.deductibleFinancingCosts=nonNegative(n('scenarioDeductibleFinancingCostsNew'));rules.nhgNonEnergyCostStack=n('scenarioNhgNonEnergyCostStackNew');rules.grossRentalIncomeAnnual=n('scenarioPropertyRentalIncomeNew');rules.privateUseDays=n('scenarioPropertyPrivateUseDaysNew');rules.privateUseWozValue=n('scenarioPropertyPrivateUseWozNew');rules.propertyIncomeGrowthPct=finite(n('scenarioPropertyIncomeGrowthNew'),0);
       const pattern=$('scenarioPropertyUsePatternNew')?.value;if(pattern==='long-term'||pattern==='own-holiday')rules.propertyUsePattern=pattern;
-      rules.daysLet=n('scenarioDaysLetNew');rules.buildingDays=n('scenarioBuildingDaysNew');rules.fixedTermLease=$('scenarioFixedTermLeaseNew')?.checked===true;rules.relatedPartyRent=$('scenarioRelatedPartyRentNew')?.checked===true;rules.partOfBuilding=$('scenarioPartOfBuildingNew')?.checked===true;if($('scenarioOwnedAllYearNew'))rules.ownedAllCalendarYear=$('scenarioOwnedAllYearNew').value!=='no';
+      rules.daysLet=n('scenarioDaysLetNew');rules.buildingDays=n('scenarioBuildingDaysNew');rules.fixedTermLease=$('scenarioFixedTermLeaseNew')?.checked===true;rules.relatedPartyRent=$('scenarioRelatedPartyRentNew')?.checked===true;rules.partOfBuilding=$('scenarioPartOfBuildingNew')?.checked===true;if($('scenarioOwnedAllYearNew')){
+        rules.ownedAllCalendarYear=$('scenarioOwnedAllYearNew').value!=='no';
+        rules.ownedAtJan1=$('scenarioOwnedAllYearNew').value==='held';
+      }
       const buying=$('scenarioBuyingWithNew')?.value;if(buying==='one'||buying==='three'){rules.buyingWith=buying;rules.transferTaxMode='manual';rules.manualTransferTax=nonNegative(n('scenarioJointTransferTaxNew'));rules.jointManual=true;}
       const offer=$('scenarioBindingOfferDateNew')?.value;if(offer)rules.bindingOfferDate=offer;
     }else{rules.purchaseType=normalizePurchaseType(rules.purchaseType)||'existing-home';rules.propertyUse=normalizePropertyUse(rules.propertyUse)||inferredPropertyUse(rules);if(rules.propertyUse)rules.starterMainResidence=rules.propertyUse==='main-residence';}
@@ -307,7 +338,7 @@ function browserBoot(){
   const nonMainHost=$('scenarioNonMainReturnFields');
   if(nonMainHost&&!$('scenarioPropertyUsePatternNew')){
     const profile=document.createElement('div');profile.id='scenarioSecondHomeProfile';profile.className='grid3 advanced-grid';
-    profile.innerHTML=`<div class="field"><label for="scenarioPropertyUsePatternNew">How this second home is used</label><button type="button" class="info-button" id="scenarioPropertyUseInfo" aria-expanded="false" aria-controls="scenarioPropertyUsePanel" aria-label="More about how this second home is used">ⓘ</button><span id="scenarioPropertyUsePanel" class="info-panel" role="region">Box 3 values a second home differently depending on how it is used. Choose the option that fits all of 2026. If neither fits, we can't estimate Box 3 tax for this home. <a href="https://wetten.overheid.nl/BWBR0011353/2026-01-01">Wet IB 2001, art. 5.20 and 5.27a</a></span><select id="scenarioPropertyUsePatternNew"><option value="" selected>Choose</option><option value="long-term">Let to one tenant for all of 2026, with rent protection</option><option value="own-holiday">Available for your own use, sometimes let for short periods (for example as a holiday home)</option></select><p class="inline">A day counts either as rented out or as your own use, not both. Days the home stands empty count as your own use.</p></div><div class="field"><label for="scenarioDaysLetNew">Days let out per year</label><input id="scenarioDaysLetNew" type="number" min="0" max="365" step="1" value="0"></div><div class="field"><label for="scenarioBuildingDaysNew">Days not usable because of building work</label><input id="scenarioBuildingDaysNew" type="number" min="0" max="365" step="1" value="0"></div><div class="field"><label for="scenarioOwnUseDaysReadout">Your own-use days (calculated)</label><button type="button" class="info-button" id="scenarioOwnUseInfo" aria-expanded="false" aria-controls="scenarioOwnUsePanel" aria-label="More about own-use days">ⓘ</button><span id="scenarioOwnUsePanel" class="info-panel" role="region">We calculate this as 365 minus the days the home is let and the days it can't be used because of building work. <a href="https://wetten.overheid.nl/BWBR0011353/2026-01-01">Wet IB 2001, art. 5.27a</a></span><input id="scenarioOwnUseDaysReadout" type="number" readonly value="0"><p class="inline">Your own-use days are all days you can use the home, even when you are not there. Days the home is let, or can't be used because of building work, don't count.</p></div><div class="toggle"><input id="scenarioFixedTermLeaseNew" type="checkbox"><label for="scenarioFixedTermLeaseNew">Fixed-term lease?</label></div><div class="toggle"><input id="scenarioRelatedPartyRentNew" type="checkbox"><label for="scenarioRelatedPartyRentNew">Let to a family member or related business below market rent?</label></div><div class="field"><label for="scenarioOwnedAllYearNew">Owned for all of 2026?</label><select id="scenarioOwnedAllYearNew"><option value="yes" selected>Yes</option><option value="no">No</option></select></div><div class="toggle"><input id="scenarioPartOfBuildingNew" type="checkbox"><label for="scenarioPartOfBuildingNew">Only part of the home is let?</label><button type="button" class="info-button" id="scenarioPartLetInfo" aria-expanded="false" aria-controls="scenarioPartLetPanel" aria-label="More about letting part of the home">ⓘ</button><span id="scenarioPartLetPanel" class="info-panel" role="region">For example, you let one floor and keep the rest for yourself. Box 3 uses special rules for this that this planner doesn't cover. <a href="https://wetten.overheid.nl/BWBR0012066/2026-01-01/#Artikel17a">Uitvoeringsbesluit IB 2001, art. 17a</a></span></div><p class="inline" id="scenarioSecondHomeNotice"></p>`;
+    profile.innerHTML=`<div class="field"><label for="scenarioPropertyUsePatternNew">How this second home is used</label><button type="button" class="info-button" id="scenarioPropertyUseInfo" aria-expanded="false" aria-controls="scenarioPropertyUsePanel" aria-label="More about how this second home is used">ⓘ</button><span id="scenarioPropertyUsePanel" class="info-panel" role="region">Box 3 values a second home differently depending on how it is used. Choose the option that fits all of 2026. If neither fits, we can't estimate Box 3 tax for this home. <a href="https://wetten.overheid.nl/BWBR0011353/2026-01-01">Wet IB 2001, art. 5.20 and 5.27a</a></span><select id="scenarioPropertyUsePatternNew"><option value="" selected>Choose</option><option value="long-term">Let to one tenant for all of 2026, with rent protection</option><option value="own-holiday">Available for your own use, sometimes let for short periods (for example as a holiday home)</option></select><p class="inline">A day counts either as rented out or as your own use, not both. Days the home stands empty count as your own use.</p></div><div class="field"><label for="scenarioDaysLetNew">Days let out per year</label><input id="scenarioDaysLetNew" type="number" min="0" max="365" step="1" value="0"></div><div class="field"><label for="scenarioBuildingDaysNew">Days not usable because of building work</label><input id="scenarioBuildingDaysNew" type="number" min="0" max="365" step="1" value="0"></div><div class="field"><label for="scenarioOwnUseDaysReadout">Your own-use days (calculated)</label><button type="button" class="info-button" id="scenarioOwnUseInfo" aria-expanded="false" aria-controls="scenarioOwnUsePanel" aria-label="More about own-use days">ⓘ</button><span id="scenarioOwnUsePanel" class="info-panel" role="region">We calculate this as 365 minus the days the home is let and the days it can't be used because of building work. <a href="https://wetten.overheid.nl/BWBR0011353/2026-01-01">Wet IB 2001, art. 5.27a</a></span><input id="scenarioOwnUseDaysReadout" type="number" readonly value="0"><p class="inline">Your own-use days are all days you can use the home, even when you are not there. Days the home is let, or can't be used because of building work, don't count.</p></div><div class="toggle"><input id="scenarioFixedTermLeaseNew" type="checkbox"><label for="scenarioFixedTermLeaseNew">Fixed-term lease?</label></div><div class="toggle"><input id="scenarioRelatedPartyRentNew" type="checkbox"><label for="scenarioRelatedPartyRentNew">Let to a family member or related business below market rent?</label></div><div class="field"><label for="scenarioOwnedAllYearNew">When do you own the second home?</label><select id="scenarioOwnedAllYearNew"><option value="yes" selected>Buy just after the 1 January snapshot</option><option value="held">Already owned on 1 January</option><option value="no">Buy later or sell during 2026</option></select><p class="inline">For a purchase just after the 1 January 2026 snapshot, enter the cash you held before buying. The property and mortgage first enter the deemed calculation the following January.</p></div><div class="toggle"><input id="scenarioPartOfBuildingNew" type="checkbox"><label for="scenarioPartOfBuildingNew">Only part of the home is let?</label><button type="button" class="info-button" id="scenarioPartLetInfo" aria-expanded="false" aria-controls="scenarioPartLetPanel" aria-label="More about letting part of the home">ⓘ</button><span id="scenarioPartLetPanel" class="info-panel" role="region">For example, you let one floor and keep the rest for yourself. Box 3 uses special rules for this that this planner doesn't cover. <a href="https://wetten.overheid.nl/BWBR0012066/2026-01-01/#Artikel17a">Uitvoeringsbesluit IB 2001, art. 17a</a></span></div><p class="inline" id="scenarioSecondHomeNotice"></p>`;
     nonMainHost.appendChild(profile);
   }
   const starterMain=$('scenarioStarterMainResidenceNew');if(starterMain){const wrapper=starterMain.closest('.toggle');if(wrapper)wrapper.classList.add('hidden');}
@@ -326,7 +357,7 @@ function browserBoot(){
     const warning=$('scenarioNonMainFutureWarning');if(warning)warning.classList.toggle('hidden',!(purchase&&nonMain&&(box3==='future'||box3==='transition')));
     if(!$('scenarioOwnUseLongTermNote')&&ownReadout){const line=document.createElement('p');line.id='scenarioOwnUseLongTermNote';line.className='inline';ownReadout.insertAdjacentElement('afterend',line);}
     const ownNote=$('scenarioOwnUseLongTermNote');if(ownReadout)ownReadout.value=String(pattern==='long-term'?0:pattern==='own-holiday'?calculatedOwn:nonNegative($('scenarioPropertyPrivateUseDaysNew')?.value));if(ownNote)ownNote.textContent=pattern==='long-term'?'A home let long-term has no own-use days.':(letDays+buildingDays>365?"Days let and days of building work together can't be more than 365.":'');
-    const profile=secondHomeProfile({propertyUsePattern:pattern||null,grossRentalIncomeAnnual:nonNegative($('scenarioPropertyRentalIncomeNew')?.value),privateUseDays:nonNegative($('scenarioPropertyPrivateUseDaysNew')?.value),daysLet:letDays,buildingDays,fixedTermLease:$('scenarioFixedTermLeaseNew')?.checked===true,relatedPartyRent:$('scenarioRelatedPartyRentNew')?.checked===true,partOfBuilding:$('scenarioPartOfBuildingNew')?.checked===true,ownedAllCalendarYear:$('scenarioOwnedAllYearNew')?.value!=='no'},{startYear:finite($('scenarioStartYearFresh')?.value,2026),startMonth:finite($('scenarioStartMonthFresh')?.value,1)});
+    const profile=secondHomeProfile({propertyUsePattern:pattern||null,grossRentalIncomeAnnual:nonNegative($('scenarioPropertyRentalIncomeNew')?.value),privateUseDays:nonNegative($('scenarioPropertyPrivateUseDaysNew')?.value),daysLet:letDays,buildingDays,fixedTermLease:$('scenarioFixedTermLeaseNew')?.checked===true,relatedPartyRent:$('scenarioRelatedPartyRentNew')?.checked===true,partOfBuilding:$('scenarioPartOfBuildingNew')?.checked===true,ownedAllCalendarYear:$('scenarioOwnedAllYearNew')?.value!=='no',ownedAtJan1:$('scenarioOwnedAllYearNew')?.value==='held',notaryTransferDate:$('scenarioNotaryTransferDateNew')?.value},{box3:{mode:box3},startYear:finite($('scenarioStartYearFresh')?.value,2026),startMonth:finite($('scenarioStartMonthFresh')?.value,1)});
     const notice=$('scenarioSecondHomeNotice'),leeg=$('scenarioLeegwaardeNote');if(notice)notice.textContent=purchase&&nonMain&&(profile.profile==='out-of-scope'||profile.profile==='blocked')?profile.message:'';if(leeg)leeg.textContent=purchase&&nonMain&&profile.disclosure===LEEGWAARDE_LINE?LEEGWAARDE_LINE:'';
     const jointLabel=document.querySelector('label[for="scenarioBuyingWithNew"]');if(jointLabel)jointLabel.textContent='Buying alone or with someone?';
   }

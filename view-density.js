@@ -9,7 +9,7 @@ if(!Policy2026)throw new Error('Policy2026 must load before view-density.js');
 const BOX3=Policy2026.VALUES.box3;
 const policyPct=rate=>rate*100;
 const HEADER_TRUST_LINE='Planning estimates only, not financial, tax or mortgage advice. Your financial inputs are calculated and saved locally in your browser.';
-const HEADER_TRUST_DETAILS='Rules simplified, as of 14 Nov 2026. Your inputs are stored only in this browser (localStorage). They are not sent to us or to anyone else. This site is hosted on GitHub Pages. GitHub records the IP address of every visitor for security. See the GitHub Privacy Statement. "Start fresh" deletes everything this planner saved in this browser.';
+const HEADER_TRUST_DETAILS='Rules simplified, as of 14 Nov 2026. Your inputs are stored only in this browser (localStorage). They are not sent to us or to anyone else. The downloaded file can run offline. On GitHub Pages, GitHub records the IP address of every visitor for security. See the GitHub Privacy Statement. Other hosts and preview services may log your IP address and page requests under their own privacy policies. "Start fresh" deletes everything this planner saved in this browser.';
 
 const DEFAULT_VIEW='single';
 const STANDARD_PHASE_LIMIT=6;
@@ -177,7 +177,7 @@ function bootBrowser(){
       .r65-status-ok{display:inline-flex;align-items:center;gap:6px;color:var(--green);font-size:12px;font-weight:600}
       .r65-status-ok::before{content:'✓'}
       .scenario-budget-status.r65-compact-ok{padding:7px 0;background:transparent;border:0;margin-top:8px}
-      .scenario-verdict-new small:not(.scenario-budget-warning){display:none!important}
+      .scenario-verdict-new small:not(.scenario-budget-warning):not(.scenario-payoff-note){display:none!important}
       .scenario-specific-new .callout{padding:9px 11px;margin:8px 0;font-size:12px}
       .r65-copy-hidden{display:none!important}
       .r65-audit-actions{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
@@ -525,7 +525,7 @@ function bootBrowser(){
     const el=$('scenarioBudgetStatusNew');if(!el)return;
     const passed=el.dataset.budgetStatus==='passed'&&!el.classList.contains('warn');
     el.classList.toggle('r65-compact-ok',passed);
-    if(passed)el.innerHTML='<span class="r65-status-ok">Starting housing cost is within your comfortable limit</span>';
+    if(passed&&$('comparisonType')?.value!=='buy-rent')el.innerHTML='<span class="r65-status-ok">Starting housing cost is within your comfortable limit</span>';
   }
 
   function mortgageTermMonths(){const purchase=$('mortgageMode')?.value==='purchase';const years=purchase?number($('purchaseYears')?.value,30):number($('mortYears')?.value,25);return Math.max(0,Math.round(Math.min(years,30)*12));}

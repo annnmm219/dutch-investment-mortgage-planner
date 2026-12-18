@@ -151,6 +151,21 @@ function bootBrowser(){
       const value=(el.type==='checkbox'||el.type==='radio')?(el.checked?'Yes':'No'):(el.selectedOptions?.[0]?.textContent||el.value);
       rows.push([el.closest('.panel')?.id?.replace('tab-','')||'Planner',labelFor(el),value]);
     });
+    const gate=root.PurchaseCosts?.getBox1Gate?.();
+    if(gate?.blocked||gate?.nonMain)rows.push(['Mortgage','Box 1 treatment',gate.blocked?gate.reason:'Non-main home. No mortgage relief or eigenwoningforfait.']);
+    if($('mortgageMode')?.value==='purchase'){
+      const p=root.PurchaseCosts?.getSummary();
+      if(p){
+        rows.push(['Mortgage','Occupancy',p.occupancy]);
+        for(const [label,key] of [['Transfer tax','transferTax'],['Required loan','requiredLoan'],['Cash required at 100% LTV','totalCashRequired'],['Total cash shortfall','totalCashShortfall']]){
+          rows.push(['Mortgage',label,p.valid&&Number.isFinite(p[key])?p[key].toFixed(2):'']);
+        }
+      }
+    }
+    const importedProfile=$('scenarioImportedHomeProfile')?.value;
+    if($('scenarioSourceImported')?.checked&&importedProfile&&!root.ScenarioCore.isPurchaseMode($('comparisonType').value)){
+      rows.push(['Scenarios','Imported mortgage profile',importedProfile]);
+    }
     const canonical=root.OutputIntegrity?.canonicalExportRows?.({plan:root.__DIMP_CANONICAL_RESULT,comparison:root.__DIMP_CANONICAL_COMPARISON,nextEuro:root.__DIMP_CANONICAL_NEXT_EURO})||[];
     canonical.forEach(row=>rows.push(row));
     return rows;

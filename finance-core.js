@@ -152,6 +152,17 @@ function regimeForYear({mode='none'}={}){
   return isBox3ModeSupported(mode)?mode:'unavailable';
 }
 
+// The deemed base can precede a January purchase even when all 12 months
+// of actual returns are modelled. Only missing months restrict rebuttal.
+function box3YearTiming(year,{startYear=2026,startMonth=1,openingAssessment=false},endOfCalendarYear){
+  const firstYear=year===Number(startYear);
+  const startedLate=firstYear&&Number(startMonth)>1;
+  return{
+    useOpeningSnapshot:startedLate||(firstYear&&openingAssessment===true),
+    allowActualRebuttal:endOfCalendarYear&&!startedLate
+  };
+}
+
 function box3TaxForYear({
   regime='none',jan1Portfolio=0,jan1Savings=0,jan1Debt=0,marketGain=0,savingsIncome=0,debtInterest=0,lossCarry=0,allowActualRebuttal=true,
   taxPartners=1,currentTaxRate=POLICY.box3.taxRate,currentAllowance=POLICY.box3.allowancePerPerson,currentNotional=POLICY.box3.investmentDeemedRate,currentSavingsNotional=POLICY.box3.savingsDeemedRate,currentDebtNotional=POLICY.box3.debtDeemedRate,currentDebtThreshold=POLICY.box3.debtThresholdPerPerson
@@ -317,14 +328,14 @@ function simulateInvestmentFlows({
     const nextMonth=month===12?1:month+1,nextYear=month===12?year+1:year,endOfCalendarYear=nextYear!==year,finalMonth=i===monthlyFlows.length-1;
     if(endOfCalendarYear||finalMonth){
       const regime=regimeForYear({mode:box3Mode});
-      const firstYear=year===Number(startYear),firstPartial=firstYear&&(Number(startMonth)>1||openingAssessment===true);
-      const jan1Portfolio=firstPartial?nonNegative(firstJan1Portfolio):nonNegative(yearStartPortfolio);
-      const jan1Savings=firstPartial&&firstJan1Savings!=null?nonNegative(firstJan1Savings):nonNegative(yearStartSavings);
-      const jan1Debt=firstPartial&&firstJan1Debt!=null?nonNegative(firstJan1Debt):nonNegative(yearStartDebt);
+      const {useOpeningSnapshot,allowActualRebuttal}=box3YearTiming(year,{startYear,startMonth,openingAssessment},endOfCalendarYear);
+      const jan1Portfolio=useOpeningSnapshot?nonNegative(firstJan1Portfolio):nonNegative(yearStartPortfolio);
+      const jan1Savings=useOpeningSnapshot&&firstJan1Savings!=null?nonNegative(firstJan1Savings):nonNegative(yearStartSavings);
+      const jan1Debt=useOpeningSnapshot&&firstJan1Debt!=null?nonNegative(firstJan1Debt):nonNegative(yearStartDebt);
       const common={regime,jan1Portfolio,jan1Savings,jan1Debt,marketGain,savingsIncome,debtInterest,lossCarry,taxPartners,currentTaxRate,currentAllowance,currentNotional,currentSavingsNotional,currentDebtNotional,currentDebtThreshold};
       const canSettle=endOfCalendarYear;
       const taxResult=canSettle
-        ?box3TaxForYear({...common,allowActualRebuttal:!(firstPartial&&regime==='current')})
+        ?box3TaxForYear({...common,allowActualRebuttal})
         :provisionalBox3(common);
       const beforePortfolio=portfolio,beforeSavings=savings,beforeDebt=debt;
       let paid={portfolio,savings,fromPortfolio:0,fromSavings:0,external:0};
@@ -471,16 +482,16 @@ function simulatePlan(config={}){
       const nextMonth=month===12?1:month+1,nextYear=month===12?year+1:year,endOfCalendarYear=nextYear!==year,finalMonth=global===totalMonths;
       if(endOfCalendarYear||finalMonth){
         const regime=regimeForYear({mode:box3Mode});b.regime=regime;
-        const firstYear=year===startYear,firstPartial=firstYear&&(startMonth>1||config.openingAssessment===true);
-        const jan1Portfolio=firstPartial?nonNegative(config.firstJan1Portfolio):Math.max(0,b.startPortfolio||0);
-        const jan1Savings=firstPartial&&config.firstJan1Savings!=null?nonNegative(config.firstJan1Savings):Math.max(0,b.startSavings||0);
-        const jan1Debt=firstPartial&&config.firstJan1Debt!=null?nonNegative(config.firstJan1Debt):Math.max(0,b.startDebt||0);
+        const {useOpeningSnapshot,allowActualRebuttal}=box3YearTiming(year,config,endOfCalendarYear);
+        const jan1Portfolio=useOpeningSnapshot?nonNegative(config.firstJan1Portfolio):Math.max(0,b.startPortfolio||0);
+        const jan1Savings=useOpeningSnapshot&&config.firstJan1Savings!=null?nonNegative(config.firstJan1Savings):Math.max(0,b.startSavings||0);
+        const jan1Debt=useOpeningSnapshot&&config.firstJan1Debt!=null?nonNegative(config.firstJan1Debt):Math.max(0,b.startDebt||0);
         const common={regime,jan1Portfolio,jan1Savings,jan1Debt,marketGain:b.marketGain,savingsIncome:b.savingsIncome,debtInterest:b.debtInterest,lossCarry,
           taxPartners:config.taxPartners,currentTaxRate:config.currentTaxRate,currentAllowance:config.currentAllowance,currentNotional:config.currentNotional,currentSavingsNotional:config.currentSavingsNotional,
           currentDebtNotional:config.currentDebtNotional,currentDebtThreshold:config.currentDebtThreshold};
         const canSettle=endOfCalendarYear;
         const taxResult=canSettle
-          ?box3TaxForYear({...common,allowActualRebuttal:!(firstPartial&&regime==='current')})
+          ?box3TaxForYear({...common,allowActualRebuttal})
           :provisionalBox3(common);
         b.method=canSettle?taxResult.method:`unsettled estimate · ${taxResult.method}`;b.settled=canSettle;b.notionalTax=taxResult.notionalTax;b.actualTax=taxResult.actualTax;
         b.jan1Portfolio=jan1Portfolio;b.jan1Savings=jan1Savings;b.jan1Debt=jan1Debt;
@@ -511,5 +522,5 @@ function simulatePlan(config={}){
     plannedBox3DebtRepayment,unusedBox3DebtRepayment,box3DebtFallbackInvested,box3DebtFallbackSaved,box3DebtFallbackConsumed,box3DebtRepaymentShortfall,externalBox3DebtFallback,box3DebtCashConservationDifference,box3DebtFallbackDestination,...blocked};
 }
 
-return{BOX3_UNAVAILABLE_REASON,isBox3ModeSupported,box3PolicyBlock,clamp,effectiveAnnualPctToMonthly,nominalAnnualPctToMonthly,appliedOwnHomeDeductionRate,ewf2026,hillenReliefForYear,mortgageTaxBenefit,allocateAnnualMortgageTax,regimeForYear,box3TaxForYear,payTaxFromSource,terminalValueOfDatedCashFlows,mortgageSchedule,simulateInvestmentFlows,equalizeCashFlows,simulatePlan};
+return{BOX3_UNAVAILABLE_REASON,isBox3ModeSupported,box3PolicyBlock,clamp,effectiveAnnualPctToMonthly,nominalAnnualPctToMonthly,appliedOwnHomeDeductionRate,ewf2026,hillenReliefForYear,mortgageTaxBenefit,allocateAnnualMortgageTax,regimeForYear,box3YearTiming,box3TaxForYear,payTaxFromSource,terminalValueOfDatedCashFlows,mortgageSchedule,simulateInvestmentFlows,equalizeCashFlows,simulatePlan};
 });

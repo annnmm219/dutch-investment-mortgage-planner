@@ -38,6 +38,7 @@ function baseConfig(mode,index){
   const debt=index%4===0?12000:0;
   const rate=2.5+(index%6)*.45;
   const mortgageBalance=180000+index*17000;
+  const buyPrice=280000+index*18000,downPrice=300000+index*16000;
   const years=20+(index%3)*5;
   const firstJan1={portfolio:35000+index*4000,savings,debt};
   return{
@@ -48,7 +49,7 @@ function baseConfig(mode,index){
     startMonth,
     startPortfolio:firstJan1.portfolio,
     purchaseCosts:12000+index*250,
-    purchaseRules:{enabled:true,transferTaxMode:'main',manualTransferTax:0,appraisedValue:null,nhgMode:'none',buyerAge:35,starterMainResidence:true,starterExemptionUnused:true},
+    purchaseRules:{enabled:true,transferTaxMode:'main',manualTransferTax:0,appraisedValue:mode==='downpayment'?downPrice:buyPrice,nhgMode:'none',buyerAge:35,starterMainResidence:true,starterExemptionUnused:true},
     mortgageType:index%2===0?'annuity':'linear',
     mortgage:{balance:mortgageBalance,ratePct:rate,years},
     tax:{
@@ -93,8 +94,8 @@ function baseConfig(mode,index){
     insuranceAnnual:180+index*15,
     groundLeaseAnnual:index%3===0?900:0,
     buyRent:{
-      price:280000+index*18000,
-      purchaseCosts:Math.max(0,(12000+index*250)-(280000+index*18000)*.02),
+      price:buyPrice,
+      purchaseCosts:Math.max(0,(12000+index*250)-buyPrice*.02),
       mortgageType:index%2===0?'annuity':'linear',
       downPayment:35000+index*2500,
       monthlyRent:1200+index*85,
@@ -103,8 +104,8 @@ function baseConfig(mode,index){
       wozValue:270000+index*17500
     },
     downpayment:{
-      price:300000+index*16000,
-      purchaseCosts:Math.max(0,(12000+index*250)-(300000+index*16000)*.02),
+      price:downPrice,
+      purchaseCosts:Math.max(0,(12000+index*250)-downPrice*.02),
       mortgageType:index%2===0?'annuity':'linear',
       downA:70000+index*2500,
       downB:25000+index*1000,

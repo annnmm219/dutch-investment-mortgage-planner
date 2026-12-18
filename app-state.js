@@ -114,6 +114,8 @@ function normalizeEntry(el){
     if(groups&&groups[2]!==groups[3])value=groups[0].split(groups[2]).join('');
   }
   value=value.replace(/,/g,'.');
+  // Invalid phase drafts must remain exactly as typed until corrected.
+  if(el.dataset.field&&(raw.trim().startsWith('-')||!Number.isFinite(Number(value))))return;
   if(raw===value)return;
   const caret=el.selectionStart;
   el.value=value;
@@ -121,7 +123,7 @@ function normalizeEntry(el){
 }
 function parseFlexibleNumber(value){const s=normalizeDecimalString(value);if(!s||s==='-'||s==='.'||s==='-.')return NaN;const n=Number(s);return Number.isFinite(n)?n:NaN}
 function clampFlexibleValue(value,min,max){let n=parseFlexibleNumber(value);if(!Number.isFinite(n))return null;if(Number.isFinite(min))n=Math.max(min,n);if(Number.isFinite(max))n=Math.min(max,n);return n}
-const RULING_2027_LINE='30% ruling: we can only convert your pay for 2026. For 2027 and later, the rate is 27% for most people and the salary limits are not published yet. Please enter your taxable pay from your payslip.';
+const RULING_2027_LINE='30% ruling: we can only convert your pay for 2026. Enter your taxable pay from your payslip. The Dutch payroll tables published on 10 Dec 2026 list 2027 thresholds of €53,887 and €40,961, or €49,262 and €37,446 under transitional rules. The lower figure in each pair is for qualifying graduates under 30. Your start date can affect both the rate and the threshold. Some figures may still change.';
 const RULING_LATER_YEARS_LINE='After 2026, this plan keeps your taxable pay the same each year. It does not show your ruling ending or changing to 27%.';
 function estimateTaxableIncome2026({grossIncome=0,use30Ruling=false,under30WithMasters=false,rulingRate=.30,maxTaxFree=RULING_CAP,startYear=2026}={}){
   const gross=Math.max(0,Number(grossIncome)||0);
@@ -185,7 +187,10 @@ function bootBrowser(){
   function safeGet(){if(!storageWorks)return null;try{return storage.getItem(STORAGE_KEY)}catch{storageWorks=false;return null}}
   function safeSet(value){if(!storageWorks)return false;try{storage.setItem(STORAGE_KEY,value);return true}catch{storageWorks=false;return false}}
   function safeRemove(){if(!storageWorks)return;try{clearPlannerStorage(storage);}catch{storageWorks=false;}}
-  function controls(){return Array.from(document.querySelectorAll('input,select')).filter(isPersistable)}
+  const phaseFields=window.PlannerPhaseFields||[];
+  function controls(){
+    return [...document.querySelectorAll('input,select'),...phaseFields.filter(field=>!field.isConnected)].filter(isPersistable);
+  }
   function meta(){return{purchaseAppraisalMode:window.PurchaseCosts?.getAppraisalMode(),activeTab:document.querySelector('.tab.active[data-tab]')?.dataset.tab||null,mortgageType:document.querySelector('.compare-card.active[data-mort-type]')?.dataset.mortType||null}}
   function dispatch(el){el?.dispatchEvent(new Event('input',{bubbles:true}));el?.dispatchEvent(new Event('change',{bubbles:true}))}
 
@@ -203,7 +208,7 @@ function bootBrowser(){
   const modelBody=modelDetails?.querySelector('.fold-body');
   if(modelBody&&!$('r6Methodology')){
     const privacy=document.createElement('div');privacy.id='r6DataHandling';privacy.className='callout r6-methodology';
-    privacy.innerHTML=`<strong>Data handling.</strong> There is no account and no planner server. Your inputs are stored only in this browser's localStorage so they survive a refresh, and they are never uploaded. "Start fresh" deletes everything this planner saved in this browser and restores the example values. You can also clear site data in your browser. All code, including the chart library, is served from this site. No third-party requests, analytics or tracking cookies. This site is hosted on GitHub Pages. When you visit, GitHub records your IP address for security, as GitHub's documentation says. GitHub handles this under its own privacy statement: <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement</a>`;
+    privacy.innerHTML=`<strong>Data handling.</strong> There is no account and no planner server. Your inputs are stored only in this browser's localStorage so they survive a refresh, and they are never uploaded. "Start fresh" deletes everything this planner saved in this browser and restores the example values. You can also clear site data in your browser. All code, including the chart library, is served from this site. No third-party requests, analytics or tracking cookies. Opening the downloaded file locally needs no web host. If you open a preview link, the preview service may log your IP address and page requests. On GitHub Pages, GitHub records your IP address for security. See the GitHub Privacy Statement at <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement</a>`;
     modelBody.appendChild(privacy);
   }
 
@@ -212,7 +217,7 @@ function bootBrowser(){
   let persistReady=document.readyState==='complete';
   function save(){if(restoring||!persistReady)return;const payload=captureControls(controls(),meta());if(safeSet(JSON.stringify(payload))){const t=new Date();setStatus(`Saved locally ${String(t.getHours()).padStart(2,'0')}:${String(t.getMinutes()).padStart(2,'0')}`);document.dispatchEvent(new Event('dimp-save-status'));}else setStatus('Local save unavailable')}
   if(!persistReady)window.addEventListener('load',()=>{persistReady=true;},{once:true});
-  function byKey(key){if(key.startsWith('id:'))return $(key.slice(3));const m=/^phase:(\d+):([A-Za-z0-9_-]+)$/.exec(key);return m?document.querySelector(`#phaseList [data-i="${m[1]}"][data-field="${m[2]}"]`):null}
+  function byKey(key){return key.startsWith('id:')?$(key.slice(3)):phaseFields.find(field=>controlKey(field)===key)}
 
   function prepareRound2Controls(){
     const calcIncome=$('grossIncome'),field=calcIncome?.closest('.field');
@@ -253,8 +258,7 @@ function bootBrowser(){
       const ordered=[...priority.filter(k=>idKeys.includes(k)),...idKeys.filter(k=>!priority.includes(k))];
       ordered.forEach(key=>{const el=byKey(key);if(el&&applyEntry(el,payload.controls[key]))dispatch(el)});
       purchase?.restoreAppraisal(payload.meta.purchaseAppraisalMode,payload.controls['id:purchaseAppraisedValue']?.value);
-      // Phase fields can have been replaced synchronously during the restore.
-      prepareAllNumberInputs($('phaseList'));
+      // Detached phase controls also retain their drafts when the count is reduced.
       const fieldOrder=['years','mortgageFreq','monthlyInvest','mortgageExtra','annualBonus','bonusDest'];
       const phaseKeys=Object.keys(payload.controls).filter(k=>k.startsWith('phase:')).sort((a,b)=>{const ma=/^phase:(\d+):(.+)$/.exec(a),mb=/^phase:(\d+):(.+)$/.exec(b);const di=Number(ma?.[1]||0)-Number(mb?.[1]||0);if(di)return di;return fieldOrder.indexOf(ma?.[2])-fieldOrder.indexOf(mb?.[2]);});
       phaseKeys.forEach(key=>{const el=byKey(key);if(el&&applyEntry(el,payload.controls[key]))dispatch(el)});
@@ -287,7 +291,7 @@ function bootBrowser(){
     if(yearly){
       convertingPhase=true;
       const i=yearly.dataset.i,extra=document.querySelector(`#phaseList [data-i="${i}"][data-field="mortgageExtra"]`);
-      if(extra){extra.value=String(monthlyEquivalentExtra(parseFlexibleNumber(extra.value)||0,'yearly'));dispatch(extra);}
+      if(extra&&window.InputIntegrity.validateControl(extra).valid){extra.value=String(monthlyEquivalentExtra(parseFlexibleNumber(extra.value),'yearly'));dispatch(extra);}
       yearly.value='monthly';dispatch(yearly);convertingPhase=false;return;
     }
     document.querySelectorAll('#phaseList [data-field="monthlyInvest"]').forEach(el=>{const lab=el.closest('div')?.querySelector('.mini');if(lab)lab.textContent='Monthly investment';});
@@ -309,7 +313,16 @@ function bootBrowser(){
     const state=rulingPayState({startYear,use30Ruling:rulingWanted,grossIncome:Math.max(0,parseFlexibleNumber(visible.value)||0),under30WithMasters:$('under30Masters')?.checked===true,taxablePay:confirmed?(later?visible.value:calc.value):null,confirmed});
     const incomeLabel=document.querySelector('label[for="grossAnnualIncome"]');if(incomeLabel)incomeLabel.textContent=state.inputLabel;
     let laterNote=$('rulingLaterYearsNote');if(!laterNote&&used){laterNote=document.createElement('p');laterNote.id='rulingLaterYearsNote';laterNote.className='inline';used.insertAdjacentElement('afterend',laterNote);}if(laterNote)laterNote.textContent=state.showLater?RULING_LATER_YEARS_LINE:'';
-    if(!state.available){if(used)used.textContent=state.line;calc.dataset.rulingUnavailable='1';return;}
+    if(!state.available){
+      if(used){
+        used.textContent=state.line+' ';
+        const link=document.createElement('a');
+        link.href='https://download.belastingdienst.nl/belastingdienst/docs/bijlage-nieuwsbrief-loonheffingen-2027-lh2091b71fd.pdf#page=13';
+        link.textContent='Belastingdienst payroll tables, page 13 (PDF)';
+        link.target='_blank';link.rel='noopener noreferrer';used.appendChild(link);
+      }
+      calc.dataset.rulingUnavailable='1';return;
+    }
     delete calc.dataset.rulingUnavailable;
     const taxable=state.taxable;
     if(used)used.innerHTML=rulingWanted&&startYear<2027?`Estimated taxable Box 1 employment income used for HRA: <strong>${fmt(taxable)}</strong>.`:`Taxable Box 1 employment income used for HRA: <strong>${fmt(taxable)}</strong>.`;
@@ -348,49 +361,48 @@ function bootBrowser(){
     return out;
   }
   function scheduleDate(startYear,startMonth,index){const d=new Date(Date.UTC(startYear,startMonth-1+index,1));return{year:d.getUTCFullYear(),month:d.getUTCMonth()+1,label:`${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`}}
-  function mortgagePropertyIsNonMain(){
-    return $('mortgageMode')?.value==='purchase'&&window.PurchaseCosts.getSummary().nonMain;
-  }
   function mortgageReport(){
     if(!FC)return null;
     const rate=$($('mortgageMode')?.value==='purchase'?'purchaseRate':'mortRate');
     if(!window.InputIntegrity.validateControl(rate).valid)return null;
     const setup=mortgageSetup(),startYear=Math.round(parseFlexibleNumber($('startYear')?.value)||2026),startMonth=Math.max(1,Math.min(12,Math.round(parseFlexibleNumber($('startMonth')?.value)||1))),investmentMonths=Math.round(investmentPlanMonths()),termMonths=Math.max(1,Math.round(setup.years*12)),mode=$('mortgageReportHorizon')?.value||'investment',specificYear=Math.round(parseFlexibleNumber($('mortgageReportYear')?.value)||startYear);
     const months=mortgageReportingMonths({mode,startYear,startMonth,investmentMonths,mortgageTermMonths:termMonths,specificYear});
-    const rulingBlocked=$('grossIncome')?.dataset.rulingUnavailable==='1';
-    const extra=phaseExtraSeries(months,startYear,startMonth),deductionRate=FC.appliedOwnHomeDeductionRate({mode:$('deductionMode')?.value||'auto',manualRatePct:manualDeductionPercent($('manualDeduction')?.value),grossIncome:rulingBlocked?0:parseFlexibleNumber($('grossIncome')?.value)||0}),nonMain=mortgagePropertyIsNonMain(),tax={enabled:nonMain||rulingBlocked?false:$('mortTaxEnabled')?.checked!==false,deductionRate:nonMain||rulingBlocked?0:deductionRate,wozValue:nonMain?0:Math.max(0,parseFlexibleNumber($('wozValue')?.value)||0),box1Withheld:false};
+    const gate=window.PurchaseCosts.getBox1Gate();
+    const rulingBlocked=!gate.nonMain&&$('grossIncome')?.dataset.rulingUnavailable==='1';
+    const extra=phaseExtraSeries(months,startYear,startMonth),deductionRate=FC.appliedOwnHomeDeductionRate({mode:$('deductionMode')?.value||'auto',manualRatePct:manualDeductionPercent($('manualDeduction')?.value),grossIncome:rulingBlocked?0:parseFlexibleNumber($('grossIncome')?.value)||0}),noBox1=gate.nonMain||gate.blocked||rulingBlocked,tax={enabled:noBox1?false:$('mortTaxEnabled')?.checked!==false,deductionRate:noBox1?0:deductionRate,wozValue:noBox1?0:Math.max(0,parseFlexibleNumber($('wozValue')?.value)||0),box1Withheld:false};
     const type=document.querySelector('.compare-card.active[data-mort-type]')?.dataset.mortType==='linear'?'linear':'annuity';
-    return{setup,startYear,startMonth,months,mode,specificYear,extra,tax,type,selected:FC.mortgageSchedule({balance:setup.balance,annualRatePct:setup.ratePct,termYears:setup.years,type,months,extraMonthly:extra,startYear,startMonth,tax}),linear:FC.mortgageSchedule({balance:setup.balance,annualRatePct:setup.ratePct,termYears:setup.years,type:'linear',months,extraMonthly:extra,startYear,startMonth,tax}),annuity:FC.mortgageSchedule({balance:setup.balance,annualRatePct:setup.ratePct,termYears:setup.years,type:'annuity',months,extraMonthly:extra,startYear,startMonth,tax})};
+    return{gate,withhold:gate.blocked||rulingBlocked,setup,startYear,startMonth,months,mode,specificYear,extra,tax,type,selected:FC.mortgageSchedule({balance:setup.balance,annualRatePct:setup.ratePct,termYears:setup.years,type,months,extraMonthly:extra,startYear,startMonth,tax}),linear:FC.mortgageSchedule({balance:setup.balance,annualRatePct:setup.ratePct,termYears:setup.years,type:'linear',months,extraMonthly:extra,startYear,startMonth,tax}),annuity:FC.mortgageSchedule({balance:setup.balance,annualRatePct:setup.ratePct,termYears:setup.years,type:'annuity',months,extraMonthly:extra,startYear,startMonth,tax})};
   }
-  function renderMortgageSchedule(rows){
+  function renderMortgageSchedule(rows,withhold){
+    const tax=v=>withhold?'Unavailable':fmtSigned(v),net=v=>withhold?'Unavailable':fmt(v);
     const body=$('scheduleBody');if(!body)return;body.innerHTML='';
     if($('scheduleView')?.value==='yearly'){
-      const years={};rows.forEach(r=>{if(!years[r.year])years[r.year]={balance:0,gross:0,principal:0,interest:0,taxReturn:0,net:0,extra:0};const a=years[r.year];a.balance=r.balance;a.gross+=r.gross;a.principal+=r.principal;a.interest+=r.interest;a.taxReturn+=r.taxReturn;a.net+=r.net;a.extra+=r.extra;});Object.entries(years).forEach(([yr,r])=>{const tr=document.createElement('tr');tr.innerHTML=`<td>${yr}</td><td>${fmt(r.balance)}</td><td>${fmt(r.gross)}</td><td>${fmt(r.principal)}</td><td>${fmt(r.interest)}</td><td>${fmtSigned(r.taxReturn)}</td><td>${fmt(r.net)}</td><td>${fmt(r.extra)}</td>`;body.appendChild(tr)});
-    }else rows.forEach(r=>{const tr=document.createElement('tr');tr.innerHTML=`<td>${MONTHS[r.month-1]} ${r.year}</td><td>${fmt(r.balance)}</td><td>${fmt(r.gross)}</td><td>${fmt(r.principal)}</td><td>${fmt(r.interest)}</td><td>${fmtSigned(r.taxReturn)}</td><td>${fmt(r.net)}</td><td>${fmt(r.extra)}</td>`;body.appendChild(tr)});
+      const years={};rows.forEach(r=>{if(!years[r.year])years[r.year]={balance:0,gross:0,principal:0,interest:0,taxReturn:0,net:0,extra:0};const a=years[r.year];a.balance=r.balance;a.gross+=r.gross;a.principal+=r.principal;a.interest+=r.interest;a.taxReturn+=r.taxReturn;a.net+=r.net;a.extra+=r.extra;});Object.entries(years).forEach(([yr,r])=>{const tr=document.createElement('tr');tr.innerHTML=`<td>${yr}</td><td>${fmt(r.balance)}</td><td>${fmt(r.gross)}</td><td>${fmt(r.principal)}</td><td>${fmt(r.interest)}</td><td>${tax(r.taxReturn)}</td><td>${net(r.net)}</td><td>${fmt(r.extra)}</td>`;body.appendChild(tr)});
+    }else rows.forEach(r=>{const tr=document.createElement('tr');tr.innerHTML=`<td>${MONTHS[r.month-1]} ${r.year}</td><td>${fmt(r.balance)}</td><td>${fmt(r.gross)}</td><td>${fmt(r.principal)}</td><td>${fmt(r.interest)}</td><td>${tax(r.taxReturn)}</td><td>${net(r.net)}</td><td>${fmt(r.extra)}</td>`;body.appendChild(tr)});
   }
   function renderMortgageCompare(result){
-    function card(el,x,label,type){if(!el)return;const active=result.type===type;el.className='compare-card selectable'+(active?' active':'');el.setAttribute('aria-pressed',active?'true':'false');el.innerHTML=`<h3>${label}</h3><p class="tag ${active?'selected-tag':''}">${active?'Used in combined plan & schedule':'Click to use this method'}</p><div class="metric"><span>First scheduled payment</span><strong>${fmt(x.firstScheduled)}</strong></div><div class="metric"><span>Gross scheduled paid</span><strong>${fmt(x.totalScheduledPaid)}</strong></div><div class="metric"><span>Gross interest</span><strong>${fmt(x.totalInterest)}</strong></div><div class="metric"><span>Estimated tax benefit</span><strong>${fmtSigned(x.totalTaxBenefit)}</strong></div><div class="metric"><span>Extra repayments</span><strong>${fmt(x.totalExtra)}</strong></div><div class="metric"><span>End balance</span><strong>${fmt(x.balance)}</strong></div>`;}
+    function card(el,x,label,type){if(!el)return;const active=result.type===type;el.className='compare-card selectable'+(active?' active':'');el.setAttribute('aria-pressed',active?'true':'false');el.innerHTML=`<h3>${label}</h3><p class="tag ${active?'selected-tag':''}">${active?'Used in combined plan & schedule':'Click to use this method'}</p><div class="metric"><span>First scheduled payment</span><strong>${fmt(x.firstScheduled)}</strong></div><div class="metric"><span>Gross scheduled paid</span><strong>${fmt(x.totalScheduledPaid)}</strong></div><div class="metric"><span>Gross interest</span><strong>${fmt(x.totalInterest)}</strong></div><div class="metric"><span>Estimated tax benefit</span><strong>${result.withhold?'Unavailable':fmtSigned(x.totalTaxBenefit)}</strong></div><div class="metric"><span>Extra repayments</span><strong>${fmt(x.totalExtra)}</strong></div><div class="metric"><span>End balance</span><strong>${fmt(x.balance)}</strong></div>`;}
     card($('linearCompare'),result.linear,'Linear mortgage','linear');card($('annuityCompare'),result.annuity,'Annuity mortgage','annuity');
   }
   function updateMortgageReporting(){
     // The main renderer already cleared dependent cards and the schedule on invalid input.
     // Never repopulate them via the reporting horizon using a fallback zero rate.
-    if(window.__DIMP_CANONICAL_RESULT?.available===false)return;
+    if(window.__DIMP_CANONICAL_RESULT?.status==='invalid-input')return;
     const r=mortgageReport();if(!r)return;
     const yearField=$('mortgageReportYearField');if(yearField)yearField.classList.toggle('hidden',r.mode!=='year');
     const start=scheduleDate(r.startYear,r.startMonth,0),end=scheduleDate(r.startYear,r.startMonth,r.months-1),period=`${start.label} – ${end.label}`;
     let box=$('mortgageSummaryPeriod');if(!box&&$('mortgageHorizonControls')){box=document.createElement('div');box.id='mortgageSummaryPeriod';box.className='callout ux-period';$('mortgageHorizonControls').insertAdjacentElement('afterend',box);}
     const modeLabel=r.mode==='mortgage'?'end of mortgage term':r.mode==='year'?`through ${r.specificYear}`:'end of investment plan';
     if(box)box.innerHTML=`<strong>Mortgage summary: ${period} (${modeLabel}).</strong><br><span>This selector changes the Mortgage tab totals and payment schedule only. Your Investment phases and Scenario comparison horizons stay independent.</span>`;
-    $('mGrossInterest').textContent=fmt(r.selected.totalInterest);$('mTaxBenefit').textContent=$('grossIncome')?.dataset.rulingUnavailable==='1'?'unavailable':mortgagePropertyIsNonMain()?'€0':fmtSigned(r.selected.totalTaxBenefit);$('mNetInterest').textContent=$('grossIncome')?.dataset.rulingUnavailable==='1'?'unavailable':fmt(r.selected.totalInterest-(mortgagePropertyIsNonMain()?0:r.selected.totalTaxBenefit));
-    let nonMainLine=$('mortgageNonMainRelief');if(!nonMainLine&&$('mTaxBenefit')){nonMainLine=document.createElement('p');nonMainLine.id='mortgageNonMainRelief';nonMainLine.className='inline';$('mTaxBenefit').closest('.summary-item')?.appendChild(nonMainLine);}if(nonMainLine)nonMainLine.textContent=mortgagePropertyIsNonMain()?'Mortgage-interest deduction: €0. This is not your main home, so there is no deduction in Box 1. The home and this mortgage count in Box 3 (wealth tax) instead.':'';
+    $('mGrossInterest').textContent=fmt(r.selected.totalInterest);$('mTaxBenefit').textContent=r.withhold?'unavailable':r.gate.nonMain?'€0':fmtSigned(r.selected.totalTaxBenefit);$('mNetInterest').textContent=r.withhold?'unavailable':fmt(r.selected.totalInterest-(r.gate.nonMain?0:r.selected.totalTaxBenefit));
+    let nonMainLine=$('mortgageNonMainRelief');if(!nonMainLine&&$('mTaxBenefit')){nonMainLine=document.createElement('p');nonMainLine.id='mortgageNonMainRelief';nonMainLine.className='inline';$('mTaxBenefit').closest('.summary-item')?.appendChild(nonMainLine);}if(nonMainLine)nonMainLine.textContent=r.gate.blocked?r.gate.reason:r.gate.nonMain?'Mortgage-interest deduction: €0. This is not your main home, so there is no deduction in Box 1. The home and this mortgage count in Box 3 (wealth tax) instead.':'';
     const withheld=r.selected?.annualTaxBuckets&&Object.values(r.selected.annualTaxBuckets).some(bucket=>bucket.withheld);
-    let credit=$('box1CreditDisclosure');if(!credit&&$('mTaxBenefit')){credit=document.createElement('p');credit.id='box1CreditDisclosure';credit.className='inline';$('mTaxBenefit').closest('.summary')?.insertAdjacentElement('afterend',credit);}if(credit)credit.textContent=withheld?'Your income after the mortgage deduction is low, so tax credits may cancel much of the tax benefit. We can\'t estimate this reliably. Enter your own deduction rate, or check with a tax adviser.':($('deductionMode')?.value!=='manual'&&!mortgagePropertyIsNonMain()?'Tax credits (heffingskortingen) are not included. With an income between about €30,000 and €78,000, your real tax benefit is usually higher than shown: about 6.4% of your deductions more. Example: €10,000 of deductions can give about €640 more.':'');if(withheld&&$('mTaxBenefit'))$('mTaxBenefit').textContent='unavailable';
+    let credit=$('box1CreditDisclosure');if(!credit&&$('mTaxBenefit')){credit=document.createElement('p');credit.id='box1CreditDisclosure';credit.className='inline';$('mTaxBenefit').closest('.summary')?.insertAdjacentElement('afterend',credit);}if(credit)credit.textContent=withheld?'Your income after the mortgage deduction is low, so tax credits may cancel much of the tax benefit. We can\'t estimate this reliably. Enter your own deduction rate, or check with a tax adviser.':($('deductionMode')?.value!=='manual'&&!r.withhold&&!r.gate.nonMain?'Tax credits (heffingskortingen) are not included. With an income between about €30,000 and €78,000, your real tax benefit is usually higher than shown: about 6.4% of your deductions more. Example: €10,000 of deductions can give about €640 more.':'');if(withheld&&$('mTaxBenefit'))$('mTaxBenefit').textContent='unavailable';
     const gross=$('mGrossInterest')?.closest('.summary-item'),tax=$('mTaxBenefit')?.closest('.summary-item'),net=$('mNetInterest')?.closest('.summary-item'),pay=$('mPayoff')?.closest('.summary-item');
     if(gross?.querySelector('.s'))gross.querySelector('.s').textContent=period;if(tax?.querySelector('.s'))tax.querySelector('.s').textContent=`${period} · annual HRA/EWF/Hillen`;if(net?.querySelector('.s'))net.querySelector('.s').textContent=period;
     if(r.selected.payoffMonthIndex!=null){const p=scheduleDate(r.startYear,r.startMonth,r.selected.payoffMonthIndex);if(pay?.querySelector('.k'))pay.querySelector('.k').textContent='Mortgage payoff';$('mPayoff').textContent=p.label;$('mPayoffSub').textContent='including selected extra repayments';}
     else{if(pay?.querySelector('.k'))pay.querySelector('.k').textContent=`Mortgage status at ${end.label}`;$('mPayoff').textContent='Not yet';$('mPayoffSub').textContent='remaining '+fmt(r.selected.balance);}
-    renderMortgageSchedule(r.selected.rows);renderMortgageCompare(r);
+    renderMortgageSchedule(r.selected.rows,r.withhold);renderMortgageCompare(r);
   }
 
   const BOX1_CREDIT_LINE='Tax credits (heffingskortingen) are not included. With an income between about €30,000 and €78,000, your real tax benefit is usually higher than shown: about 6.4% of your deductions more. Example: €10,000 of deductions can give about €640 more.';
@@ -416,7 +428,7 @@ function bootBrowser(){
     finally{uxRefreshing=false;}
   }
 
-  prepareRound2Controls();prepareAllNumberInputs();
+  prepareRound2Controls();prepareAllNumberInputs();phaseFields.forEach(prepareNumberInput);
   $('grossAnnualIncome')?.addEventListener('input',()=>{
     if(syncingIncome)return;
     const year=Math.round(parseFlexibleNumber($('startYear')?.value)||2026);
@@ -427,7 +439,14 @@ function bootBrowser(){
   for(const type of ['input','change'])document.addEventListener(type,e=>normalizeEntry(e.target),true);
   document.addEventListener('input',e=>{if(isPersistable(e.target))save();refreshUx();});
   document.addEventListener('change',e=>{if(isPersistable(e.target))save();refreshUx();});
-  document.addEventListener('blur',e=>{const el=e.target;if(el?.dataset?.flexNumber!=='1')return;const min=parseFlexibleNumber(el.dataset.flexMin),max=parseFlexibleNumber(el.dataset.flexMax),n=clampFlexibleValue(el.value,min,max);if(n!==null&&String(n)!==el.value){el.value=String(n);el.dispatchEvent(new Event('input',{bubbles:true}));}refreshUx();},true);
+  document.addEventListener('blur',e=>{
+    const el=e.target;
+    if(el?.dataset?.flexNumber!=='1')return;
+    if(el.dataset.field&&!window.InputIntegrity.validateControl(el).valid)return;
+    const min=parseFlexibleNumber(el.dataset.flexMin),max=parseFlexibleNumber(el.dataset.flexMax),n=clampFlexibleValue(el.value,min,max);
+    if(n!==null&&String(n)!==el.value){el.value=String(n);el.dispatchEvent(new Event('input',{bubbles:true}));}
+    refreshUx();
+  },true);
   document.querySelectorAll('.tab[data-tab],.compare-card[data-mort-type]').forEach(el=>el.addEventListener('click',()=>{if(!restoring)save();refreshUx()}));
   $('plannerReset')?.addEventListener('click',()=>{if(window.confirm('Start fresh? This deletes everything this planner saved in this browser and restores the example values.')){safeRemove();window.location.reload();}});
 

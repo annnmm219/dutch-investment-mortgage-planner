@@ -153,7 +153,7 @@ function render(){
   const model=OI.nextEuroOutputModel(canonical);
   window.__DIMP_CANONICAL_NEXT_EURO=canonical;
   $('nextEuroBreakEven').textContent=model.breakEvenValue;
-  $('nextEuroBreakEvenSub').textContent=model.breakEvenSub;
+  $('nextEuroBreakEvenSub').textContent=model.breakEvenSub+' Investment returns can fall below zero. Money paid into a mortgage can be hard to access.';
   $('nextEuroWinner').textContent=model.choiceValue;
   $('nextEuroWinnerSub').textContent=model.choiceSub;
   $('nextEuroDifference').textContent=model.differenceValue;

@@ -115,6 +115,11 @@ function canonicalPlanResult(selectedResult={},beforeBox3Result={},config={}){
     totalInvested:finiteOrNull(selectedResult.invested??beforeBox3Result.invested),
     settledBox3Tax:available?finiteOrNull(selectedResult.box3Tax??selectedResult.totalTax):null,
     unsettledBox3Tax:available?finiteOrNull(selectedResult.unsettledTaxEstimate):null,
+    plannedBox3DebtRepayment:available?finiteOrNull(selectedResult.plannedBox3DebtRepayment):null,
+    totalDebtRepaid:available?finiteOrNull(selectedResult.totalDebtRepaid):null,
+    box3DebtRepaymentShortfall:available?finiteOrNull(selectedResult.box3DebtRepaymentShortfall):null,
+    unusedBox3DebtRepayment:available?finiteOrNull(selectedResult.unusedBox3DebtRepayment):null,
+    externalDebtRepayment:available?finiteOrNull(selectedResult.externalDebtRepayment):null,
     externalBox3Tax:available?finiteOrNull(selectedResult.externalTax):null,
     taxPaidFromPortfolio:available?finiteOrNull(selectedResult.taxPaidFromPortfolio):null,
     taxPaidFromSavings:available?finiteOrNull(selectedResult.taxPaidFromSavings):null,
@@ -160,6 +165,11 @@ function unavailablePlanResult(reason='Complete the required inputs to calculate
       portfolioBeforeBox3:null,portfolioAfterBox3:null,savingsBeforeBox3:null,savingsAfterBox3:null,
       box3DebtBeforeBox3:null,box3DebtAfterBox3:null,netFinancialAssetsBeforeBox3:null,netFinancialAssetsAfterBox3:null,
       comparableWealthBeforeBox3:null,comparableWealthAfterBox3:null,mortgageRemaining:null,totalInvested:null,
+      plannedBox3DebtRepayment:null,
+      totalDebtRepaid:null,
+      box3DebtRepaymentShortfall:null,
+      unusedBox3DebtRepayment:null,
+      externalDebtRepayment:null,
       settledBox3Tax:null,unsettledBox3Tax:null,externalBox3Tax:null,taxPaidFromPortfolio:null,
       taxPaidFromSavings:null,externalCashFlowFutureValue:null,lossCarry:null
     },
@@ -211,6 +221,11 @@ function planExportRows(canonical){
     ['Results','Savings after settled Box 3 (EUR)',formatExportNumber(r.savingsAfterBox3)],
     ['Results','Box 3 debt before Box 3 (EUR)',formatExportNumber(r.box3DebtBeforeBox3)],
     ['Results','Box 3 debt after settled Box 3 (EUR)',formatExportNumber(r.box3DebtAfterBox3)],
+    ['Results','Box 3 debt repayment planned (EUR)',formatExportNumber(r.plannedBox3DebtRepayment)],
+    ['Results','Box 3 debt repaid (EUR)',formatExportNumber(r.totalDebtRepaid)],
+    ['Results','Box 3 debt repayment shortfall (EUR)',formatExportNumber(r.box3DebtRepaymentShortfall)],
+    ['Results','Unused Box 3 repayment budget (EUR)',formatExportNumber(r.unusedBox3DebtRepayment)],
+    ['Results','Box 3 debt repaid externally (EUR)',formatExportNumber(r.externalDebtRepayment)],
     ['Results','Net financial assets before Box 3 (EUR)',formatExportNumber(r.netFinancialAssetsBeforeBox3)],
     ['Results','Net financial assets after settled Box 3 (EUR)',formatExportNumber(r.netFinancialAssetsAfterBox3)],
     ['Results','Comparable wealth before Box 3 (EUR)',formatExportNumber(r.comparableWealthBeforeBox3)],
@@ -565,6 +580,7 @@ function bootBrowser(){
   }
 
   function updateHousehold(model){
+    window.Box3Household?.renderLiquidity?.(model.canonical);
     const h=model.household;
     const value=item=>model.householdAvailable?formatOptionalMoney(item):'Unavailable';
     setText('householdSavingsEnd',value(h.savings));

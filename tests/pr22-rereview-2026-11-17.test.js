@@ -100,7 +100,9 @@ test('T3-1 January main-home purchase keeps the pre-purchase savings on 1 Januar
   });
   assert.equal(run.valid,true,run.reason||'');
   assert.equal(run.A.box3Years[2026].jan1Savings,150000);
-  close(run.A.box3,417.68,1,'T3-1');
+  close(run.A.box3Years[2026].notionalTax,417.68,1,'T3-1 deemed tax');
+  assert.equal(run.A.box3Years[2026].method,'actual-return rebuttal');
+  assert.equal(run.A.box3,0,'The complete calendar year has no positive actual return.');
 });
 
 test('T3-2 January main-home sale does not put the proceeds in this year\'s Box 3',()=>{
@@ -129,5 +131,7 @@ test('T3-3 January non-main purchase excludes the new property from this 1 Janua
     buyRent:{price:300000,purchaseCosts:2000,cash:120000,downPayment:100000,monthlyRent:1000,mortgageRatePct:4,mortgageYears:30,mortgageType:'annuity',wozValue:300000}
   });
   assert.equal(run.A.box3Years?.[2026]?.jan1Savings,120000);
-  close(run.A.box3,279.44,1,'T3-3');
+  close(run.A.box3Years[2026].notionalTax,279.44,1,'T3-3 deemed tax');
+  assert.equal(run.A.box3Years[2026].method,'actual-return rebuttal');
+  assert.equal(run.A.box3,0,'The complete calendar year has no positive actual return.');
 });

@@ -99,7 +99,7 @@ test('local advanced and methodology folds replace the global density banner',()
 test('browser save is compact and clearly distinguishes restored data from examples',()=>{
   const source=read('view-density.js');
   assert.equal(UI.HEADER_TRUST_LINE,'Planning estimates only, not financial, tax or mortgage advice. Your financial inputs are calculated and saved locally in your browser.');
-  assert.equal(UI.HEADER_TRUST_DETAILS,'Rules simplified, as of 14 Nov 2026. Your inputs are stored only in this browser (localStorage). They are not sent to us or to anyone else. This site is hosted on GitHub Pages. GitHub records the IP address of every visitor for security. See the GitHub Privacy Statement. "Start fresh" deletes everything this planner saved in this browser.');
+  assert.equal(UI.HEADER_TRUST_DETAILS,'Rules simplified, as of 14 Nov 2026. Your inputs are stored only in this browser (localStorage). They are not sent to us or to anyone else. The downloaded file can run offline. On GitHub Pages, GitHub records the IP address of every visitor for security. See the GitHub Privacy Statement. Other hosts and preview services may log your IP address and page requests under their own privacy policies. "Start fresh" deletes everything this planner saved in this browser.');
   assert.match(source,/Start fresh/);
   assert.match(source,/Previous plan restored/);
   assert.match(source,/Saved in this browser/);
