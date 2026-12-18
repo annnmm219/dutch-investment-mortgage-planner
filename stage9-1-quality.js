@@ -179,6 +179,16 @@ function bootBrowser(){
       const value=(el.type==='checkbox'||el.type==='radio')?(el.checked?'Yes':'No'):(el.selectedOptions?.[0]?.textContent||el.value);
       rows.push([el.closest('.panel')?.id?.replace('tab-','')||'Planner',labelFor(el),value]);
     });
+    const plan=root.__DIMP_CANONICAL_RESULT;
+    if(plan?.available&&!plan.ignored&&plan.yearBuckets?.length){
+      const first=plan.yearBuckets[0],lastSettled=plan.yearBuckets.findLast(b=>b.settled);
+      const opening=plan.assumptions.startMonth===1||$('assumePlanStartAsJan1')?.checked;
+      rows.push(['Investment','1 January balance source',opening?'Plan-start balances':'Historical balances'],
+        ['Investment','1 January investments used (EUR)',csvAmount(first.jan1Portfolio)],
+        ['Investment','1 January savings used (EUR)',csvAmount(first.jan1Savings)],
+        ['Investment','1 January debt used (EUR)',csvAmount(first.jan1Debt)],
+        ['Investment','Box 3 settled through',lastSettled?'December '+lastSettled.year:'No year settled']);
+    }
     const gate=root.PurchaseCosts?.getBox1Gate?.();
     if(gate?.blocked||gate?.nonMain)rows.push(['Mortgage','Box 1 treatment',gate.blocked?gate.reason:'Non-main home. No mortgage relief or eigenwoningforfait.']);
     if($('mortgageMode')?.value==='purchase'){
@@ -199,6 +209,8 @@ function bootBrowser(){
       }
     }
     rows.push(...(root.Stage91Remediation?.contributionRows?.()||[]));
+    const purchaseAssumptions=$('scenarioPurchaseAssumptions')?.textContent.trim();
+    if(purchaseAssumptions)rows.push(['Scenarios','Purchase assumptions',purchaseAssumptions]);
     const importedProfile=$('scenarioImportedHomeProfile')?.value;
     if($('scenarioSourceImported')?.checked&&importedProfile&&!root.ScenarioCore.isPurchaseMode($('comparisonType').value)){
       rows.push(['Scenarios','Imported mortgage profile',importedProfile]);

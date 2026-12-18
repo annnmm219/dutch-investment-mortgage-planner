@@ -589,7 +589,7 @@ engine.innerHTML=`
         <div class="field"><label for="scenarioPurchaseAppraisedValueNew">Estimated market / appraised value</label><input id="scenarioPurchaseAppraisedValueNew" type="number" min="0" step="1000" required aria-describedby="scenarioAppraisalHelp"><div class="toggle"><input id="scenarioAppraisalAtPriceNew" type="checkbox" checked><label for="scenarioAppraisalAtPriceNew">Use purchase price as estimated value</label></div><p class="inline" id="scenarioAppraisalHelp">Enter a valuation to replace the estimate. Clearing it pauses the funding and NHG checks.</p></div>
         <div class="field"><label for="scenarioTransferTaxModeNew">Transfer-tax treatment</label><select id="scenarioTransferTaxModeNew"><option value="main" selected>Main residence · 2%</option><option value="starter">Starter exemption · verify all conditions</option><option value="other-home">Residential property, not main residence · 8%</option><option value="other-real-estate">Other real estate · 10.4%</option><option value="manual">Manual amount</option></select></div>
         <div class="field hidden" id="scenarioManualTransferTaxFieldNew"><label for="scenarioManualTransferTaxNew">Manual transfer-tax amount</label><input id="scenarioManualTransferTaxNew" type="number" min="0" step="100" value="0"></div>
-        <div class="field"><label for="scenarioPurchaseNhgModeNew">NHG treatment</label><select id="scenarioPurchaseNhgModeNew"><option value="none" selected>No NHG</option><option value="standard">Standard NHG</option><option value="energy">NHG with qualifying energy measures</option></select><p class="inline">The simplified rule check uses this scenario's price, appraisal and mortgage amount.</p></div>
+        <div class="field"><label for="scenarioPurchaseNhgModeNew">NHG treatment</label><select id="scenarioPurchaseNhgModeNew" aria-describedby="scenarioNhgTreatmentHelp"><option value="none" selected>No NHG</option><option value="standard">Standard NHG</option><option value="energy">NHG with qualifying energy measures</option></select><p class="inline" id="scenarioNhgTreatmentHelp"></p></div>
         <div class="field hidden" id="scenarioBindingOfferDateField"><label for="scenarioBindingOfferDateNew">Expected date of the binding mortgage offer (bindend aanbod)</label><input id="scenarioBindingOfferDateNew" type="date"></div>
         <div class="field"><label for="scenarioBuyingWithNew">Buying alone or with someone?</label><select id="scenarioBuyingWithNew"><option value="alone" selected>Buying alone</option><option value="one">With one other person</option><option value="three">Three or more buyers</option></select><p class="inline">Buying with someone else? Each buyer is checked on their own. The starter exemption only covers the part of the home that a starter buys. The price limit is for the whole home, not for each part.</p></div>
         <div class="field hidden" id="scenarioJointManualField"><label for="scenarioJointTransferTaxNew">Transfer tax from your notary, €</label><input id="scenarioJointTransferTaxNew" type="number" min="0" step="100" value=""><p class="inline">We can't work out transfer tax for this purchase yet. Please ask your notary for the amount and enter it here.</p><label id="scenarioJointProfileLabel"><input type="checkbox" id="scenarioJointProfile"> Both buyers live here as fiscal partners and assign the full home result to this income. Enter the qualifying debt share below. Otherwise select Exclude mortgage tax.</label></div>
@@ -630,7 +630,7 @@ startingCard.innerHTML=`<div class="section-head"><div><p class="section-label">
   <div class="field"><label for="scenarioStartSavingsFresh">Savings and cash <span class="scenario-source-tag" data-source-for="scenarioStartSavingsFresh"></span></label><input id="scenarioStartSavingsFresh" type="number" min="0" step="100" placeholder="Enter 0 if none"></div>
   <div class="field"><label for="scenarioStartDebtFresh">Box 3 debt <span class="scenario-source-tag" data-source-for="scenarioStartDebtFresh"></span></label><input id="scenarioStartDebtFresh" type="number" min="0" step="100" placeholder="Enter 0 if none"></div>
   <div class="field"><label for="scenarioBox3ModeFresh">Box 3 treatment <span class="scenario-source-tag" data-source-for="scenarioBox3ModeFresh"></span></label><select id="scenarioBox3ModeFresh"><option value="none">Ignore Box 3 tax</option><option value="current" selected>2026 rules throughout</option><option value="transition" disabled>Transition rules unavailable</option><option value="future" disabled>Future rules unavailable</option></select></div>
-  <div class="field"><label for="scenarioTaxPartnersFresh">Taxpayers / fiscal partners <span class="scenario-source-tag" data-source-for="scenarioTaxPartnersFresh"></span></label><select id="scenarioTaxPartnersFresh"><option value="1" selected>1 person</option><option value="2">2 fiscal partners</option></select></div>
+  <div class="field"><label for="scenarioTaxPartnersFresh">Taxpayers / fiscal partners <span class="scenario-source-tag" data-source-for="scenarioTaxPartnersFresh"></span></label><select id="scenarioTaxPartnersFresh" aria-describedby="scenarioPartnerHelp"><option value="" disabled>Choose for Box 3</option><option value="1" selected>1 person</option><option value="2">2 fiscal partners</option></select><p class="inline hidden" id="scenarioPartnerHelp">Your purchase uses two fiscal partners. Your investment plan uses one taxpayer. Choose which count to use for Box 3 in this comparison.</p></div>
   <div class="field"><label for="scenarioBox3PaySourceFresh">Pay Box 3 tax from <span class="scenario-source-tag" data-source-for="scenarioBox3PaySourceFresh"></span></label><select id="scenarioBox3PaySourceFresh"><option value="savings" selected>Savings / cash</option><option value="portfolio">Investment portfolio</option><option value="external">External cash flow</option></select></div>
   <div class="field"><label for="scenarioSavingsReturnFresh">Expected effective annual savings yield % <span class="scenario-source-tag" data-source-for="scenarioSavingsReturnFresh"></span></label><input id="scenarioSavingsReturnFresh" type="number" min="-10" max="30" step="0.1" value="2"></div>
   <div class="field"><label for="scenarioDebtInterestFresh">Contractual annual Box 3 debt interest % <span class="scenario-source-tag" data-source-for="scenarioDebtInterestFresh"></span></label><input id="scenarioDebtInterestFresh" type="number" min="0" max="30" step="0.1" value="4"></div>
@@ -761,6 +761,12 @@ function purchaseSnapshot(){
 function selectSnapshotCash(mode){
   const copy=purchaseSnapshot();
   if(!copy||scenarioSourceMode!==SC.INPUT_SOURCE_MODES.IMPORTED)return;
+  // Older saved purchases recorded the confirmation only in the joint checkbox.
+  if(copy.fiscalPartners===undefined){
+    copy.fiscalPartners=$('scenarioJointProfile').checked;
+    if(copy.fiscalPartners&&$('scenarioTaxPartnersFresh').value==='1')setScenarioValue('scenarioTaxPartnersFresh','');
+    $('scenarioPurchaseSnapshot').value=JSON.stringify(copy);
+  }
   const key=SC.isPurchaseMode(mode)?'before':'after';
   if(copy.active===key)return;
   const savings=$('scenarioStartSavingsFresh');
@@ -787,6 +793,9 @@ function copyPurchase(p,x){
   const treatment=$('purchaseTransferTaxMode').value;
   const manual=treatment==='manual'||joint;
   const initialFee=p.nhgFee||0;
+  // A paid fee is already in other costs. An unpaid fee needs the scenario's own NHG check.
+  const nhgMode=initialFee||p.occupancy!=='main'?'none':$('purchaseNhgMode').value;
+  if(p.fiscalPartners&&x.box3.taxPartners!==2)setScenarioValue('scenarioTaxPartnersFresh','');
   const costs=p.baseCosts+initialFee;
   const debtShare=x.tax.qualifyingInterestFraction;
   const deductible=$('purchaseDeductFees').checked?(p.deductibleFinancingCosts+initialFee)*debtShare:0;
@@ -794,7 +803,8 @@ function copyPurchase(p,x){
     scenarioBuyPriceNew:p.price,scenarioDpPriceNew:p.price,scenarioDownPaymentNew:p.downPayment,scenarioDownANew:p.downPayment,
     scenarioBuyCostsNew:costs,scenarioDpCostsNew:costs,scenarioDeductibleFinancingCostsNew:deductible,
     scenarioBuyMortgageTypeNew:x.mortgageType,scenarioDpMortgageTypeNew:x.mortgageType,
-    scenarioPurchaseTypeNew:'existing-home',scenarioPurchaseNhgModeNew:'none',scenarioUpfrontCashTreatmentNew:'savings',
+    scenarioPurchaseTypeNew:'existing-home',scenarioPurchaseNhgModeNew:nhgMode,scenarioUpfrontCashTreatmentNew:'savings',
+    scenarioBindingOfferDateNew:'',scenarioNhgNonEnergyCostStackNew:'',scenarioQualifyingEnergySpendNew:nhgMode==='energy'?'':0,
     scenarioPropertyUseNew:p.nonMain?'non-main':'main-residence',
     scenarioBuyingWithNew:buyers,scenarioTransferTaxModeNew:joint?(p.nonMain?'other-home':'main'):p.nonMain&&!manual?'other-home':treatment,
     scenarioBuyerAgeNew:$('purchaseStarterAge').value,scenarioJointTransferTaxNew:joint?p.transferTax:'',
@@ -822,7 +832,7 @@ function copyPurchase(p,x){
   syncOwnerMode();
   $('scenarioPurchaseSnapshot').value=JSON.stringify({
     before:String(p.savings),after:String(p.remainingSavings),active:null,
-    occupancy:p.occupancy,shortfall:p.totalCashShortfall??p.shortfall,initialFee,
+    occupancy:p.occupancy,fiscalPartners:p.fiscalPartners,shortfall:p.totalCashShortfall??p.shortfall,initialFee,
     manual,tax:p.transferTax,price:p.price,transferDate:data.scenarioNotaryTransferDateNew
   });
   selectSnapshotCash($('comparisonType').value);
@@ -834,6 +844,7 @@ function clearImportedPurchase(){
   setPurchaseLoanTerms();
   // Do not leak a previous joint purchase or paid fee into a fresh comparison.
   const defaults={scenarioBuyingWithNew:'alone',scenarioPurchaseTypeNew:'existing-home',
+    scenarioBindingOfferDateNew:'',scenarioNhgNonEnergyCostStackNew:'',scenarioQualifyingEnergySpendNew:0,
     scenarioJointTransferTaxNew:'',scenarioManualTransferTaxNew:0,scenarioBuyerAgeNew:'',
     scenarioNotaryTransferDateNew:'',scenarioGroundRentNotaryNew:'',scenarioGroundRentBoughtOffNew:'no',
     scenarioGroundRentPerpetualNew:'dont-know',scenarioPurchaseAppraisedValueNew:'',
@@ -959,7 +970,12 @@ function visibility(){
   document.querySelectorAll('.scenario-tax-enabled').forEach(el=>el.classList.toggle('hidden',taxTreatment==='none'));
   $('scenarioQuestionNoteNew').textContent=question(mode);
   const copy=purchaseSnapshot();
-  const copyLine=copy?(' Mortgage terms and costs are copied at import.'+(copy.manual?' Check the copied transfer tax if the transaction changes.':'')+(copy.initialFee>0?' Costs already include the paid NHG fee.':'')+(copy.occupancy==='mixed'?' This purchase has mixed occupancy.':'')):'';
+  const paid=copy?.initialFee||0;
+  const feeLabel=paid?`Paid NHG fee of ${fmt(paid)} already included in other costs`:'';
+  const nhg=$('scenarioPurchaseNhgModeNew');
+  nhg.options[0].textContent=paid?`Paid NHG fee · ${fmt(paid)}`:'No NHG';
+  $('scenarioNhgTreatmentHelp').textContent=paid?feeLabel+'. Start blank for a new NHG calculation.':"The simplified rule check uses this scenario's price, appraisal and mortgage amount.";
+  const copyLine=copy?(' Mortgage terms and costs are copied at import.'+(copy.manual?' Check the copied transfer tax if the transaction changes.':'')+(paid?' '+feeLabel+'.':'')+(copy.occupancy==='mixed'?' This purchase has mixed occupancy.':'')):'';
   const note=$('scenarioCashSourceNoteNew');if(note){note.classList.toggle('hidden',!purchaseMode);if(purchaseMode)note.innerHTML=`<strong>Starting savings used by this comparison: ${fmt(Math.max(0,num('scenarioStartSavingsFresh',0)))}</strong><br><span>Transfer tax, NHG and purchase costs are calculated from this scenario. Mortgage-tab purchase inputs are not read after the snapshot is created.${copyLine}</span>${estimateAtPrice.checked?'<br><span>The market value is estimated at the purchase price. Enter a valuation under Scenario purchase rules to check the actual funding gap.</span>':''}`;}
 }
 function card(el,r,lead,valid=true){
@@ -985,14 +1001,14 @@ function renderFunding(x){
     if(erfpacht)erfpacht.textContent='';
     return;
   }
-  const A=funding.A,B=funding.B;
+  const A=funding.A,B=funding.B,paid=purchaseSnapshot()?.initialFee||0;
   $('fundingAHeadNew').textContent=x.strategies?.A?.name||x.A?.name||'Strategy A';
   $('fundingBHeadNew').textContent=B?(x.strategies?.B?.name||x.B?.name||'Strategy B'):'Not applicable';
   const rows=[
     ['Property price','propertyPrice'],
     ['Other purchase and financing costs','baseCosts'],
     ['Transfer tax','transferTaxAmount'],
-    ['NHG fee','nhgFee'],
+    [paid?'Paid NHG fee (already included in entered costs)':'NHG fee','nhgFee'],
     ['Total purchase costs','transactionCosts'],
     ['Total uses','totalUses'],
     ['Mortgage proceeds','mortgageProceeds'],
@@ -1008,7 +1024,13 @@ function renderFunding(x){
   body.innerHTML='';
   rows.forEach(([label,key])=>{
     const tr=document.createElement('tr');
-    const value=(item,key)=>key==='transferTaxAmount'?item?.transferTax?.amount:item?.[key];
+    const value=(item,key)=>{
+      if(key==='transferTaxAmount')return item.transferTax?.amount;
+      // Separate the paid fee in this breakdown without charging it again.
+      if(paid&&key==='baseCosts')return item.baseCosts-paid;
+      if(paid&&key==='nhgFee')return paid;
+      return item[key];
+    };
     const a=A?fmt(value(A,key)):'—',b=B?fmt(value(B,key)):'—';
     const cls=key==='identityDifference'?((Math.abs(Number(A?.[key])||0)<=.005&&Math.abs(Number(B?.[key])||0)<=.005)?'scenario-funding-difference-ok':'scenario-funding-difference-bad'):'';
     tr.innerHTML=`<td>${label}</td><td class="${cls}">${a}</td><td class="${cls}">${b}</td>`;
@@ -1021,7 +1043,12 @@ function renderFunding(x){
   status.innerHTML=valid
     ?`<strong>Sources and uses reconcile.</strong><br><span>Each purchase ledger balances to zero within one cent.${warnings.length?' '+warnings.join(' '):''}</span>`
     :`<strong>Purchase funding is invalid.</strong><br><span>${ledgers.flatMap(item=>item.errors||[]).map(error=>error.message).join(' ')}</span>`;
-  const rule=$('scenarioPurchaseRuleStatusNew');if(rule){rule.classList.toggle('warn',!valid||warnings.length>0);const first=ledgers[0];rule.innerHTML=first?`<strong>Scenario-local 2026 purchase calculation</strong><br>Transfer tax: ${fmt(first.transferTax?.amount||0)} · NHG fee: ${fmt(first.nhgFee||0)} · total purchase costs: ${fmt(first.transactionCosts||0)}.${warnings.length?`<br>${warnings.join('<br>')}`:''}`:'';}
+  const rule=$('scenarioPurchaseRuleStatusNew'),first=ledgers[0];
+  if(rule){
+    rule.classList.toggle('warn',!valid||warnings.length>0);
+    const fee=paid?`${fmt(paid)} already included in other costs`:fmt(first?.nhgFee||0);
+    rule.innerHTML=first?`<strong>Scenario-local 2026 purchase calculation</strong><br>Transfer tax: ${fmt(first.transferTax?.amount||0)} · NHG fee: ${fee} · total purchase costs: ${fmt(first.transactionCosts||0)}.${warnings.length?`<br>${warnings.join('<br>')}`:''}`:'';
+  }
 }
 function budgetStatus(x){
   const input=$('scenarioMonthlyBudgetNew'),el=$('scenarioBudgetStatusNew');
@@ -1135,6 +1162,15 @@ function scenarioInputReport(mode){
   }
   const imported=scenarioSourceMode===SC.INPUT_SOURCE_MODES.IMPORTED;
   const copy=imported?purchaseSnapshot():null;
+  const partners=$('scenarioTaxPartnersFresh');
+  const needsCount=$('scenarioBox3ModeFresh').value==='current'&&!partners.value;
+  partners.classList.toggle('input-invalid',needsCount);
+  partners.setAttribute('aria-invalid',String(needsCount));
+  $('scenarioPartnerHelp').classList.toggle('hidden',!needsCount);
+  if(needsCount){
+    report.valid=false;
+    report.errors.unshift({control:partners,id:partners.id,code:'box3-taxpayers',message:'Choose one taxpayer or two fiscal partners for Box 3 in Starting position.'});
+  }
   if(imported&&profile==='invalid')reason='Correct the original savings or purchase inputs and refresh this snapshot, or choose Start fresh.';
   if(copy&&!purchase&&copy.shortfall>0)reason='This purchase has a funding gap. Correct it in Mortgage and refresh the snapshot before comparing repayments.';
   if(copy&&purchase){
@@ -1149,6 +1185,8 @@ function scenarioInputReport(mode){
     }
     if(copy.initialFee>0&&$('scenarioPurchaseNhgModeNew').value!=='none'){
       reason='This snapshot already includes a paid NHG fee. Start fresh for an independent NHG calculation or keep the imported costs.';
+    }else if(copy.initialFee>num(mode==='buy-rent'?'scenarioBuyCostsNew':'scenarioDpCostsNew')){
+      reason=`Other purchase costs must include the paid NHG fee of ${fmt(copy.initialFee)}. Start blank for a different purchase.`;
     }
   }
   if(reason){report.valid=false;report.errors.unshift({code:'home-profile',message:reason});}
@@ -1196,6 +1234,22 @@ function renderInvalidInputs(mode,report){
   $('scenarioBreakdownBodyNew').innerHTML='';$('sensitivityBodyNew').innerHTML='';$('sensitivitySummaryNew').innerHTML='<strong>Sensitivity unavailable.</strong> Complete the required inputs.';
   renderFunding(canonical);
 }
+function purchaseAssumptions(config){
+  const rules=config.purchaseRules;
+  const paid=purchaseSnapshot()?.initialFee||0;
+  const auto=config.tax.enabled&&config.tax.calculationMode==='box1-2026'&&rules.propertyUse==='main-residence';
+  const items=[
+    config.upfrontCashTreatment==='savings'?'Unused upfront cash stays in savings.':'Unused upfront cash is invested.',
+    auto?`The first-year estimate includes ${fmt(rules.deductibleFinancingCosts)} in deductible financing costs.`:'No financing cost deduction is modelled.'
+  ];
+  if(paid)items.push(`The ${fmt(paid)} paid NHG fee is already included in other costs.`);
+  else if(rules.nhgMode!=='none')items.push('The NHG fee is calculated separately.');
+  if(config.box3.mode==='current')items.push(config.box3.taxPartners===2?'Box 3 uses two fiscal partners.':'Box 3 uses one taxpayer.');
+  const line=document.createElement('p');
+  line.id='scenarioPurchaseAssumptions';
+  line.textContent=items.join(' ');
+  return line;
+}
 function updateEngine(){
   visibility();const mode=$('comparisonType').value;renderReview(mode);if(!scenarioSourceMode){renderInvalidInputs(mode,{valid:false,errors:[{message:'Choose whether to use existing planner data or start fresh.'}]});return;}const report=scenarioInputReport(mode);if(!report.valid){renderInvalidInputs(mode,report);return;}const activeConfig=config();window.__DIMP_ACTIVE_SCENARIO_CONFIG=activeConfig;const x=SC.runScenario(activeConfig),gap=budgetStatus(x),verdict=$('scenarioVerdictNew'),years=clamp(num('scenarioHorizonNew',10),1,40),returnPct=clamp(num('scenarioReturnNew',5),-30,30),canonical=OI.canonicalComparisonResult(x,{mode,years,returnPct,budgetGap:gap}),model=OI.comparisonOutputModel(canonical),A=canonical.strategies.A,B=canonical.strategies.B;renderFunding(canonical);
   window.__DIMP_CANONICAL_COMPARISON=canonical;
@@ -1204,6 +1258,7 @@ function updateEngine(){
   if(!canonical.valid){card($('strategyAResultNew'),A,false,false);card($('strategyBResultNew'),B,false,false);verdict.classList.add('invalid');verdict.innerHTML=`<strong>${model.title}</strong><span> ${model.detail}</span>`;$('scenarioBreakdownBodyNew').innerHTML='';$('sensitivityBodyNew').innerHTML='';$('sensitivitySummaryNew').innerHTML='<strong>Sensitivity unavailable.</strong> Resolve the comparison inputs first.';return;}
   verdict.classList.remove('invalid');card($('strategyAResultNew'),A,canonical.outcome==='A',true);card($('strategyBResultNew'),B,canonical.outcome==='B',true);
   verdict.innerHTML=`<strong>${model.title}</strong><span> ${model.detail}</span>${canonical.note?`<small class="${mode==='mortgage-invest'?'scenario-payoff-note':''}">${canonical.note}</small>`:''}${gap>.01?`<small class="scenario-budget-warning">Starting housing-cost warning: the higher strategy exceeds your comfortable limit by ${fmt(gap)}.</small>`:''}`;
+  if(SC.isPurchaseMode(mode))verdict.appendChild(purchaseAssumptions(activeConfig));
   if(!SC.isPurchaseMode(mode)&&scenarioSourceMode===SC.INPUT_SOURCE_MODES.IMPORTED&&['non-main','unconfirmed'].includes($('scenarioImportedHomeProfile').value)){
     const scope=document.createElement('small');
     scope.className='scenario-payoff-note';

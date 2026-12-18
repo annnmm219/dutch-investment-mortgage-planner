@@ -49,6 +49,12 @@ try{
   await page.goto(`http://127.0.0.1:${server.address().port}/`,{waitUntil:'domcontentloaded'});await page.evaluate(()=>localStorage.clear());await page.reload({waitUntil:'domcontentloaded'});await page.waitForFunction(()=>window.Stage91Quality&&document.getElementById('scenarioSourceImported'));
   await methodState('focused-after-reload-before-planner');await enterPlanner();await page.locator('.tab[data-tab="scenarios"]').click();await set('comparisonType','mortgage-invest');await methodState('focused-before-import');await page.locator('#scenarioSourceImported').check();await settle();await methodState('focused-after-import');await enterOwned();await methodState('focused-after-owned');let imported=await snapshot();assert.equal(imported.canonical.valid,true,`Imported invalid: ${imported.canonical.reason||''}`);assert.equal(imported.method,'linear');assert.equal(imported.cfg.mortgageType,'linear');
   await page.reload({waitUntil:'domcontentloaded'});await page.waitForFunction(()=>window.__DIMP_CANONICAL_COMPARISON?.valid===true);await settle();await page.locator('.tab[data-tab="scenarios"]').click();await page.locator('#scenarioRefreshImport').click();await settle();await enterOwned();imported=await snapshot();assert.equal(imported.method,'linear');assert.equal(imported.cfg.mortgageType,'linear');
+  assert.deepEqual(imported.cfg.commonInvestmentSchedule?.phases.map(p=>[p.months,p.monthlyInvest,p.annualBonus]),[[D.horizon*12,D.monthly,0]],`Focused: import must retain the deposit schedule`);
+  const scheduled=imported;
+  await set('scenarioCommonMonthlyInvestmentFresh',D.monthly);
+  imported=await snapshot();
+  assert.deepEqual(imported.canonical,scheduled.canonical,'Fixed override must match an equal-length phase');
+  assert.deepEqual(imported.ledgers,scheduled.ledgers,'Fixed override changed the ledger');
   const importedValues=await activeValues();
   await page.locator('#scenarioSourceFresh').check();await settle();await enterFresh();await enterOwned();const fresh=await snapshot();const freshValues=await activeValues();
   assert.equal(fresh.canonical.valid,true,`Fresh invalid: ${fresh.canonical.reason||''}`);assert.deepEqual(fresh.cfg,imported.cfg,'Focused config parity failed');assert.deepEqual(fresh.canonical,imported.canonical,'Focused canonical parity failed');assert.deepEqual(fresh.ledgers,imported.ledgers,'Focused ledger parity failed');

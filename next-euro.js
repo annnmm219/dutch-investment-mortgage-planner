@@ -97,8 +97,28 @@ const pct=v=>(Number(v)||0).toLocaleString('nl-NL',{minimumFractionDigits:2,maxi
 const panel=$('tab-scenarios'),engine=$('decisionEngine');if(!panel||!engine||$('nextEuroCard'))return;
 
 const card=document.createElement('div');card.className='card';card.id='nextEuroCard';
-card.innerHTML=`<div class="section-head"><div><p class="section-label">R5 · Next €</p><p class="section-note">Given one additional monthly amount, what effective annual investment return is required to match extra mortgage repayment after the selected mortgage tax and Box 3 assumptions?</p></div></div><div class="grid3"><div class="field"><label for="nextEuroAmount">Extra amount per month</label><input id="nextEuroAmount" type="number" min="1" step="50" value="500"></div><div class="field"><label for="nextEuroYears">Decision horizon, years</label><input id="nextEuroYears" type="number" min="1" max="40" step="1" value="10"></div><div class="field"><label for="nextEuroReturn">Your assumed effective annual return %</label><input id="nextEuroReturn" type="number" min="-30" max="30" step="0.5" value="5"></div></div><div class="summary next-euro-summary"><div class="summary-item accent"><p class="k">Break-even effective annual return</p><p class="v" id="nextEuroBreakEven">—</p><p class="s" id="nextEuroBreakEvenSub">—</p></div><div class="summary-item"><p class="k">Ends higher in this model at your return</p><p class="v" id="nextEuroWinner">—</p><p class="s" id="nextEuroWinnerSub">—</p></div><div class="summary-item"><p class="k">Modeled final difference</p><p class="v" id="nextEuroDifference">—</p><p class="s">same amount and horizon</p></div></div><p class="result-disclaimer" id="nextEuroResultDisclaimer">Estimate based on your assumptions and simplified 2026 rules. Not a recommendation or a tax calculation.</p><p class="section-note" id="nextEuroRiskStub">Returns can fall short of this rate; an extra repayment is more certain. <button type="button" class="info-button" id="nextEuroRiskInfo" aria-expanded="false" aria-controls="nextEuroRiskPanel" aria-label="More about the break-even rate">ⓘ</button><span id="nextEuroRiskPanel" class="info-panel" role="region" aria-labelledby="nextEuroRiskInfo">Not a risk-adjusted hurdle. Extra mortgage repayment is comparatively certain. Investment returns can be volatile and may underperform this break-even percentage over the selected period.</span></p><p class="subsection-copy">Quick amounts: €250 / €500 / €1,000 per month</p><div class="table-wrap next-euro-table-wrap"><table class="next-euro-table"><thead><tr><th>Extra per month</th><th>Break-even effective annual return</th><th>Higher modeled wealth at your return</th><th>Difference</th></tr></thead><tbody id="nextEuroQuickBody"></tbody></table></div>`;
+card.innerHTML=`<div class="section-head"><div><p class="section-label">R5 · Next €</p><p class="section-note">Given one additional monthly amount, what effective annual investment return is required to match extra mortgage repayment after the selected mortgage tax and Box 3 assumptions?</p></div></div><div class="grid3"><div class="field"><label for="nextEuroAmount">Extra amount per month</label><input id="nextEuroAmount" type="number" min="0" step="50" value="500"></div><div class="field"><label for="nextEuroYears">Decision horizon, years</label><input id="nextEuroYears" type="number" min="1" max="40" step="1" value="10"></div><div class="field"><label for="nextEuroReturn">Your assumed effective annual return %</label><input id="nextEuroReturn" type="number" min="-30" max="30" step="0.5" value="5"></div></div><div class="summary next-euro-summary"><div class="summary-item accent"><p class="k">Break-even effective annual return</p><p class="v" id="nextEuroBreakEven">—</p><p class="s" id="nextEuroBreakEvenSub">—</p></div><div class="summary-item"><p class="k">Ends higher in this model at your return</p><p class="v" id="nextEuroWinner">—</p><p class="s" id="nextEuroWinnerSub">—</p></div><div class="summary-item"><p class="k">Modeled final difference</p><p class="v" id="nextEuroDifference">—</p><p class="s">same amount and horizon</p></div></div><p class="result-disclaimer" id="nextEuroResultDisclaimer">Estimate based on your assumptions and simplified 2026 rules. Not a recommendation or a tax calculation.</p><p class="section-note" id="nextEuroRiskStub">Returns can fall short of this rate; an extra repayment is more certain. <button type="button" class="info-button" id="nextEuroRiskInfo" aria-expanded="false" aria-controls="nextEuroRiskPanel" aria-label="More about the break-even rate">ⓘ</button><span id="nextEuroRiskPanel" class="info-panel" role="region" aria-labelledby="nextEuroRiskInfo">Not a risk-adjusted hurdle. Extra mortgage repayment is comparatively certain. Investment returns can be volatile and may underperform this break-even percentage over the selected period.</span></p><p class="subsection-copy">Quick amounts: €250 / €500 / €1,000 per month</p><div class="table-wrap next-euro-table-wrap"><table class="next-euro-table"><thead><tr><th>Extra per month</th><th>Break-even effective annual return</th><th>Higher modeled wealth at your return</th><th>Difference</th></tr></thead><tbody id="nextEuroQuickBody"></tbody></table></div>`;
 const resultCard=engine.querySelector('.card:nth-of-type(3)');if(resultCard)resultCard.insertAdjacentElement('afterend',card);else engine.appendChild(card);
+card.querySelector('.grid3').insertAdjacentHTML('beforebegin',`
+  <div class="toggle"><input type="checkbox" id="nextEuroSeparate" aria-describedby="nextEuroLinkNote">
+    <label for="nextEuroSeparate">Compare a different amount, period or return</label></div>
+  <p class="inline" id="nextEuroLinkNote" role="status"></p>`);
+const separate=$('nextEuroSeparate');
+const linkedFields={
+  nextEuroAmount:'scenarioExtraMonthlyNew',
+  nextEuroYears:'scenarioHorizonNew',
+  nextEuroReturn:'scenarioReturnNew'
+};
+function syncComparisonInputs(){
+  if(!separate.checked){
+    for(const [id,source] of Object.entries(linkedFields))$(id).value=$(source).value;
+  }
+  const customTax=['nextEuroHraTreatment','nextEuroBox3Treatment'].some(id=>$(id)&&$(id).value!=='planner');
+  $('nextEuroLinkNote').textContent=(separate.checked
+    ?'This comparison uses separate values. Clear the checkbox to use the main amount, period and return again.'
+    :'Amount, period and return follow the main comparison. Editing them here starts a separate comparison.')
+    +(customTax?' This panel also uses custom tax settings.':'');
+}
 const style=document.createElement('style');style.textContent='.next-euro-summary{grid-template-columns:repeat(3,minmax(0,1fr))}.next-euro-table-wrap{margin-top:12px;max-height:280px}.next-euro-table{min-width:620px}.next-euro-risk{margin-top:12px}@media(max-width:800px){.next-euro-summary{grid-template-columns:1fr}}';document.head.appendChild(style);
 
 const rangeReport=document.createElement('div');
@@ -127,6 +147,7 @@ function renderRanges(ranges){
 
 let lastAnalysisKey=null;
 function render(){
+  syncComparisonInputs();
   const config=window.__DIMP_ACTIVE_SCENARIO_CONFIG;
   const comparison=window.__DIMP_CANONICAL_COMPARISON;
   const report=II.validateIds(['nextEuroAmount','nextEuroYears','nextEuroReturn']);
@@ -179,8 +200,15 @@ function queueRender(){
   });
 }
 
-card.addEventListener('input',queueRender);
-card.addEventListener('change',queueRender);
+function handleEdit(event){
+  // Restore and refresh events also touch these controls. Only edits by
+  // the user should turn a linked calculation into a separate one.
+  const source=linkedFields[event.target.id];
+  if(event.isTrusted&&source&&event.target.value!==$(source).value)separate.checked=true;
+  queueRender();
+}
+card.addEventListener('input',handleEdit);
+card.addEventListener('change',handleEdit);
 engine.addEventListener('scenario-result-updated',queueRender);
 queueRender();
 })();}

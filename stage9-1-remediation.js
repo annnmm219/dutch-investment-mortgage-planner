@@ -241,7 +241,8 @@ function installCorePatches(){
         resolved.box3.firstJan1Savings=resolved.box3.savings;
         resolved.box3.firstJan1Debt=resolved.box3.debt;
       }
-      resolved.stage91MissingDebtFallback=!fallbackValid;
+      // Only a positive repayment budget can generate money to redirect.
+      resolved.stage91MissingDebtFallback=resolved.box3.debtMonthlyRepayment>0&&!fallbackValid;
       resolved.purchaseRules={...(resolved.purchaseRules||{}),qualifyingEnergyExpenditure:nonNegative(n('scenarioQualifyingEnergySpendNew')),hraRemainingMonths:n('scenarioPurchaseHraYearsNew')==null?null:Math.round(nonNegative(n('scenarioPurchaseHraYearsNew'))*12),qualifyingInterestFraction:n('scenarioPurchaseQualifyingDebtPctNew')==null?null:FC.clamp(n('scenarioPurchaseQualifyingDebtPctNew')/100,0,1)};
     }else{
       if(args.sourceMode==='imported'&&rawSource.commonInvestmentSchedule!=null){
@@ -286,7 +287,7 @@ function installCorePatches(){
   SC.runScenario=function(config={}){
     const c=clone(config),rules=c.purchaseRules||{};
     if(c.commonInvestmentSchedule!=null&&!validSchedule(c.commonInvestmentSchedule))return invalidScenario('Refresh the imported investment phases or enter a fixed monthly contribution.',c.mode);
-    if(c.stage91MissingDebtFallback)return invalidScenario('Comparison unavailable: choose where the Box 3 debt repayment budget goes after the debt is repaid.',c.mode);
+    if(c.stage91MissingDebtFallback)return invalidScenario('Choose where the Box 3 debt repayment budget goes after the debt is repaid.',c.mode);
     if(isPurchase(c.mode)&&!isNonMain(rules)){
       if(rules.hraRemainingMonths==null||!Number.isFinite(Number(rules.hraRemainingMonths)))return invalidScenario('Comparison unavailable: enter the remaining mortgage-interest deduction years for the planned purchase.',c.mode);
       if(rules.qualifyingInterestFraction==null||!Number.isFinite(Number(rules.qualifyingInterestFraction)))return invalidScenario('Comparison unavailable: enter the percentage of the planned mortgage debt that qualifies for Box 1 mortgage-interest deduction.',c.mode);
@@ -331,7 +332,7 @@ function browserBoot(){
       <p class="inline" id="scenarioInvestmentHelp"></p>
       <p class="stage91-source scenario-source-tag" data-source-for="scenarioCommonMonthlyInvestmentFresh">Choose a Scenario source</p>
     </div>
-    <div class="field"><label for="scenarioDebtFallbackFresh">After Box 3 debt payoff, redirect the monthly debt budget to</label><select id="scenarioDebtFallbackFresh" required><option value="">Choose destination</option><option value="invest">Investments</option><option value="savings">Savings / cash</option><option value="consume">Stop allocating / spending</option></select><p class="inline">Imported from the Investing plan or chosen here. Scenarios and Next € use the same destination.</p><p class="stage91-source scenario-source-tag" data-source-for="scenarioDebtFallbackFresh">Choose a Scenario source</p></div>`;
+    <div class="field"><label for="scenarioDebtFallbackFresh">After Box 3 debt payoff, redirect the monthly debt budget to</label><select id="scenarioDebtFallbackFresh" aria-describedby="scenarioDebtFallbackHelp"><option value="">No monthly repayment</option><option value="invest">Investments</option><option value="savings">Savings / cash</option><option value="consume">Stop allocating / spending</option></select><p class="inline" id="scenarioDebtFallbackHelp"></p><p class="stage91-source scenario-source-tag" data-source-for="scenarioDebtFallbackFresh">Choose a Scenario source</p></div>`;
     starting.appendChild(block);
   }
 
@@ -368,6 +369,17 @@ function browserBoot(){
     return validSchedule(schedule)?schedule:null;
   }
   function setTag(id,text){const t=document.querySelector(`[data-source-for="${id}"]`);if(t)t.textContent=text;}
+  function depositSummary(schedule){
+    const month=Number($('scenarioStartMonthFresh').value),year=Number($('scenarioStartYearFresh').value);
+    const years=Number($('scenarioHorizonNew').value);
+    if(!Number.isInteger(years)||years<1||years>40||!Number.isInteger(year)||year<2020||year>2100||!month)return '';
+    const flows=scheduledContributions(schedule,month,years*12);
+    const count=flows.filter(value=>value>0).length;
+    if(!count)return 'No investment deposits during this comparison. ';
+    const last=month-1+flows.findLastIndex(value=>value>0);
+    const end=$('bonusMonth').options[last%12].textContent+' '+(year+Math.floor(last/12));
+    return count===1?`One deposit in ${end}. `:`${count} deposits through ${end}. `;
+  }
   function showContributions(){
     const display=$('scenarioInvestmentPhases'),help=$('scenarioInvestmentHelp');
     const fixed=Boolean(common.value.trim());
@@ -377,7 +389,7 @@ function browserBoot(){
     common.required=!importedSchedule;
     common.dataset.optional=String(Boolean(importedSchedule));
     common.placeholder=importedSchedule?'Leave blank to use phases':'Enter amount';
-    common.labels[0].textContent=importedSchedule?'Replace phases with a fixed monthly amount (optional)':'Common monthly investment contribution';
+    common.labels[0].textContent=importedSchedule?'Replace phases with a fixed monthly amount for the whole comparison (optional)':'Common monthly investment contribution';
     if(useSchedule){
       const title=document.createElement('strong');
       title.textContent='Investment deposits in both strategies';
@@ -390,25 +402,32 @@ function browserBoot(){
         display.append(line);
         start=end+1;
       }
-      help.textContent='Deposits start with the comparison and stop after the last phase. Only the invested share of each bonus is included. Mortgage overpayments are separate.';
+      help.textContent=depositSummary(importedSchedule)+'Deposits stop after the last phase. Enter a fixed amount to invest every month for the whole comparison without bonuses. Mortgage overpayments are separate.';
       setTag(common.id,'Imported snapshot');
     }else{
-      help.textContent='Both strategies invest this amount every month for the whole comparison, without annual bonuses.'+(importedSchedule?' Clear it to use the imported phases again.':'');
+      const missingSchedule=fixed&&!importedSchedule&&$('scenarioSourceImported').checked;
+      help.textContent='Both strategies invest this amount every month for the whole comparison, without annual bonuses.'
+        +(importedSchedule?' Clear it to use the imported phases again.':'')
+        +(missingSchedule?' This snapshot has no contribution end date. Check your Investment phases and refresh the import to use their end date.':'');
       if(importedSchedule)setTag(common.id,'Fixed amount entered here');
     }
   }
-  for(const event of ['input','change'])common.addEventListener(event,()=>{
-    if(!importedSchedule)setTag(common.id,'Entered here');
-    showContributions();
-  });
+  for(const event of ['input','change']){
+    common.addEventListener(event,()=>{
+      if(!importedSchedule)setTag(common.id,'Entered here');
+      showContributions();
+    });
+    for(const id of ['scenarioStartMonthFresh','scenarioStartYearFresh','scenarioHorizonNew']){
+      $(id).addEventListener(event,showContributions);
+    }
+  }
 
   function refreshStage91Imported(){
-    const schedule=readInvestmentSchedule(),fallback=$('scenarioDebtFallbackFresh');
-    // Keep an ordinary single flat contribution equivalent to the Fresh input.
-    const flat=schedule?.phases.length===1&&schedule.phases[0].annualBonus===0;
-    importedSchedule=flat?null:schedule;
-    common.value=flat?String(schedule.phases[0].monthlyInvest):'';
-    setTag(common.id,schedule?'Imported snapshot':'Correct the phase inputs and refresh, or enter an independent amount.');
+    const fallback=$('scenarioDebtFallbackFresh');
+    // Even a single flat phase has an end date. Only a fixed override spans the full comparison.
+    importedSchedule=readInvestmentSchedule();
+    common.value='';
+    setTag(common.id,importedSchedule?'Imported snapshot':'Correct the phase inputs and refresh, or enter an independent amount.');
     showContributions();
     if(fallback){const v=$('box3DebtFallbackDestination')?.value;fallback.value=['invest','savings','consume'].includes(v)?v:'';setTag(fallback.id,'Imported snapshot');}
     const useOpeningBalances=$('startMonth')?.value==='1'||$('assumePlanStartAsJan1')?.checked;
@@ -423,7 +442,18 @@ function browserBoot(){
     });
   }
   function resetStage91Fresh(){importedSchedule=null;common.value='';showContributions();const fallback=$('scenarioDebtFallbackFresh');if(fallback)fallback.value='';['scenarioPurchaseQualifyingDebtPctNew','scenarioPurchaseHraYearsNew'].forEach(id=>{if($(id))$(id).value='';});if($('scenarioQualifyingEnergySpendNew'))$('scenarioQualifyingEnergySpendNew').value='0';setTag('scenarioCommonMonthlyInvestmentFresh','Entered here');setTag('scenarioDebtFallbackFresh','Entered here');}
-  function syncRequirements(){syncSettlementNotes();const mode=$('comparisonType')?.value,purchase=isPurchase(mode),transfer=$('scenarioTransferTaxModeNew')?.value,nonMain=['other-home','other-real-estate'].includes(transfer)||(transfer==='starter'&&$('scenarioStarterMainResidenceNew')?.checked===false),q=$('scenarioPurchaseQualifyingDebtPctNew'),y=$('scenarioPurchaseHraYearsNew'),e=$('scenarioQualifyingEnergySpendNew'),energy=$('scenarioPurchaseNhgModeNew')?.value==='energy';[q,y].forEach(el=>{if(!el)return;el.required=purchase&&!nonMain;el.disabled=!purchase||nonMain;if(nonMain)el.value='0';});if(e){e.required=purchase&&energy;e.disabled=!purchase||!energy;if(e.disabled)e.value='0';}}
+  function syncRequirements(){
+    syncSettlementNotes();
+    const fallback=$('scenarioDebtFallbackFresh');
+    if(fallback){
+      const active=Number($('scenarioDebtRepaymentFresh')?.value)>0;
+      fallback.required=active;
+      fallback.options[0].textContent=active?'Choose destination':'No monthly repayment';
+      $('scenarioDebtFallbackHelp').textContent=active
+        ?'Choose where unused monthly repayments go in Scenarios and Next €.'
+        :'Optional. This setting has no effect without a monthly repayment.';
+    }
+    const mode=$('comparisonType')?.value,purchase=isPurchase(mode),transfer=$('scenarioTransferTaxModeNew')?.value,nonMain=['other-home','other-real-estate'].includes(transfer)||(transfer==='starter'&&$('scenarioStarterMainResidenceNew')?.checked===false),q=$('scenarioPurchaseQualifyingDebtPctNew'),y=$('scenarioPurchaseHraYearsNew'),e=$('scenarioQualifyingEnergySpendNew'),energy=$('scenarioPurchaseNhgModeNew')?.value==='energy';[q,y].forEach(el=>{if(!el)return;el.required=purchase&&!nonMain;el.disabled=!purchase||nonMain;if(nonMain)el.value='0';});if(e){e.required=purchase&&energy;e.disabled=!purchase||!energy;if(e.disabled)e.value='0';}}
 
   function captureControls(){const values={};document.querySelectorAll('#tab-scenarios input,#tab-scenarios select').forEach(el=>{if(!el.id&&el.name!=='scenarioDataSource')return;const key=el.id||`name:${el.name}:${el.value}`;values[key]=(el.type==='checkbox'||el.type==='radio')?{kind:'checked',value:Boolean(el.checked)}:{kind:'value',value:String(el.value??'')};});const provenance={};document.querySelectorAll('.scenario-source-tag[data-source-for]').forEach(t=>provenance[t.dataset.sourceFor]=t.textContent||'');return{version:2,importedSchedule,sourceMode:document.querySelector('input[name="scenarioDataSource"]:checked')?.value||null,values,provenance,activeConfig:root.__DIMP_ACTIVE_SCENARIO_CONFIG?clone(root.__DIMP_ACTIVE_SCENARIO_CONFIG):null,canonical:root.__DIMP_CANONICAL_COMPARISON?clone(root.__DIMP_CANONICAL_COMPARISON):null,savedAt:new Date().toISOString()};}
   function saveSnapshot(){if(restoring||!document.querySelector('input[name="scenarioDataSource"]:checked'))return;try{localStorage.setItem(SNAPSHOT_KEY,JSON.stringify(captureControls()));}catch(_){}}
@@ -435,6 +465,15 @@ function browserBoot(){
     });
     // Retain the payment convention used when older comparisons were saved.
     if(!payload.values?.scenarioPurchaseSnapshot)$('scenarioPurchaseSnapshot').value='';
+    // Older comparisons saved these fields independently, including the
+    // untouched defaults. Retain a custom comparison if its values differ.
+    if(!payload.values?.nextEuroSeparate){
+      $('nextEuroSeparate').checked=[['nextEuroAmount','scenarioExtraMonthlyNew'],['nextEuroYears','scenarioHorizonNew'],['nextEuroReturn','scenarioReturnNew']]
+        .some(([id,source])=>{
+          const value=payload.values?.[id]?.value;
+          return value!=null&&value!==$(id).defaultValue&&value!==payload.values?.[source]?.value;
+        });
+    }
     const policy=$('scenarioBudgetPolicy');
     if(policy&&!payload.values?.scenarioBudgetPolicy)policy.value=payload.version===1?'variable':'fixed';
     Object.entries(payload?.values||{}).forEach(([key,entry])=>{let el=null;if(key.startsWith('name:')){const [,name,value]=key.split(':');el=document.querySelector(`input[name="${name}"][value="${value}"]`);}else el=$(key);if(!el||!entry)return;if(entry.kind==='checked')el.checked=Boolean(entry.value);else el.value=String(entry.value??'');});Object.entries(payload?.provenance||{}).forEach(([id,text])=>setTag(id,text));}

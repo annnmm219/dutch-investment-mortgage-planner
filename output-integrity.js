@@ -426,7 +426,11 @@ function canonicalNextEuroResult(analysis={}){
   const selected=analysis.selected||{};
   const difference=finiteOrNull(analysis.difference??selected.difference);
   const leader=selected.leader||analysis.leader||(difference===null?'unavailable':Math.abs(difference)<1?'tie':difference>0?'invest':'repay');
-  const valid=analysis.main?.valid!==false&&difference!==null&&!['unavailable',null,undefined].includes(leader);
+  const amount=finiteOrNull(analysis.amount??analysis.extraMonthly);
+  // With no extra payment the two strategies coincide. Only the search
+  // for a unique break-even rate is undefined.
+  const noExtra=amount===0&&analysis.main?.reason==='no-extra'&&difference===0&&leader==='tie';
+  const valid=noExtra||(analysis.main?.valid!==false&&difference!==null&&!['unavailable',null,undefined].includes(leader));
   const range=valid&&Array.isArray(analysis.main?.range)?analysis.main.range:[];
   const breakEvenReturns=valid&&Array.isArray(analysis.main?.breakEvens)?analysis.main.breakEvens:[];
   const leaderRanges=valid&&Array.isArray(analysis.main?.leaderRanges)?analysis.main.leaderRanges:[];
@@ -448,11 +452,11 @@ function canonicalNextEuroResult(analysis={}){
     kind:CANONICAL_KINDS.nextEuro,
     valid,
     reason:String(analysis.main?.reason||selected.reason||'The comparison is unavailable for the entered assumptions.'),
-    amount:finiteOrNull(analysis.amount??analysis.extraMonthly),
+    amount,
     years:finiteOrNull(analysis.years),
     assumedReturnPct:finiteOrNull(analysis.assumedReturnPct??analysis.selectedReturnPct),
     breakEvenReturnPct:valid?finiteOrNull(analysis.main?.breakEven):null,
-    breakEvenStatus:!valid?'invalid':breakEvenReturns.length>1?'multiple':analysis.main?.breakEven==null?'outside-range':'found',
+    breakEvenStatus:!valid?'invalid':noExtra?'not-applicable':breakEvenReturns.length>1?'multiple':analysis.main?.breakEven==null?'outside-range':'found',
     range,
     breakEvenReturns,
     leaderRanges,
@@ -485,7 +489,10 @@ function nextEuroOutputModel(canonical){
   assertKind(canonical,CANONICAL_KINDS.nextEuro,'nextEuroOutputModel');
   const choice=canonical.outcome==='invest'?'Invest':canonical.outcome==='repay'?'Repay mortgage':canonical.outcome==='tie'?'Modeled tie':'Unavailable';
   let breakEvenValue='Unavailable',breakEvenSub=canonical.reason;
-  if(canonical.breakEvenStatus==='found'){
+  if(canonical.breakEvenStatus==='not-applicable'){
+    breakEvenValue='Not applicable';
+    breakEvenSub='With €0 extra each month, both strategies end level at every return.';
+  }else if(canonical.breakEvenStatus==='found'){
     breakEvenValue=formatPercent(canonical.breakEvenReturnPct);
     breakEvenSub='Effective annual investment return under the selected tax and mortgage assumptions.';
   }else if(canonical.breakEvenStatus==='multiple'){

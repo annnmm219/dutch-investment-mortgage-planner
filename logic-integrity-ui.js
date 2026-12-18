@@ -302,6 +302,7 @@ function setHistoricalSnapshotVisibility(ids,applicable){
     const field=document.getElementById(id);
     if(!field)return;
     field.closest('.field')?.classList.toggle('hidden',!applicable);
+    field.readOnly=!applicable;
     field.toggleAttribute('data-inactive-historical-snapshot',!applicable);
   });
 }
@@ -309,8 +310,10 @@ function setHistoricalSnapshotVisibility(ids,applicable){
 function syncHistoricalSnapshots(){
   const get=id=>document.getElementById(id);
   const useHistory=get('box3Mode')?.value==='current'&&readNumber('startMonth',1)>1;
-  setHistoricalSnapshotVisibility(HISTORICAL_BALANCES.map(asset=>`firstJan1${asset}`),useHistory);
-  get('assumePlanStartAsJan1')?.toggleAttribute('data-inactive-historical-snapshot',!useHistory);
+  const override=get('assumePlanStartAsJan1');
+  // Keep the manual draft for a later switch back, but exclude it from validation and export.
+  setHistoricalSnapshotVisibility(HISTORICAL_BALANCES.map(asset=>`firstJan1${asset}`),useHistory&&!override?.checked);
+  override?.toggleAttribute('data-inactive-historical-snapshot',!useHistory);
   const scenarioMode=get('comparisonType')?.value;
   const currentRules=get('scenarioBox3ModeFresh')?.value==='current';
   const hasPurchase=scenarioMode==='buy-rent'||scenarioMode==='downpayment';
@@ -436,7 +439,7 @@ function refreshPublicBetaGate(){
   if(snapshotText){
     if(january)snapshotText.textContent='Box 3 uses your starting portfolio, savings and Box 3 debt as the 1 January balances when the plan starts in January.';
     else if(snapshot.required)snapshotText.textContent=snapshot.valid
-      ?(snapshot.source==='plan-start-assumption'?'Plan-start balances are being used as an explicit 1 January assumption.':'The complete historical 1 January snapshot is available.')
+      ?(snapshot.source==='plan-start-assumption'?'Using the plan-start balances for 1 January. Clear the checkbox to review or edit the historical amounts.':'The complete historical 1 January snapshot is available.')
       :`Box 3 is paused until these 1 January values are supplied: ${snapshot.missing.join(', ')}.`;
   }
   snapshotGate?.classList.toggle('warn',snapshot.required&&!snapshot.valid);
@@ -467,7 +470,7 @@ function bootBrowser(){
     setTimeout(refreshPublicBetaGate,0);
   };
   window.addEventListener('load',delayed,{once:true});
-  const snapshotControls=new Set(['box3Mode','startMonth','comparisonType','scenarioBox3ModeFresh','scenarioStartMonthFresh']);
+  const snapshotControls=new Set(['box3Mode','startMonth','assumePlanStartAsJan1','comparisonType','scenarioBox3ModeFresh','scenarioStartMonthFresh']);
   function refreshOnInput(event){
     if(snapshotControls.has(event.target.id))syncHistoricalSnapshots();
     setTimeout(refreshPublicBetaGate,0);

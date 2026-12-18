@@ -204,7 +204,7 @@ function bootBrowser(){
   function dispatch(el){el?.dispatchEvent(new Event('input',{bubbles:true}));el?.dispatchEvent(new Event('change',{bubbles:true}))}
 
   const style=document.createElement('style');
-  style.textContent=`.planner-storage-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:var(--surface);border:.5px solid var(--border);border-radius:var(--radius);padding:10px 13px;margin:-5px 0 14px;font-size:11px;color:var(--muted)}.planner-storage-actions{display:flex;align-items:center;gap:9px}.planner-reset{border:.5px solid var(--border2);border-radius:var(--small);background:var(--alt);color:var(--secondary);font:inherit;font-size:11px;padding:7px 10px;cursor:pointer}.planner-reset:hover{color:var(--text)}.r6-methodology{margin-bottom:10px}.field-disabled{opacity:.55}.field-disabled input{cursor:not-allowed}.ux-period{margin-top:10px}.ux-household-fold{margin-top:12px}.ux-position-note{margin:0 0 12px}.ux-flex-number{width:100%;min-height:40px;border:.5px solid var(--border2);border-radius:var(--small);background:var(--surface);color:var(--text);padding:8px 10px;font:inherit;font-size:13px;outline:none}.ux-income-toggle{margin-top:8px}.ux-income-used{margin-top:7px}.ux-horizon-grid{margin-top:12px}.ux-phase-frequency-hidden{display:none!important}@media(min-width:1001px){#phaseList .phase-fields{grid-template-columns:repeat(5,minmax(0,1fr))!important}}`;
+  style.textContent=`.planner-storage-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:var(--surface);border:.5px solid var(--border);border-radius:var(--radius);padding:10px 13px;margin:-5px 0 14px;font-size:11px;color:var(--muted)}.planner-storage-actions{display:flex;align-items:center;gap:9px}.planner-reset{border:.5px solid var(--border2);border-radius:var(--small);background:var(--alt);color:var(--secondary);font:inherit;font-size:11px;padding:7px 10px;cursor:pointer}.planner-reset:hover{color:var(--text)}.r6-methodology{margin-bottom:10px}.field-disabled{opacity:.55}.field-disabled input{cursor:not-allowed}.ux-period{margin-bottom:12px}.ux-period:empty{display:none}.ux-household-fold{margin-top:12px}.ux-position-note{margin:0 0 12px}.ux-flex-number{width:100%;min-height:40px;border:.5px solid var(--border2);border-radius:var(--small);background:var(--surface);color:var(--text);padding:8px 10px;font:inherit;font-size:13px;outline:none}.ux-income-toggle{margin-top:8px}.ux-income-used{margin-top:7px}.ux-horizon-grid{margin-top:12px}.ux-phase-frequency-hidden{display:none!important}@media(min-width:1001px){#phaseList .phase-fields{grid-template-columns:repeat(5,minmax(0,1fr))!important}}`;
   document.head.appendChild(style);
 
   const header=document.querySelector('header');
@@ -253,12 +253,12 @@ function bootBrowser(){
       const used=document.createElement('p');used.id='taxableIncomeUsed';used.className='inline ux-income-used';field.appendChild(used);
       const help=document.createElement('p');help.id='grossIncomeHelp';help.className='inline';help.textContent=Policy2026.THIRTY_PERCENT_RULING_NOTICE;field.appendChild(help);
     }
-    const woz=$('wozImpact');
-    if(woz&&!$('mortgageReportHorizon')){
+    const comparison=$('linearCompare')?.closest('.compare-grid');
+    if(comparison&&!$('mortgageReportHorizon')){
       const wrap=document.createElement('div');wrap.className='grid2 ux-horizon-grid';wrap.id='mortgageHorizonControls';
       const startYear=parseFlexibleNumber($('startYear')?.value)||2026;
-      wrap.innerHTML=`<div class="field"><label for="mortgageReportHorizon">Mortgage totals: report until</label><select id="mortgageReportHorizon"><option value="investment" selected>End of investment plan</option><option value="mortgage">End of mortgage term</option><option value="year">A specific year</option></select><p class="inline">Changes the Mortgage tab totals and payment schedule only. It does not extend the investment plan or Scenario horizon.</p></div><div class="field hidden" id="mortgageReportYearField"><label for="mortgageReportYear">Report through year</label><input id="mortgageReportYear" type="number" min="2026" max="2100" step="1" value="${startYear+10}"><p class="inline">For a specific year, the report runs through December of that year or until the mortgage ends, whichever comes first.</p></div>`;
-      woz.insertAdjacentElement('afterend',wrap);
+      wrap.innerHTML=`<div class="field"><label for="mortgageReportHorizon">Mortgage totals: report until</label><select id="mortgageReportHorizon"><option value="investment" selected>End of investment plan</option><option value="mortgage">End of mortgage term</option><option value="year">A specific year</option></select></div><div class="field hidden" id="mortgageReportYearField"><label for="mortgageReportYear">Report through year</label><input id="mortgageReportYear" type="number" min="2026" max="2100" step="1" value="${startYear+10}"><p class="inline">Through December or the end of the mortgage, whichever comes first.</p></div>`;
+      comparison.before(wrap);
     }
   }
 
@@ -516,8 +516,19 @@ function bootBrowser(){
       const years={};rows.forEach(r=>{if(!years[r.year])years[r.year]={balance:0,gross:0,principal:0,interest:0,taxReturn:0,net:0,extra:0};const a=years[r.year];a.balance=r.balance;a.gross+=r.gross;a.principal+=r.principal;a.interest+=r.interest;a.taxReturn+=r.taxReturn;a.net+=r.net;a.extra+=r.extra;});Object.entries(years).forEach(([yr,r])=>{const tr=document.createElement('tr');tr.innerHTML=`<td>${yr}</td><td>${fmt(r.balance)}</td><td>${fmt(r.gross)}</td><td>${fmt(r.principal)}</td><td>${fmt(r.interest)}</td><td>${tax(r.taxReturn)}</td><td>${net(r.net)}</td><td>${fmt(r.extra)}</td>`;body.appendChild(tr)});
     }else rows.forEach(r=>{const tr=document.createElement('tr');tr.innerHTML=`<td>${MONTHS[r.month-1]} ${r.year}</td><td>${fmt(r.balance)}</td><td>${fmt(r.gross)}</td><td>${fmt(r.principal)}</td><td>${fmt(r.interest)}</td><td>${tax(r.taxReturn)}</td><td>${net(r.net)}</td><td>${fmt(r.extra)}</td>`;body.appendChild(tr)});
   }
-  function renderMortgageCompare(result){
-    function card(el,x,label,type){if(!el)return;const active=result.type===type;el.className='compare-card selectable'+(active?' active':'');el.setAttribute('aria-pressed',active?'true':'false');el.innerHTML=`<h3>${label}</h3><p class="tag ${active?'selected-tag':''}">${active?'Used in combined plan & schedule':'Click to use this method'}</p><div class="metric"><span>First scheduled payment</span><strong>${fmt(x.firstScheduled)}</strong></div><div class="metric"><span>Gross scheduled paid</span><strong>${fmt(x.totalScheduledPaid)}</strong></div><div class="metric"><span>Gross interest</span><strong>${fmt(x.totalInterest)}</strong></div><div class="metric"><span>Estimated tax benefit</span><strong>${result.withhold||x.box1TaxAvailable===false?'Unavailable':fmtSigned(x.totalTaxBenefit)}</strong></div><div class="metric"><span>Extra repayments</span><strong>${fmt(x.totalExtra)}</strong></div><div class="metric"><span>End balance</span><strong>${fmt(x.balance)}</strong></div>`;}
+  function renderMortgageCompare(result,endLabel){
+    const termMonths=Math.round(result.setup.years*12);
+    function interestPeriod(schedule){
+      const months=schedule.payoffMonthIndex==null?result.months:schedule.payoffMonthIndex+1;
+      const years=Math.floor(months/12),remaining=months%12;
+      const monthCount=n=>n+(n===1?' month':' months');
+      const duration=months===12?'1 year':months<24?monthCount(months):
+        years+' years'+(remaining?' and '+monthCount(remaining):'');
+      if(schedule.payoffMonthIndex!=null&&months<termMonths)return 'until payoff in '+duration;
+      const period=months===1?'month':months===12?'year':duration;
+      return (months===termMonths?'over the full ':'over the first ')+period;
+    }
+    function card(el,x,label,type){if(!el)return;const active=result.type===type;el.className='compare-card selectable'+(active?' active':'');el.setAttribute('aria-pressed',active?'true':'false');el.innerHTML=`<h3>${label}</h3><p class="tag ${active?'selected-tag':''}">${active?'Used in combined plan & schedule':'Click to use this method'}</p><div class="metric"><span>First scheduled payment</span><strong>${fmt(x.firstScheduled)}</strong></div><div class="metric"><span>Gross scheduled paid</span><strong>${fmt(x.totalScheduledPaid)}</strong></div><div class="metric"><span>Gross interest ${interestPeriod(x)}</span><strong>${fmt(x.totalInterest)}</strong></div><div class="metric"><span>Estimated tax benefit</span><strong>${result.withhold||x.box1TaxAvailable===false?'Unavailable':fmtSigned(x.totalTaxBenefit)}</strong></div><div class="metric"><span>Extra repayments</span><strong>${fmt(x.totalExtra)}</strong></div><div class="metric"><span>End balance in ${endLabel}</span><strong>${fmt(x.balance)}</strong></div>`;}
     card($('linearCompare'),result.linear,'Linear mortgage','linear');card($('annuityCompare'),result.annuity,'Annuity mortgage','annuity');
   }
   function showPurchaseBudget(report){
@@ -548,6 +559,7 @@ function bootBrowser(){
       (!owner.value?' Other owner costs excluded.':'')+(p.groundLeaseAnnual>0?' Includes one month of ground rent.':'');
   }
   function updateMortgageReporting(){
+    $('mortgageReportYearField')?.classList.toggle('hidden',$('mortgageReportHorizon')?.value!=='year');
     // The main renderer already cleared dependent cards and the schedule on invalid input.
     // Never repopulate them via the reporting horizon using a fallback zero rate.
     if(window.__DIMP_CANONICAL_RESULT?.status==='invalid-input'){showPurchaseBudget(null);return;}
@@ -555,11 +567,9 @@ function bootBrowser(){
     if(r)r.withhold=r.withhold||r.selected.box1TaxAvailable===false;
     showPurchaseBudget(r);
     if(!r)return;
-    const yearField=$('mortgageReportYearField');if(yearField)yearField.classList.toggle('hidden',r.mode!=='year');
     const start=scheduleDate(r.startYear,r.startMonth,0),end=scheduleDate(r.startYear,r.startMonth,r.months-1),period=`${start.label} – ${end.label}`;
     let box=$('mortgageSummaryPeriod');if(!box&&$('mortgageHorizonControls')){box=document.createElement('div');box.id='mortgageSummaryPeriod';box.className='callout ux-period';$('mortgageHorizonControls').insertAdjacentElement('afterend',box);}
-    const modeLabel=r.mode==='mortgage'?'end of mortgage term':r.mode==='year'?`through ${r.specificYear}`:'end of investment plan';
-    if(box)box.innerHTML=`<strong>Mortgage summary: ${period} (${modeLabel}).</strong><br><span>This selector changes the Mortgage tab totals and payment schedule only. Your Investment phases and Scenario comparison horizons stay independent.</span>`;
+    if(box)box.innerHTML=`<strong>Report period · ${period}</strong><br><span>Investment phases and Scenario comparison horizons stay independent.</span>`;
     const fixed=r.setup.fixedRateMonths;
     if(box&&fixed){
       const changed=scheduleDate(r.startYear,r.startMonth,fixed),before=r.selected.rows[fixed-1],after=r.selected.rows[fixed];
@@ -577,7 +587,7 @@ function bootBrowser(){
     if(gross?.querySelector('.s'))gross.querySelector('.s').textContent=period;if(tax?.querySelector('.s'))tax.querySelector('.s').textContent=`${period} · annual HRA/EWF/Hillen`;if(net?.querySelector('.s'))net.querySelector('.s').textContent=period;
     if(r.selected.payoffMonthIndex!=null){const p=scheduleDate(r.startYear,r.startMonth,r.selected.payoffMonthIndex);if(pay?.querySelector('.k'))pay.querySelector('.k').textContent='Mortgage payoff';$('mPayoff').textContent=p.label;$('mPayoffSub').textContent='including selected extra repayments';}
     else{if(pay?.querySelector('.k'))pay.querySelector('.k').textContent=`Mortgage status at ${end.label}`;$('mPayoff').textContent='Not yet';$('mPayoffSub').textContent='remaining '+fmt(r.selected.balance);}
-    renderMortgageSchedule(r.selected.rows,r.withhold);renderMortgageCompare(r);
+    renderMortgageSchedule(r.selected.rows,r.withhold);renderMortgageCompare(r,end.label);
   }
 
   const BOX1_CREDIT_LINE='Tax credits (heffingskortingen) are not included. With an income between about €30,000 and €78,000, your real tax benefit is usually higher than shown: about 6.4% of your deductions more. Example: €10,000 of deductions can give about €640 more.';

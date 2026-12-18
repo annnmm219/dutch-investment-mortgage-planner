@@ -157,7 +157,7 @@ async function runCase(page,d,viewportName){
   await page.locator('.tab[data-tab="scenarios"]').click();await setControl(page,'comparisonType',d.mode);await page.locator('#scenarioSourceImported').check();await settle(page);await enterScenarioOwned(page,d);await settle(page);
   const imported=await snapshot(page);
   assert.equal(imported.canonical.valid,true,`${label}: imported invalid: ${imported.canonical.reason||''}`);
-  assert.equal(imported.config.commonMonthlyInvestment,d.commonMonthly,`${label}: common monthly import failed`);
+  assert.deepEqual(imported.config.commonInvestmentSchedule?.phases.map(p=>[p.months,p.monthlyInvest,p.annualBonus]),[[d.horizon*12,d.commonMonthly,0]],`${label}: import must retain the deposit schedule`);
   assert.equal(imported.config.box3.debtFallbackDestination,d.fallback,`${label}: fallback import failed`);
   assertProvenance(imported,'imported',label);assert.ok(imported.stored?.canonical,`${label}: stored canonical missing`);
 
@@ -168,7 +168,11 @@ async function runCase(page,d,viewportName){
 
   const frozen=await page.locator('#scenarioStartPortfolioFresh').inputValue();await setControl(page,'startPortfolio',d.portfolio+9999);await page.locator('.tab[data-tab="scenarios"]').click();assert.equal(await page.locator('#scenarioStartPortfolioFresh').inputValue(),frozen,`${label}: snapshot mutated without Refresh`);
   await page.locator('#scenarioRefreshImport').click();await settle(page);assert.equal(await page.locator('#scenarioStartPortfolioFresh').inputValue(),String(d.portfolio+9999),`${label}: explicit Refresh failed`);
-  await setControl(page,'startPortfolio',d.portfolio);await page.locator('.tab[data-tab="scenarios"]').click();await page.locator('#scenarioRefreshImport').click();await settle(page);await enterScenarioOwned(page,d);const importedBaseline=await snapshot(page);
+  await setControl(page,'startPortfolio',d.portfolio);await page.locator('.tab[data-tab="scenarios"]').click();await page.locator('#scenarioRefreshImport').click();await settle(page);await enterScenarioOwned(page,d);
+  // The fixture spans the full horizon. Explicitly choose the same fixed amount as Start blank.
+  await setControl(page,'scenarioCommonMonthlyInvestmentFresh',d.commonMonthly);await settle(page);const importedBaseline=await snapshot(page);
+  assert.deepEqual(importedBaseline.canonical,imported.canonical,`${label}: fixed override changed the result`);
+  assert.deepEqual(importedBaseline.ledgers,imported.ledgers,`${label}: fixed override changed the ledger`);
 
   await page.locator('#scenarioSourceFresh').check();await settle(page);assert.equal(await page.locator('#scenarioStartPortfolioFresh').inputValue(),'',`${label}: Fresh retained imported portfolio`);
   await enterFreshCommon(page,d);await enterScenarioOwned(page,d);await settle(page);const fresh=await snapshot(page);
