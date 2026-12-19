@@ -281,8 +281,17 @@ try{
   await delay(300);
   const mortgage=await responsivePing('mortgage assumptions fold');
 
-  await page.locator('.tab[data-tab="mortgage"]').click();
-  await page.locator('#mortgageMode').selectOption('purchase');
+  for(const [goal,heading,field] of [
+    ['purchase','Home purchase plan','housePrice'],
+    ['mortgage','Existing mortgage plan','mortBalance'],
+    ['purchase','Home purchase plan','housePrice']
+  ]){
+    await page.locator('#planner-tab-'+goal).click();
+    await page.locator('#'+field).waitFor({state:'visible'});
+    if(await page.locator('#mortgageMode').isVisible() ||
+       await page.locator('#mortgagePlanHeading').innerText()!==heading)
+      throw new Error('Unexpected mortgage controls or heading for '+goal);
+  }
   await page.locator('#housePrice').fill('580000');
   await page.locator('#housePrice').dispatchEvent('change');
   await page.locator('#purchaseCostDetails').evaluate(el=>{el.open=true;});

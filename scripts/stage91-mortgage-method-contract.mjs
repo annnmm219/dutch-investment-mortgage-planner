@@ -31,7 +31,7 @@ async function enterPlanner(){
   await setJanuaryBalances(page,{...D,startMonth:4,portfolio:D.portfolio+1000});
   await set('startMonth',D.startMonth);
   await setJanuaryBalances(page,D);
-  await set('mortgageMode','existing');await set('mortBalance',D.mort.balance);await set('mortRate',D.mort.rate);await set('mortYears',D.mort.years);
+  await page.locator('#planner-tab-mortgage').click();await set('mortBalance',D.mort.balance);await set('mortRate',D.mort.rate);await set('mortYears',D.mort.years);
   await methodState('focused-before-linear-click');await installClickTrace();await page.locator('#linearCompare').click();await settle();await printClickTrace();await methodState('focused-immediate-after-linear-click');
   await set('grossAnnualIncome',D.income);await methodState('focused-after-income');
   await set('wozValue',D.woz);await methodState('focused-after-woz');

@@ -145,8 +145,7 @@ test('R1 Mortgage tab has no offer-date field and does not say the NHG check fai
   const browser=await chromium.launch({headless:true});
   try{
     const page=await openPage(browser,`http://127.0.0.1:${server.address().port}/`);
-    await page.locator('.tab[data-tab="mortgage"]').click();
-    await setField(page,'mortgageMode','purchase');
+    await page.locator('#planner-tab-purchase').click();
     await setField(page,'purchaseNhgMode','standard');
     for(const price of [400000,485000]){
       await setField(page,'housePrice',price);
@@ -203,8 +202,7 @@ test('C9d joint starter with undetermined ground rent under the limit uses Femke
   const browser=await chromium.launch({headless:true});
   try{
     const page=await openPage(browser,`http://127.0.0.1:${server.address().port}/`);
-    await page.locator('.tab[data-tab="mortgage"]').click();
-    await setField(page,'mortgageMode','purchase');
+    await page.locator('#planner-tab-purchase').click();
     await setField(page,'housePrice',500000);
     await setField(page,'purchaseTransferTaxMode','starter');
     await setField(page,'purchaseGroundLease',2000);

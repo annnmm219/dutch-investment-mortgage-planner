@@ -88,7 +88,7 @@ async function enterPlanner(page,d){
   await setControl(page,'box3Mode','current');await setControl(page,'taxPartners',d.taxPartners);await setControl(page,'box3PaySource',d.paySource);
   await setControl(page,'box3Savings',d.savings);await setControl(page,'box3Debt',d.debt);await setControl(page,'box3SavingsReturn',d.savingsReturn);await setControl(page,'box3DebtInterest',d.debtInterest);await setControl(page,'box3DebtMonthlyRepayment',d.debtRepayment);await setControl(page,'box3DebtRepaymentSource',d.debtRepaymentSource);await setControl(page,'box3DebtFallbackDestination',d.fallback);
   await setControl(page,'firstJan1Portfolio',d.portfolio);await setControl(page,'firstJan1Savings',d.savings);await setControl(page,'firstJan1Debt',d.debt);
-  await setControl(page,'mortgageMode','existing');await setControl(page,'mortBalance',d.mortgage.balance);await setControl(page,'mortRate',d.mortgage.rate);await setControl(page,'mortYears',d.mortgage.years);
+  await page.locator('#planner-tab-mortgage').click();await setControl(page,'mortBalance',d.mortgage.balance);await setControl(page,'mortRate',d.mortgage.rate);await setControl(page,'mortYears',d.mortgage.years);
   await page.locator(d.mortgage.type==='linear'?'#linearCompare':'#annuityCompare').click();
   if(await page.locator('#grossAnnualIncome').count())await setControl(page,'grossAnnualIncome',d.income);else await setControl(page,'grossIncome',d.income);
   await setControl(page,'wozValue',d.woz);await setControl(page,'deductionMode','auto');await setControl(page,'mortTaxEnabled',true);await setControl(page,'hraRemainingYears',d.hraYears);await setControl(page,'hraRemainingMonths',0);await setControl(page,'qualifyingBox1DebtPct',d.qualifyingPct);

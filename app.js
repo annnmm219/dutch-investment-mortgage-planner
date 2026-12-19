@@ -158,7 +158,9 @@ function updatePurchaseSummary(){
   }
   ltvHelp.textContent="Loan-to-value (LTV) is the mortgage divided by the home's market value, as set by a valuer (taxateur). A mortgage is generally limited to 100% of that value. A lender will assess your application separately.";
 }
-function updateMortgageMode(){const purchase=$('mortgageMode').value==='purchase';$('existingMortgageFields').classList.toggle('hidden',purchase);$('purchaseMortgageFields').classList.toggle('hidden',!purchase);updatePurchaseSummary()}
+function updateMortgageMode(){const purchase=$('mortgageMode').value==='purchase';
+  $('mortgagePlanHeading').textContent=purchase?'Home purchase plan':'Existing mortgage plan';
+  $('existingMortgageFields').classList.toggle('hidden',purchase);$('purchaseMortgageFields').classList.toggle('hidden',!purchase);updatePurchaseSummary()}
 function planEndDate(s){const start=new Date(Date.UTC(s.startYear,s.startMonth-1,1));return new Date(Date.UTC(start.getUTCFullYear(),start.getUTCMonth()+Math.max(0,s.horizonMonths-1),1))}
 function regimeShortLabel(b){const base=b?.regime==='current'?'2026 rules':'No Box 3';return b?.settled===false?base+' · unsettled':base}
 function updateBox3YearTable(canonical){const body=$('box3YearBody');if(!body)return;body.innerHTML='';if(!canonical.available){const tr=document.createElement('tr');tr.innerHTML=`<td colspan="5">Year-by-year Box 3 results are unavailable. ${canonical.reason}</td>`;body.appendChild(tr);return;}canonical.yearBuckets.forEach(b=>{const tr=document.createElement('tr'),tax=b.settled===false?`~${fmt(b.unsettledTax||0)}`:fmt(b.box3Tax);tr.innerHTML=`<td>${b.year}</td><td>${regimeShortLabel(b)}</td><td>${fmt(b.endBeforeTax)}</td><td>${tax}</td><td>${fmt(b.endAfterTax ?? b.endBeforeTax)}</td>`;body.appendChild(tr)})}
