@@ -11,9 +11,11 @@ const RELEASE_META=Object.freeze({
   version:'R6.6',
   ruleYear:2026,
   updated:'2026-11-04',
+  patched:'2026-12-18',
   stateSchema:4,
   releaseName:'Decision Integrity'
 });
+const BOX1_LIMITATION_LINE='Tax credits (heffingskortingen) are not included. With an income between about €30,000 and €78,000, your real tax benefit is usually higher than shown: about 6.4% of your deductions more. Example: €10,000 of deductions can give about €640 more.';
 
 const CANONICAL_KINDS=Object.freeze({
   plan:'dimp.canonical-plan-result.v1',
@@ -42,6 +44,14 @@ function formatMoney(value){
   return '€'+Math.round(number).toLocaleString('nl-NL');
 }
 
+function formatClosingCash(value){
+  const n=finiteOrNull(value);
+  if(n===null)return 'Unavailable';
+  const rounded=Math.round(n*100)/100;
+  if(Number.isInteger(rounded))return formatMoney(rounded===0?0:rounded);
+  return '€'+rounded.toLocaleString('nl-NL',{minimumFractionDigits:2,maximumFractionDigits:2});
+}
+
 function formatOptionalMoney(value,fallback='Unavailable'){
   const number=finiteOrNull(value);
   return number===null?fallback:formatMoney(number);
@@ -57,6 +67,12 @@ function formatPercent(value){
   return number===null?'Unavailable':number.toLocaleString('nl-NL',{maximumFractionDigits:2})+'%';
 }
 
+function releaseStampStatus({patched=null,releaseBuild=false}={}){
+  if(releaseBuild&&(patched==null||patched===''))return{ok:false,reason:'A release build needs a patch date. Run npm run stamp-release -- YYYY-MM-DD before merging.'};
+  if(patched!=null&&patched!==''&&!/^\d{4}-\d{2}-\d{2}$/.test(String(patched)))return{ok:false,reason:'Patch date must be YYYY-MM-DD.'};
+  return{ok:true,patched:patched||null};
+}
+
 function shortDate(iso){
   const date=String(iso||'').split('-');
   const months=['','Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -64,7 +80,8 @@ function shortDate(iso){
 }
 
 function releaseLabel(meta=RELEASE_META){
-  return `Calculation build ${meta.version} · released ${shortDate(meta.updated)} · ${meta.ruleYear} rules, verified ${shortDate(Policy2026.LAST_VERIFIED_AT)}`;
+  const patch=meta.patched?`patched ${shortDate(meta.patched)}`:'patched not yet deployed';
+  return `Calculation build ${meta.version} · released ${shortDate(meta.updated)} · ${patch} · ${meta.ruleYear} rules verified ${shortDate(Policy2026.LAST_VERIFIED_AT)}`;
 }
 
 function cloneSeries(source={}){
@@ -91,7 +108,26 @@ function canonicalPlanResult(selectedResult={},beforeBox3Result={},config={}){
   if(beforePortfolio===null)throw new TypeError('canonicalPlanResult requires a finite before-Box-3 portfolio');
   const displaySource=available&&!ignored?selectedResult:beforeBox3Result;
   const status=available?(selectedResult.taxStatus||selectedResult.box3Status||'settled'):(selectedResult.taxStatus||selectedResult.box3Status||'not-estimable');
+  // The actual opening balances can differ from both form defaults and the
+  // Jan 1 tax snapshot, particularly when cash is spent on a home at the start.
+  const first=Object.values(displaySource.yearBuckets||{})[0];
+  const opening=first?first.startPortfolio+first.startSavings-first.startDebt:null;
+  const externalPayments=available?finiteOrNull(selectedResult.externalCashFlows?.reduce((sum,amount)=>sum+amount,0)):null;
+  const deposits=available?finiteOrNull(selectedResult.netHouseholdDeposits):null;
+  const closing=available?finiteOrNull(selectedResult.netFinancialAssets-selectedResult.unsettledTaxEstimate):null;
+  const inflation=finiteOr(config.inflationPct);
+  const reportedGain=[opening,externalPayments,deposits,closing].every(Number.isFinite)
+    ?closing-opening-deposits-externalPayments:null;
   const results={
+    openingPortfolio:finiteOrNull(first?.startPortfolio),
+    portfolioGainBeforeBox3:finiteOrNull(beforePortfolio-beforeBox3Result.invested),
+    openingNetAssets:finiteOrNull(opening),
+    netHouseholdDeposits:deposits,
+    outsidePayments:externalPayments,
+    portfolioFees:available?finiteOrNull(selectedResult.portfolioFees):null,
+    netAssetsAfterEstimatedTax:closing,
+    householdFinancialGain:reportedGain,
+    openingEuroValue:closing!==null&&inflation>0?finiteOrNull(closing/Math.pow(1+inflation/100,selectedResult.horizonMonths/12)):null,
     portfolioBeforeBox3:beforePortfolio,
     portfolioAfterBox3:available?finiteOrNull(selectedResult.portfolio):null,
     savingsBeforeBox3:finiteOrNull(beforeBox3Result.savings),
@@ -106,6 +142,11 @@ function canonicalPlanResult(selectedResult={},beforeBox3Result={},config={}){
     totalInvested:finiteOrNull(selectedResult.invested??beforeBox3Result.invested),
     settledBox3Tax:available?finiteOrNull(selectedResult.box3Tax??selectedResult.totalTax):null,
     unsettledBox3Tax:available?finiteOrNull(selectedResult.unsettledTaxEstimate):null,
+    plannedBox3DebtRepayment:available?finiteOrNull(selectedResult.plannedBox3DebtRepayment):null,
+    totalDebtRepaid:available?finiteOrNull(selectedResult.totalDebtRepaid):null,
+    box3DebtRepaymentShortfall:available?finiteOrNull(selectedResult.box3DebtRepaymentShortfall):null,
+    unusedBox3DebtRepayment:available?finiteOrNull(selectedResult.unusedBox3DebtRepayment):null,
+    externalDebtRepayment:available?finiteOrNull(selectedResult.externalDebtRepayment):null,
     externalBox3Tax:available?finiteOrNull(selectedResult.externalTax):null,
     taxPaidFromPortfolio:available?finiteOrNull(selectedResult.taxPaidFromPortfolio):null,
     taxPaidFromSavings:available?finiteOrNull(selectedResult.taxPaidFromSavings):null,
@@ -123,12 +164,16 @@ function canonicalPlanResult(selectedResult={},beforeBox3Result={},config={}){
       box3Mode:mode,
       box3PaySource:paySource,
       effectiveAnnualInvestmentReturnPct:finiteOrNull(config.annualReturnPct??config.annualReturn),
+      investmentFeePct:finiteOr(config.investmentFeePct),
+      inflationPct:inflation,
+      shockYear:finiteOr(config.shockYear),
+      shockReturnPct:config.shockYear?finiteOrNull(config.shockReturnPct):null,
       startYear:finiteOrNull(config.startYear),
       startMonth:finiteOrNull(config.startMonth)
     },
     results,
     series:cloneSeries(displaySource),
-    yearBuckets:cloneYearBuckets(displaySource)
+    yearBuckets:available?cloneYearBuckets(displaySource):[]
   };
 }
 
@@ -144,13 +189,21 @@ function unavailablePlanResult(reason='Complete the required inputs to calculate
       box3Mode:String(config.box3Mode||''),
       box3PaySource:String(config.box3PaySource||''),
       effectiveAnnualInvestmentReturnPct:null,
+      investmentFeePct:null,inflationPct:null,shockYear:null,shockReturnPct:null,
       startYear:null,
       startMonth:null
     },
     results:{
+      openingPortfolio:null,portfolioGainBeforeBox3:null,openingNetAssets:null,netHouseholdDeposits:null,
+      outsidePayments:null,portfolioFees:null,netAssetsAfterEstimatedTax:null,householdFinancialGain:null,openingEuroValue:null,
       portfolioBeforeBox3:null,portfolioAfterBox3:null,savingsBeforeBox3:null,savingsAfterBox3:null,
       box3DebtBeforeBox3:null,box3DebtAfterBox3:null,netFinancialAssetsBeforeBox3:null,netFinancialAssetsAfterBox3:null,
       comparableWealthBeforeBox3:null,comparableWealthAfterBox3:null,mortgageRemaining:null,totalInvested:null,
+      plannedBox3DebtRepayment:null,
+      totalDebtRepaid:null,
+      box3DebtRepaymentShortfall:null,
+      unusedBox3DebtRepayment:null,
+      externalDebtRepayment:null,
       settledBox3Tax:null,unsettledBox3Tax:null,externalBox3Tax:null,taxPaidFromPortfolio:null,
       taxPaidFromSavings:null,externalCashFlowFutureValue:null,lossCarry:null
     },
@@ -202,6 +255,11 @@ function planExportRows(canonical){
     ['Results','Savings after settled Box 3 (EUR)',formatExportNumber(r.savingsAfterBox3)],
     ['Results','Box 3 debt before Box 3 (EUR)',formatExportNumber(r.box3DebtBeforeBox3)],
     ['Results','Box 3 debt after settled Box 3 (EUR)',formatExportNumber(r.box3DebtAfterBox3)],
+    ['Results','Box 3 debt repayment planned (EUR)',formatExportNumber(r.plannedBox3DebtRepayment)],
+    ['Results','Box 3 debt repaid (EUR)',formatExportNumber(r.totalDebtRepaid)],
+    ['Results','Box 3 debt repayment shortfall (EUR)',formatExportNumber(r.box3DebtRepaymentShortfall)],
+    ['Results','Unused Box 3 repayment budget (EUR)',formatExportNumber(r.unusedBox3DebtRepayment)],
+    ['Results','Box 3 debt repaid externally (EUR)',formatExportNumber(r.externalDebtRepayment)],
     ['Results','Net financial assets before Box 3 (EUR)',formatExportNumber(r.netFinancialAssetsBeforeBox3)],
     ['Results','Net financial assets after settled Box 3 (EUR)',formatExportNumber(r.netFinancialAssetsAfterBox3)],
     ['Results','Comparable wealth before Box 3 (EUR)',formatExportNumber(r.comparableWealthBeforeBox3)],
@@ -214,7 +272,22 @@ function planExportRows(canonical){
     ['Results','External outflows at plan horizon (EUR)',formatExportNumber(r.externalCashFlowFutureValue)],
     ['Results','Loss carryforward (EUR)',formatExportNumber(r.lossCarry)],
     ['Results','Mortgage remaining (EUR)',formatExportNumber(r.mortgageRemaining)],
-    ['Results','Total invested (EUR)',formatExportNumber(r.totalInvested)]
+    ['Results','Total invested (EUR)',formatExportNumber(r.totalInvested)],
+    ['Investment','Base annual return (%)',formatExportNumber(canonical.assumptions.effectiveAnnualInvestmentReturnPct)],
+    ['Investment','Annual fund fee (%)',formatExportNumber(canonical.assumptions.investmentFeePct)],
+    ['Investment','Inflation per year (%)',formatExportNumber(canonical.assumptions.inflationPct)],
+    ['Investment','Replacement plan year (0 off)',canonical.assumptions.shockYear??''],
+    ['Investment','Replacement annual return (%)',formatExportNumber(canonical.assumptions.shockReturnPct)],
+    ['Investment','Opening portfolio (EUR)',formatExportNumber(r.openingPortfolio)],
+    ['Investment','Portfolio gain before Box 3 (EUR)',formatExportNumber(r.portfolioGainBeforeBox3)],
+    ['Investment','Fund fees included in returns (EUR)',formatExportNumber(r.portfolioFees)],
+    ['Investment','Opening net financial assets (EUR)',formatExportNumber(r.openingNetAssets)],
+    ['Investment','Net deposits excluding outside payments (EUR)',formatExportNumber(r.netHouseholdDeposits)],
+    ['Investment','Outside payments at amounts paid (EUR)',formatExportNumber(r.outsidePayments)],
+    ['Investment','Closing net assets after selected tax including unsettled estimate (EUR)',formatExportNumber(r.netAssetsAfterEstimatedTax)],
+    ['Investment','Household financial gain after net deposits and outside payments (EUR)',formatExportNumber(r.householdFinancialGain)],
+    ['Investment','Closing net assets in start-of-plan euros (EUR)',formatExportNumber(r.openingEuroValue)],
+    ['Box 1 estimate','Limitation',BOX1_LIMITATION_LINE]
   ];
 }
 
@@ -226,24 +299,23 @@ function outputModel(canonical){
   const unsettled=canonical.available?r.unsettledBox3Tax:null;
   const headline=useAfter?r.portfolioAfterBox3:r.portfolioBeforeBox3;
   const unsettledSuffix=unsettled&&unsettled>0?` ${formatMoney(unsettled)} remains an unsettled final-year estimate.`:'';
-  const source=canonical.assumptions.box3PaySource;
+  const funding=[
+    ['savings / cash',r.taxPaidFromSavings],
+    ['the investment portfolio',r.taxPaidFromPortfolio],
+    ['external cash',r.externalBox3Tax]
+  ].filter(([,amount])=>amount>0);
+  const amounts=funding.map(([label,amount])=>`€${amount.toLocaleString('nl-NL',{minimumFractionDigits:2,maximumFractionDigits:2})} from ${label}`);
   const taxSub=canonical.available
     ?canonical.ignored
       ?'Box 3 ignored.'
-      :source==='portfolio'
-        ?`Settled tax is withdrawn from the investment portfolio.${unsettledSuffix}`
-        :source==='savings'
-          ?`Settled tax is paid from savings / cash.${unsettledSuffix}`
-          :`Settled tax is recorded as external cash flow.${unsettledSuffix}`
+      :(amounts.length?`Settled tax was funded with ${amounts.join(' + ')}.`:tax===0?'No settled Box 3 tax.':'The funding breakdown is unavailable.')+unsettledSuffix
     :canonical.reason;
   const afterTaxSub=canonical.available
     ?canonical.ignored
       ?'Same as the before-Box-3 projection because tax is switched off.'
-      :source==='portfolio'
+      :r.taxPaidFromPortfolio>0
         ?'Includes lower future compounding after settled tax withdrawals.'
-        :source==='savings'
-          ?'The portfolio is unchanged by payment; settled tax reduces savings / cash.'
-          :'Portfolio and savings are unchanged by payment; settled tax increases external cash requirements.'
+        :'The investment portfolio funds none of the settled tax.'
     :'Tax-adjusted portfolio is not shown while Box 3 is unavailable.';
   return{
     canonical,
@@ -362,7 +434,14 @@ function canonicalNextEuroResult(analysis={}){
   const selected=analysis.selected||{};
   const difference=finiteOrNull(analysis.difference??selected.difference);
   const leader=selected.leader||analysis.leader||(difference===null?'unavailable':Math.abs(difference)<1?'tie':difference>0?'invest':'repay');
-  const valid=analysis.main?.valid!==false&&difference!==null&&!['unavailable',null,undefined].includes(leader);
+  const amount=finiteOrNull(analysis.amount??analysis.extraMonthly);
+  // With no extra payment the two strategies coincide. Only the search
+  // for a unique break-even rate is undefined.
+  const noExtra=amount===0&&analysis.main?.reason==='no-extra'&&difference===0&&leader==='tie';
+  const valid=noExtra||(analysis.main?.valid!==false&&difference!==null&&!['unavailable',null,undefined].includes(leader));
+  const range=valid&&Array.isArray(analysis.main?.range)?analysis.main.range:[];
+  const breakEvenReturns=valid&&Array.isArray(analysis.main?.breakEvens)?analysis.main.breakEvens:[];
+  const leaderRanges=valid&&Array.isArray(analysis.main?.leaderRanges)?analysis.main.leaderRanges:[];
   const quick=Array.isArray(analysis.quick)?analysis.quick.map(row=>{
     const rowDifference=finiteOrNull(row.difference??row.current?.difference);
     const rowLeader=row.current?.leader||row.leader||(rowDifference===null?'unavailable':Math.abs(rowDifference)<1?'tie':rowDifference>0?'invest':'repay');
@@ -381,11 +460,14 @@ function canonicalNextEuroResult(analysis={}){
     kind:CANONICAL_KINDS.nextEuro,
     valid,
     reason:String(analysis.main?.reason||selected.reason||'The comparison is unavailable for the entered assumptions.'),
-    amount:finiteOrNull(analysis.amount??analysis.extraMonthly),
+    amount,
     years:finiteOrNull(analysis.years),
     assumedReturnPct:finiteOrNull(analysis.assumedReturnPct??analysis.selectedReturnPct),
-    breakEvenReturnPct:analysis.main?.breakEven==null?null:finiteOrNull(analysis.main.breakEven),
-    breakEvenStatus:analysis.main?.valid===false?'invalid':analysis.main?.breakEven==null?'outside-range':'found',
+    breakEvenReturnPct:valid?finiteOrNull(analysis.main?.breakEven):null,
+    breakEvenStatus:!valid?'invalid':noExtra?'not-applicable':breakEvenReturns.length>1?'multiple':analysis.main?.breakEven==null?'outside-range':'found',
+    range,
+    breakEvenReturns,
+    leaderRanges,
     difference:valid?difference:null,
     absoluteDifference:valid?Math.abs(difference):null,
     outcome:valid?leader:'unavailable',
@@ -404,17 +486,37 @@ function nextEuroExportRows(canonical){
     ['Next Euro','Entered effective annual return (%)',formatExportNumber(canonical.assumedReturnPct)],
     ['Next Euro','Break-even status',canonical.breakEvenStatus],
     ['Next Euro','Break-even effective annual return (%)',formatExportNumber(canonical.breakEvenReturnPct)],
+    ['Next Euro','Break-even return crossings (%)',canonical.breakEvenReturns.map(formatExportNumber).join(' / ')],
     ['Next Euro','Higher modeled wealth',outcome],
-    ['Next Euro','Modeled terminal difference (EUR)',formatExportNumber(canonical.absoluteDifference)]
+    ['Next Euro','Modeled terminal difference (EUR)',formatExportNumber(canonical.absoluteDifference)],
+    ['Box 1 estimate','Limitation',BOX1_LIMITATION_LINE]
   ];
 }
 
 function nextEuroOutputModel(canonical){
   assertKind(canonical,CANONICAL_KINDS.nextEuro,'nextEuroOutputModel');
   const choice=canonical.outcome==='invest'?'Invest':canonical.outcome==='repay'?'Repay mortgage':canonical.outcome==='tie'?'Modeled tie':'Unavailable';
+  let breakEvenValue='Unavailable',breakEvenSub=canonical.reason;
+  if(canonical.breakEvenStatus==='not-applicable'){
+    breakEvenValue='Not applicable';
+    breakEvenSub='With €0 extra each month, both strategies end level at every return.';
+  }else if(canonical.breakEvenStatus==='found'){
+    breakEvenValue=formatPercent(canonical.breakEvenReturnPct);
+    breakEvenSub='Effective annual investment return under the selected tax and mortgage assumptions.';
+  }else if(canonical.breakEvenStatus==='multiple'){
+    breakEvenValue=`${canonical.breakEvenReturns.length} crossings`;
+    breakEvenSub=canonical.breakEvenReturns.map(formatPercent).join(' · ');
+  }else if(canonical.breakEvenStatus==='outside-range'){
+    const [min,max]=canonical.range;
+    breakEvenValue='Outside tested range';
+    if(min!=null&&max!=null){
+      breakEvenValue='No crossing';
+      breakEvenSub=`No crossing found from ${formatPercent(min)} to ${formatPercent(max)}.`;
+    }
+  }
   return{
-    breakEvenValue:canonical.breakEvenStatus==='found'?formatPercent(canonical.breakEvenReturnPct):canonical.breakEvenStatus==='outside-range'?'Outside tested range':'Unavailable',
-    breakEvenSub:canonical.valid?'Effective annual investment return under the selected tax and mortgage assumptions.':canonical.reason,
+    breakEvenValue,
+    breakEvenSub,
     choiceValue:choice,
     choiceSub:canonical.valid?`Under the entered ${formatPercent(canonical.assumedReturnPct)} effective annual return.`:canonical.reason,
     differenceValue:canonical.valid?formatMoney(canonical.absoluteDifference):'Unavailable',
@@ -532,7 +634,35 @@ function bootBrowser(){
     body.appendChild(row);
   }
 
+  function updateInvestment(canonical){
+    const {results:r,assumptions:a}=canonical;
+    const active=[
+      a.investmentFeePct&&`Annual fund fee ${formatPercent(a.investmentFeePct)}`,
+      a.shockYear&&`Year ${a.shockYear} return ${formatPercent(a.shockReturnPct)}`,
+      a.inflationPct&&`Annual inflation ${formatPercent(a.inflationPct)}`
+    ].filter(Boolean);
+    setText('activeInvestmentAdjustments',active.join(' · '));
+    $('activeInvestmentAdjustments')?.classList.toggle('hidden',!active.length);
+    const scenarioField=$('r65ScenarioReturnDisplay')||$('scenarioReturnNew')?.closest('.field');
+    if(scenarioField&&active.length&&!$('scenarioConstantReturnNotice')){
+      scenarioField.insertAdjacentHTML('beforeend','<p id="scenarioConstantReturnNotice" class="inline">Comparisons use the constant return shown here. The Investment plan’s fund fee, one-year change and inflation setting stay separate.</p>');
+    }
+    $('scenarioConstantReturnNotice')?.classList.toggle('hidden',!active.length);
+    setText('investmentTotal',formatOptionalMoney(r.totalInvested));
+    setText('investmentDeposits',r.openingPortfolio===null||r.totalInvested===null?'':`${formatMoney(r.openingPortfolio)} at the start plus ${formatMoney(r.totalInvested-r.openingPortfolio)} deposited`);
+    setText('investmentGainBefore',formatOptionalMoney(r.portfolioGainBeforeBox3));
+    setText('householdGainLabel',canonical.ignored?'Household gain with Box 3 off':'Household gain after Box 3');
+    setText('householdGain',formatOptionalMoney(r.householdFinancialGain));
+    setText('investmentBuyingPower',r.openingEuroValue===null?'':`At ${formatPercent(a.inflationPct)} annual inflation, final net financial assets of ${formatMoney(r.netAssetsAfterEstimatedTax)} are worth ${formatMoney(r.openingEuroValue)} in euros at the start of the plan.`);
+    $('investmentBuyingPower')?.classList.toggle('hidden',r.openingEuroValue===null);
+    setText('investmentReconciliation',r.householdFinancialGain===null?'Unavailable until the plan and tax inputs are complete.':
+      `The final portfolio plus savings, less Box 3 debt and any unsettled tax estimate, totals ${formatMoney(r.netAssetsAfterEstimatedTax)}. Subtract opening net assets of ${formatMoney(r.openingNetAssets)}, net deposits of ${formatMoney(r.netHouseholdDeposits)} and ${formatMoney(r.outsidePayments)} in outside payments for tax, debt or redirected cash. The gain uses what you paid, without compounding those payments. Internal transfers cancel out.`+
+      (a.investmentFeePct?` Fund fees of ${formatMoney(r.portfolioFees)} are already reflected in portfolio returns.`:''));
+  }
+
   function updateHousehold(model){
+    updateInvestment(model.canonical);
+    window.Box3Household?.renderLiquidity?.(model.canonical);
     const h=model.household;
     const value=item=>model.householdAvailable?formatOptionalMoney(item):'Unavailable';
     setText('householdSavingsEnd',value(h.savings));
@@ -540,7 +670,6 @@ function bootBrowser(){
     setText('householdNetEnd',value(h.netFinancialAssets));
     setText('householdExternalTax',value(h.externalTax));
     setText('householdExternalFutureValue',value(h.externalCashFlowFutureValue));
-    setText('bLoss',value(h.lossCarry));
   }
 
   function ensureStatusCallout(model){
@@ -632,16 +761,24 @@ function bootBrowser(){
   schedule();
 }
 
+function settlementPeriod(plan){
+  const last=plan?.yearBuckets?.findLast(bucket=>bucket.settled);
+  return last?'December '+last.year:'No year settled';
+}
+
 return{
+  settlementPeriod,
   RELEASE_META,
   CANONICAL_KINDS,
   finiteOrNull,
   taxAdjustedAvailable,
   formatMoney,
+  formatClosingCash,
   formatOptionalMoney,
   formatExportNumber,
   formatPercent,
   releaseLabel,
+  releaseStampStatus,
   canonicalPlanResult,
   unavailablePlanResult,
   withoutBox3,

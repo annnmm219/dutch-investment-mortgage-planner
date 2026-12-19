@@ -3,7 +3,9 @@ import path from 'node:path';
 import {readFile,stat} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import assert from 'node:assert/strict';
-import {chromium} from 'playwright';
+import {chromium, webkit, devices} from 'playwright';
+const browserEngine=process.env.DIMP_BROWSER==='webkit'?webkit:chromium;
+const deviceProfile=process.env.DIMP_DEVICE&&devices[process.env.DIMP_DEVICE]?devices[process.env.DIMP_DEVICE]:null;
 
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const TYPES={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json'};
@@ -86,7 +88,7 @@ async function enterPlanner(page,d){
   await setControl(page,'box3Mode','current');await setControl(page,'taxPartners',d.taxPartners);await setControl(page,'box3PaySource',d.paySource);
   await setControl(page,'box3Savings',d.savings);await setControl(page,'box3Debt',d.debt);await setControl(page,'box3SavingsReturn',d.savingsReturn);await setControl(page,'box3DebtInterest',d.debtInterest);await setControl(page,'box3DebtMonthlyRepayment',d.debtRepayment);await setControl(page,'box3DebtRepaymentSource',d.debtRepaymentSource);await setControl(page,'box3DebtFallbackDestination',d.fallback);
   await setControl(page,'firstJan1Portfolio',d.portfolio);await setControl(page,'firstJan1Savings',d.savings);await setControl(page,'firstJan1Debt',d.debt);
-  await setControl(page,'mortgageMode','existing');await setControl(page,'mortBalance',d.mortgage.balance);await setControl(page,'mortRate',d.mortgage.rate);await setControl(page,'mortYears',d.mortgage.years);
+  await page.locator('#planner-tab-mortgage').click();await setControl(page,'mortBalance',d.mortgage.balance);await setControl(page,'mortRate',d.mortgage.rate);await setControl(page,'mortYears',d.mortgage.years);
   await page.locator(d.mortgage.type==='linear'?'#linearCompare':'#annuityCompare').click();
   if(await page.locator('#grossAnnualIncome').count())await setControl(page,'grossAnnualIncome',d.income);else await setControl(page,'grossIncome',d.income);
   await setControl(page,'wozValue',d.woz);await setControl(page,'deductionMode','auto');await setControl(page,'mortTaxEnabled',true);await setControl(page,'hraRemainingYears',d.hraYears);await setControl(page,'hraRemainingMonths',0);await setControl(page,'qualifyingBox1DebtPct',d.qualifyingPct);
@@ -155,7 +157,7 @@ async function runCase(page,d,viewportName){
   await page.locator('.tab[data-tab="scenarios"]').click();await setControl(page,'comparisonType',d.mode);await page.locator('#scenarioSourceImported').check();await settle(page);await enterScenarioOwned(page,d);await settle(page);
   const imported=await snapshot(page);
   assert.equal(imported.canonical.valid,true,`${label}: imported invalid: ${imported.canonical.reason||''}`);
-  assert.equal(imported.config.commonMonthlyInvestment,d.commonMonthly,`${label}: common monthly import failed`);
+  assert.deepEqual(imported.config.commonInvestmentSchedule?.phases.map(p=>[p.months,p.monthlyInvest,p.annualBonus]),[[d.horizon*12,d.commonMonthly,0]],`${label}: import must retain the deposit schedule`);
   assert.equal(imported.config.box3.debtFallbackDestination,d.fallback,`${label}: fallback import failed`);
   assertProvenance(imported,'imported',label);assert.ok(imported.stored?.canonical,`${label}: stored canonical missing`);
 
@@ -166,7 +168,11 @@ async function runCase(page,d,viewportName){
 
   const frozen=await page.locator('#scenarioStartPortfolioFresh').inputValue();await setControl(page,'startPortfolio',d.portfolio+9999);await page.locator('.tab[data-tab="scenarios"]').click();assert.equal(await page.locator('#scenarioStartPortfolioFresh').inputValue(),frozen,`${label}: snapshot mutated without Refresh`);
   await page.locator('#scenarioRefreshImport').click();await settle(page);assert.equal(await page.locator('#scenarioStartPortfolioFresh').inputValue(),String(d.portfolio+9999),`${label}: explicit Refresh failed`);
-  await setControl(page,'startPortfolio',d.portfolio);await page.locator('.tab[data-tab="scenarios"]').click();await page.locator('#scenarioRefreshImport').click();await settle(page);await enterScenarioOwned(page,d);const importedBaseline=await snapshot(page);
+  await setControl(page,'startPortfolio',d.portfolio);await page.locator('.tab[data-tab="scenarios"]').click();await page.locator('#scenarioRefreshImport').click();await settle(page);await enterScenarioOwned(page,d);
+  // The fixture spans the full horizon. Explicitly choose the same fixed amount as Start blank.
+  await setControl(page,'scenarioCommonMonthlyInvestmentFresh',d.commonMonthly);await settle(page);const importedBaseline=await snapshot(page);
+  assert.deepEqual(importedBaseline.canonical,imported.canonical,`${label}: fixed override changed the result`);
+  assert.deepEqual(importedBaseline.ledgers,imported.ledgers,`${label}: fixed override changed the ledger`);
 
   await page.locator('#scenarioSourceFresh').check();await settle(page);assert.equal(await page.locator('#scenarioStartPortfolioFresh').inputValue(),'',`${label}: Fresh retained imported portfolio`);
   await enterFreshCommon(page,d);await enterScenarioOwned(page,d);await settle(page);const fresh=await snapshot(page);
@@ -179,7 +185,7 @@ async function runCase(page,d,viewportName){
 }
 
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
-const url=`http://127.0.0.1:${server.address().port}/`,browser=await chromium.launch({headless:true}),results=[],errors=[];
+const url=`http://127.0.0.1:${server.address().port}/`,browser=await browserEngine.launch({headless:true}),results=[],errors=[];
 try{
   for(const vp of VIEWPORTS){
     const context=await browser.newContext(vp.options),page=await context.newPage();page.setDefaultTimeout(20000);page.on('pageerror',error=>errors.push(`${vp.name}: ${String(error?.stack||error)}`));await page.route(/^https:\/\//,route=>route.abort());await page.goto(url,{waitUntil:'domcontentloaded'});

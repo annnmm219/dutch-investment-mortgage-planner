@@ -11,7 +11,8 @@ const read=file=>fs.readFileSync(path.join(ROOT,file),'utf8');
 
 test('the static footer matches the JavaScript release label',()=>{
   const label=OI.releaseLabel();
-  assert.equal(label,'Calculation build R6.6 · released 4 Nov 2026 · 2026 rules, verified 27 Oct 2026');
+  assert.equal(label,OI.releaseLabel(OI.RELEASE_META));
+  assert.equal(label.includes('not yet deployed'),OI.RELEASE_META.patched==null);
   assert.ok(read('index.html').includes(label));
   assert.equal(read('index.html').includes('<actual merge/deploy date>'),false);
 });
@@ -87,7 +88,7 @@ test('approved short notices keep their full text behind named info buttons',()=
   const html=read('index.html');
   assert.match(html,/This planner doesn't check what a lender would let you borrow\. Ask a lender or an AFM-licensed adviser\./);
   assert.match(html,/aria-label="More about borrowing limits"/);
-  assert.match(html,/aria-label="More about the proposed Box 3 law"/);
+  assert.match(html,/aria-label="More about the adopted Box 3 bills"/);
   assert.match(read('scenario-engine.js'),/Start blank\./);
   assert.match(read('scenario-engine.js'),/Enter new values here\./);
   assert.match(read('box1-2026-ui.js'),/Include own-home tax effect/);

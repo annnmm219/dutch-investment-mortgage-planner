@@ -13,10 +13,17 @@ function deepFreeze(value){
 
 const TAX_YEAR=2026;
 const EFFECTIVE_FROM='2026-01-01';
-const LAST_VERIFIED_AT='2026-10-27';
+const LAST_VERIFIED_AT='2026-11-14';
 const MAX_POLICY_VERIFIED_AGE_DAYS=365;
+const BOX3_LEGISLATION_VERIFIED_AT='2026-12-17';
 
 const SOURCES=deepFreeze({
+  generalCreditPreAow:{
+    sourceTitle:'Tabel algemene heffingskorting 2026',
+    sourceUrl:'https://www.belastingdienst.nl/wps/wcm/connect/bldcontentnl/belastingdienst/prive/inkomstenbelasting/heffingskortingen_boxen_tarieven/heffingskortingen/algemene_heffingskorting/tabel-algemene-heffingskorting-2026',
+    authority:'Belastingdienst',
+    lastVerifiedAt:'2026-12-18'
+  },
   box1Rates:{
     sourceTitle:'Box 1: uitleg en tarieven',
     sourceUrl:'https://www.belastingdienst.nl/wps/wcm/connect/bldcontentnl/belastingdienst/prive/inkomstenbelasting/heffingskortingen_boxen_tarieven/boxen_en_tarieven/box_1/box_1',
@@ -63,7 +70,25 @@ const SOURCES=deepFreeze({
     sourceTitle:'Wet werkelijk rendement box 3 (36.748)',
     sourceUrl:'https://www.eerstekamer.nl/wetsvoorstel/36748_wet_werkelijk_rendement_box',
     authority:'Eerste Kamer der Staten-Generaal',
-    lastVerifiedAt:LAST_VERIFIED_AT
+    lastVerifiedAt:BOX3_LEGISLATION_VERIFIED_AT
+  },
+  futureBox3NovelleStatus:{
+    sourceTitle:'Novelle uitbreiding vermogenswinstbelasting box 3 (37.053)',
+    sourceUrl:'https://www.eerstekamer.nl/wetsvoorstel/37053_novelle_uitbreiding',
+    authority:'Eerste Kamer der Staten-Generaal',
+    lastVerifiedAt:BOX3_LEGISLATION_VERIFIED_AT
+  },
+  taxPlan2027Status:{
+    sourceTitle:'Belastingplan 2027 (37.022)',
+    sourceUrl:'https://www.eerstekamer.nl/wetsvoorstel/37022_belastingplan_2027',
+    authority:'Eerste Kamer der Staten-Generaal',
+    lastVerifiedAt:BOX3_LEGISLATION_VERIFIED_AT
+  },
+  futureBox3NovelleAdoptedText:{
+    sourceTitle:'Novelle uitbreiding vermogenswinstbelasting box 3 (37.053), adopted bill, Article VII',
+    sourceUrl:'https://www.eerstekamer.nl/behandeling/20261112/gewijzigd_voorstel_van_wet',
+    authority:'Eerste Kamer der Staten-Generaal',
+    lastVerifiedAt:BOX3_LEGISLATION_VERIFIED_AT
   },
   transferTax:{
     sourceTitle:'Het tarief van de overdrachtsbelasting',
@@ -89,6 +114,12 @@ const SOURCES=deepFreeze({
     authority:'Nationale Hypotheek Garantie',
     lastVerifiedAt:LAST_VERIFIED_AT
   },
+  nhg2027:{
+    sourceTitle:'NHG-grens in 2027 naar € 500.000',
+    sourceUrl:'https://www.nhg.nl/nhg-actueel/nhg-grens-in-2027-naar-500000-euro',
+    authority:'Nationale Hypotheek Garantie',
+    lastVerifiedAt:'2026-11-14'
+  },
   ltv:{
     sourceTitle:'Hoeveel kan ik maximaal lenen voor mijn koopwoning?',
     sourceUrl:'https://www.rijksoverheid.nl/vraag-en-antwoord/huis-kopen/maximaal-bedrag-lenen-koopwoning',
@@ -112,6 +143,7 @@ const SOURCES=deepFreeze({
 const VALUES=deepFreeze({
   taxYear:TAX_YEAR,
   box1:{
+    generalCreditPreAow:{maximum:3115,phaseOutStart:29736,phaseOutEnd:78426,phaseOutRate:.06398},
     preAowBrackets:[
       {lower:0,upper:38883,rate:.3575},
       {lower:38883,upper:78426,rate:.3756},
@@ -159,14 +191,16 @@ const VALUES=deepFreeze({
     debtThresholdPerPerson:3800
   },
   futureBox3Proposal:{
+    // Legacy preview defaults retained for stored inputs, outside the active 2026 policy items.
     taxRate:.36,
     exempt:1800,
-    alternativeExempt:1000,
     lossThreshold:500,
-    startYear:2028,
-    status:'proposed',
+    startYear:2029,
+    status:'adopted-uncommenced',
     sourceKey:'futureBox3ProposalStatus',
-    lastVerifiedAt:'2026-11-10'
+    additionalSourceKeys:['futureBox3NovelleStatus','taxPlan2027Status','futureBox3NovelleAdoptedText'],
+    lastVerifiedAt:BOX3_LEGISLATION_VERIFIED_AT,
+    notes:'The Eerste Kamer adopted Wet werkelijk rendement box 3 (36.748), the Novelle uitbreiding vermogenswinstbelasting box 3 (37.053), and Belastingplan 2027 (37.022) on 15 Dec 2026. As of 17 Dec 2026 all three await Royal Assent and Staatsblad publication. Bill 36.748 and article I of 37.053 also await a commencement decree, with 1 Jan 2029 as the target date. Box 3 calculations for 2029 and later are unavailable until a classified asset ledger is built. The property-cost deduction in article II(C) of 37.053 requires a separate commencement decree and remains disabled.'
   },
   transferTax:{
     mainResidenceRate:.02,
@@ -180,7 +214,11 @@ const VALUES=deepFreeze({
   nhg:{
     standardLimit:470000,
     energyLimit:498200,
-    feeRate:.004
+    feeRate:.004,
+    offerYears:{
+      2026:{standardLimit:470000,energyLimit:498200,feeRate:.004,status:'final'},
+      2027:{standardLimit:500000,energyLimit:530000,feeRate:.004,status:'final'}
+    }
   },
   ltv:{
     standardLimit:1
@@ -207,6 +245,11 @@ function item(key,value,status,sourceKey,notes='',extra={}){
 }
 
 const ITEMS=deepFreeze([
+  item('box1.generalCreditPreAow',VALUES.box1.generalCreditPreAow,'final','generalCreditPreAow','The general credit depends on combined income across all three boxes after personal deductions. The separate 2026 illustration requires a full-year resident below AOW age without personal deductions.',{
+    taxYearScope:'2026-only',
+    additionalSourceTitle:'Wat is de algemene heffingskorting en hoeveel krijg ik?',
+    additionalSourceUrl:'https://www.belastingdienst.nl/wps/wcm/connect/bldcontentnl/belastingdienst/prive/inkomstenbelasting/heffingskortingen_boxen_tarieven/heffingskortingen/algemene_heffingskorting/'
+  }),
   item('box1.preAowBrackets',VALUES.box1.preAowBrackets,'final','box1Rates'),
   item('box1.ownHomeDeductionMaxRate',VALUES.box1.ownHomeDeductionMaxRate,'final','ownHomeDeductionAdjustment'),
   item('box1.ownHomeHighIncomeAdjustmentRate',VALUES.box1.ownHomeHighIncomeAdjustmentRate,'final','ownHomeDeductionAdjustment','For taxpayers in the highest 2026 Box 1 bracket, this rate adjustment limits the own-home deduction effect to 37.56%.'),
@@ -232,6 +275,9 @@ const ITEMS=deepFreeze([
   item('nhg.standardLimit',VALUES.nhg.standardLimit,'final','nhg'),
   item('nhg.energyLimit',VALUES.nhg.energyLimit,'final','nhg'),
   item('nhg.feeRate',VALUES.nhg.feeRate,'final','nhg'),
+  item('nhg.offerYears.2027.standardLimit',VALUES.nhg.offerYears[2027].standardLimit,'final','nhg2027','Binding offers from 1 Jan 2027.',{additionalSourceTitle:'Voorwaarden & Normen NHG 2027',additionalSourceUrl:'https://www.nhg.nl/media/niyjzin0/vn-nhg-2027.pdf'}),
+  item('nhg.offerYears.2027.energyLimit',VALUES.nhg.offerYears[2027].energyLimit,'final','nhg2027','Binding offers from 1 Jan 2027 with energy-saving measures.',{additionalSourceTitle:'Voorwaarden & Normen NHG 2027',additionalSourceUrl:'https://www.nhg.nl/media/niyjzin0/vn-nhg-2027.pdf'}),
+  item('nhg.offerYears.2027.feeRate',VALUES.nhg.offerYears[2027].feeRate,'final','nhg2027'),
   item('ltv.standardLimit',VALUES.ltv.standardLimit,'final','ltv'),
   item('thirtyPercentRuling.rate',VALUES.thirtyPercentRuling.rate,'final','thirtyPercentRuling','2026-only. Do not apply the 30% rate to years after 2026 without a new label.',{taxYearScope:'2026-only'}),
   item('thirtyPercentRuling.maxTaxFreeAllowance',VALUES.thirtyPercentRuling.maxTaxFreeAllowance,'final','thirtyPercentRuling','2026-only. Full-year maximum tax-free allowance: 30% of the €262,000 WNT norm (Stcrt. 2025, 27439, art. I, in force 1 Jan 2026). Do not apply 30% or €78,600 to years after 2026 without a new label.',{taxYearScope:'2026-only',additionalSourceTitle:SOURCES.thirtyPercentRulingWntNorm.sourceTitle,additionalSourceUrl:SOURCES.thirtyPercentRulingWntNorm.sourceUrl}),

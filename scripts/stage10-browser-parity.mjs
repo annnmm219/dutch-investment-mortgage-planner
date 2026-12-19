@@ -1,9 +1,12 @@
+import {setJanuaryBalances} from './box3-browser-inputs.mjs';
 import http from 'node:http';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import {readFile,stat} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
-import {chromium} from 'playwright';
+import {chromium, webkit, devices} from 'playwright';
+const browserEngine=process.env.DIMP_BROWSER==='webkit'?webkit:chromium;
+const deviceProfile=process.env.DIMP_DEVICE&&devices[process.env.DIMP_DEVICE]?devices[process.env.DIMP_DEVICE]:null;
 
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const TYPES={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json'};
@@ -39,8 +42,9 @@ const settle=page=>page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>re
 
 async function planner(page,d){
   await set(page,'phaseCount',1);await settle(page);await set(page,'startMonth',d.startMonth);await set(page,'startYear',d.startYear);await set(page,'startPortfolio',d.portfolio);await set(page,'annualReturn',d.ret);await phase(page,'years',d.horizon);await phase(page,'monthlyInvest',d.monthly);await phase(page,'mortgageExtra',0);await phase(page,'annualBonus',0);
-  await set(page,'box3Mode','current');await set(page,'taxPartners',d.partners);await set(page,'box3PaySource',d.pay);await set(page,'box3Savings',d.savings);await set(page,'box3Debt',d.debt);await set(page,'box3SavingsReturn',d.saveRate);await set(page,'box3DebtInterest',d.debtRate);await set(page,'box3DebtMonthlyRepayment',d.debtPay);await set(page,'box3DebtRepaymentSource',d.debtSource);await set(page,'box3DebtFallbackDestination',d.fallback);await set(page,'firstJan1Portfolio',d.portfolio);await set(page,'firstJan1Savings',d.savings);await set(page,'firstJan1Debt',d.debt);
-  await set(page,'mortgageMode','existing');await set(page,'mortBalance',d.mort.balance);await set(page,'mortRate',d.mort.rate);await set(page,'mortYears',d.mort.years);await page.locator(d.mort.type==='linear'?'#linearCompare':'#annuityCompare').click();if(await page.locator('#grossAnnualIncome').count())await set(page,'grossAnnualIncome',d.income);else await set(page,'grossIncome',d.income);await set(page,'wozValue',d.woz);await set(page,'deductionMode','auto');await set(page,'mortTaxEnabled',true);await set(page,'hraRemainingYears',d.hra);await set(page,'hraRemainingMonths',0);await set(page,'qualifyingBox1DebtPct',d.qual);await settle(page);
+  await set(page,'box3Mode','current');await set(page,'taxPartners',d.partners);await set(page,'box3PaySource',d.pay);await set(page,'box3Savings',d.savings);await set(page,'box3Debt',d.debt);await set(page,'box3SavingsReturn',d.saveRate);await set(page,'box3DebtInterest',d.debtRate);await set(page,'box3DebtMonthlyRepayment',d.debtPay);await set(page,'box3DebtRepaymentSource',d.debtSource);await set(page,'box3DebtFallbackDestination',d.fallback);
+  await setJanuaryBalances(page,d);
+  await page.locator('#planner-tab-mortgage').click();await set(page,'mortBalance',d.mort.balance);await set(page,'mortRate',d.mort.rate);await set(page,'mortYears',d.mort.years);await page.locator(d.mort.type==='linear'?'#linearCompare':'#annuityCompare').click();if(await page.locator('#grossAnnualIncome').count())await set(page,'grossAnnualIncome',d.income);else await set(page,'grossIncome',d.income);await set(page,'wozValue',d.woz);await set(page,'deductionMode','auto');await set(page,'mortTaxEnabled',true);await set(page,'hraRemainingYears',d.hra);await set(page,'hraRemainingMonths',0);await set(page,'qualifyingBox1DebtPct',d.qual);await settle(page);
 }
 
 async function owned(page,d){
@@ -60,14 +64,18 @@ async function owned(page,d){
     await set(page,'scenarioPurchaseQualifyingDebtPctNew',d.purchaseQual,{allowHidden:d.propertyUse==='non-main'});
     await set(page,'scenarioPurchaseHraYearsNew',d.purchaseHra,{allowHidden:d.propertyUse==='non-main'});
     if(d.propertyUse==='non-main'){
-      await set(page,'scenarioPropertyRentalIncomeNew',d.rentalIncome);await set(page,'scenarioPropertyIncomeGrowthNew',d.rentalGrowth);await set(page,'scenarioPropertyPrivateUseDaysNew',d.privateUseDays);await set(page,'scenarioPropertyPrivateUseWozNew',d.privateUseWoz);await settle(page);
+      await set(page,'scenarioPropertyUsePatternNew','own-holiday');
+      await set(page,'scenarioDaysLetNew',Math.max(0,365-d.privateUseDays));
+      await set(page,'scenarioBuildingDaysNew',0);
+      await set(page,'scenarioPropertyRentalIncomeNew',d.rentalIncome);await set(page,'scenarioPropertyIncomeGrowthNew',d.rentalGrowth);await set(page,'scenarioPropertyPrivateUseDaysNew',d.privateUseDays,{allowHidden:true});await set(page,'scenarioPropertyPrivateUseWozNew',d.privateUseWoz);await settle(page);
     }
   }
   await settle(page);
 }
 
 async function fresh(page,d){
-  await set(page,'scenarioStartMonthFresh',d.startMonth);await set(page,'scenarioStartYearFresh',d.startYear);await set(page,'scenarioStartPortfolioFresh',d.portfolio);await set(page,'scenarioStartSavingsFresh',d.savings);await set(page,'scenarioStartDebtFresh',d.debt);await set(page,'scenarioCommonMonthlyInvestmentFresh',d.monthly);await set(page,'scenarioDebtFallbackFresh',d.fallback);await set(page,'scenarioBox3ModeFresh','current');await set(page,'scenarioTaxPartnersFresh',d.partners);await set(page,'scenarioBox3PaySourceFresh',d.pay);await set(page,'scenarioSavingsReturnFresh',d.saveRate);await set(page,'scenarioDebtInterestFresh',d.debtRate);await set(page,'scenarioDebtRepaymentFresh',d.debtPay);await set(page,'scenarioDebtRepaymentSourceFresh',d.debtSource);await set(page,'scenarioFirstJan1PortfolioFresh',d.portfolio);await set(page,'scenarioFirstJan1SavingsFresh',d.savings);await set(page,'scenarioFirstJan1DebtFresh',d.debt);
+  await set(page,'scenarioStartMonthFresh',d.startMonth);await set(page,'scenarioStartYearFresh',d.startYear);await set(page,'scenarioStartPortfolioFresh',d.portfolio);await set(page,'scenarioStartSavingsFresh',d.savings);await set(page,'scenarioStartDebtFresh',d.debt);await set(page,'scenarioCommonMonthlyInvestmentFresh',d.monthly);await set(page,'scenarioDebtFallbackFresh',d.fallback);await set(page,'scenarioBox3ModeFresh','current');await set(page,'scenarioTaxPartnersFresh',d.partners);await set(page,'scenarioBox3PaySourceFresh',d.pay);await set(page,'scenarioSavingsReturnFresh',d.saveRate);await set(page,'scenarioDebtInterestFresh',d.debtRate);await set(page,'scenarioDebtRepaymentFresh',d.debtPay);await set(page,'scenarioDebtRepaymentSourceFresh',d.debtSource);
+  await setJanuaryBalances(page,d,d.mode);
   const purchase=['buy-rent','downpayment'].includes(d.mode);if(!purchase){await set(page,'scenarioMortgageBalanceFresh',d.mort.balance);await set(page,'scenarioMortgageRateFresh',d.mort.rate);await set(page,'scenarioMortgageYearsFresh',d.mort.years);await set(page,'scenarioMortgageMethodFresh',d.mort.type);}
   await set(page,'scenarioTaxTreatmentFresh','auto');await set(page,'scenarioIncomeFresh',d.income);await set(page,'scenarioWozFresh',d.woz);if(!purchase){await set(page,'scenarioHraYearsFresh',d.hra);await set(page,'scenarioQualifyingDebtFresh',d.qual);}await settle(page);
 }
@@ -79,7 +87,7 @@ function sameActiveValues(a,b,label){const ak=Object.keys(a.values).sort(),bk=Ob
 async function one(page,d,view){
   const label=`${view}/${d.id}`;console.log(`Stage 10 parity case ${label}`);await page.evaluate(()=>localStorage.clear());await page.reload({waitUntil:'domcontentloaded'});await page.waitForFunction(()=>window.Stage10Remediation&&window.Stage91Remediation&&document.getElementById('scenarioPropertyUseNew'));
   await planner(page,d);await page.locator('.tab[data-tab="scenarios"]').click();await set(page,'comparisonType',d.mode);await page.locator('#scenarioSourceImported').check();await settle(page);await owned(page,d);const imported=await snap(page);
-  assert.equal(imported.canonical.valid,true,`${label}: imported invalid ${imported.canonical.reason||''}`);assert.equal(imported.cfg.commonMonthlyInvestment,d.monthly);assert.equal(imported.cfg.box3.debtFallbackDestination,d.fallback);provenance(imported,'imported',label);assert.ok(imported.stored?.canonical,`${label}: save missing canonical`);
+  assert.equal(imported.canonical.valid,true,`${label}: imported invalid ${imported.canonical.reason||''}`);assert.deepEqual(imported.cfg.commonInvestmentSchedule?.phases.map(p=>[p.months,p.monthlyInvest,p.annualBonus]),[[d.horizon*12,d.monthly,0]],`${label}: import must retain the deposit schedule`);assert.equal(imported.cfg.box3.debtFallbackDestination,d.fallback);provenance(imported,'imported',label);assert.ok(imported.stored?.canonical,`${label}: save missing canonical`);
   if(['buy-rent','downpayment'].includes(d.mode)){
     assert.equal(imported.cfg.purchaseRules.purchaseType,d.purchaseType,`${label}: purchase type missing from config`);
     assert.equal(imported.cfg.purchaseRules.propertyUse,d.propertyUse,`${label}: property use missing from config`);
@@ -87,17 +95,22 @@ async function one(page,d,view){
     if(d.nhg!=='none')assert.equal(imported.cfg.purchaseRules.nhgNonEnergyCostStack,d.nhgStack,`${label}: NHG a-g stack missing`);
     if(d.propertyUse==='non-main'){
       assert.equal(imported.cfg.purchaseRules.grossRentalIncomeAnnual,d.rentalIncome,`${label}: rental income missing`);
-      assert.equal(imported.cfg.purchaseRules.privateUseDays,d.privateUseDays,`${label}: private-use days missing`);
+      assert.equal(imported.cfg.purchaseRules.propertyUsePattern,'own-holiday',`${label}: second-home pattern missing`);
+      assert.equal(imported.cfg.purchaseRules.daysLet,365-d.privateUseDays,`${label}: days let missing`);
       const propertyLedger=imported.ledgers.find(x=>x?.nonMainPropertyBox3)||imported.ledgers[0],propertyBuckets=Object.values(propertyLedger?.yearBuckets||{});
       assert.ok(propertyBuckets.some(x=>(x?.propertyRentalIncome||0)>0),`${label}: rental income absent from property ledger`);
       assert.ok(propertyBuckets.some(x=>(x?.propertyOwnUseAddition||0)>0),`${label}: own-use addition absent from property ledger`);
       assert.equal(imported.canonical.strategies.A.mortTax,0,`${label}: non-main property received Box 1 relief`);
     }
   }
-  const sourceRow=imported.exportRows.find(r=>r[1]==='Calculation source commit');assert.ok(sourceRow,`${label}: export missing calculation source row`);assert.equal(sourceRow[2],imported.identity.calculationSourceSha||'UNFROZEN',`${label}: export release identity differs from runtime identity`);
+  const sourceRow=imported.exportRows.find(r=>r[1]==='Calculation manifest (SHA-256 of 12 files; not a Git commit)');assert.ok(sourceRow,`${label}: export missing calculation manifest row`);assert.equal(sourceRow[2],imported.identity.calculationManifestSha||imported.identity.calculationSourceSha||'UNFROZEN',`${label}: export release identity differs from runtime identity`);
 
   await page.reload({waitUntil:'domcontentloaded'});await page.waitForFunction(()=>window.Stage10Remediation&&window.__DIMP_CANONICAL_COMPARISON?.valid===true);await settle(page);const reloaded=await snap(page);assert.deepEqual(reloaded.cfg,imported.cfg,`${label}: config changed on reload`);assert.deepEqual(reloaded.canonical,imported.canonical,`${label}: result changed on reload`);assert.deepEqual(reloaded.provenance,imported.provenance,`${label}: provenance changed on reload`);
-  const frozen=await page.locator('#scenarioStartPortfolioFresh').inputValue();await set(page,'startPortfolio',d.portfolio+9999);await page.locator('.tab[data-tab="scenarios"]').click();assert.equal(await page.locator('#scenarioStartPortfolioFresh').inputValue(),frozen,`${label}: imported snapshot mutated without Refresh`);await page.locator('#scenarioRefreshImport').click();await settle(page);assert.equal(await page.locator('#scenarioStartPortfolioFresh').inputValue(),String(d.portfolio+9999),`${label}: Refresh failed`);await set(page,'startPortfolio',d.portfolio);await page.locator('.tab[data-tab="scenarios"]').click();await page.locator('#scenarioRefreshImport').click();await settle(page);await owned(page,d);const baseline=await snap(page);
+  const frozen=await page.locator('#scenarioStartPortfolioFresh').inputValue();await set(page,'startPortfolio',d.portfolio+9999);await page.locator('.tab[data-tab="scenarios"]').click();assert.equal(await page.locator('#scenarioStartPortfolioFresh').inputValue(),frozen,`${label}: imported snapshot mutated without Refresh`);await page.locator('#scenarioRefreshImport').click();await settle(page);assert.equal(await page.locator('#scenarioStartPortfolioFresh').inputValue(),String(d.portfolio+9999),`${label}: Refresh failed`);await set(page,'startPortfolio',d.portfolio);await page.locator('.tab[data-tab="scenarios"]').click();await page.locator('#scenarioRefreshImport').click();await settle(page);await owned(page,d);
+  // The fixture spans the full horizon. Explicitly choose the same fixed amount as Start blank.
+  await set(page,'scenarioCommonMonthlyInvestmentFresh',d.monthly);await settle(page);const baseline=await snap(page);
+  assert.deepEqual(baseline.canonical,imported.canonical,`${label}: fixed override changed the result`);
+  assert.deepEqual(baseline.ledgers,imported.ledgers,`${label}: fixed override changed the ledger`);
   await page.locator('#scenarioSourceFresh').check();await settle(page);assert.equal(await page.locator('#scenarioStartPortfolioFresh').inputValue(),'',`${label}: Fresh retained portfolio`);await fresh(page,d);await owned(page,d);const direct=await snap(page);assert.equal(direct.canonical.valid,true,`${label}: fresh invalid ${direct.canonical.reason||''}`);provenance(direct,'fresh',label);assert.deepEqual(direct.cfg,baseline.cfg,`${label}: config mismatch imported/fresh`);assert.deepEqual(direct.canonical,baseline.canonical,`${label}: result mismatch imported/fresh`);assert.deepEqual(direct.ledgers,baseline.ledgers,`${label}: ledger mismatch imported/fresh`);sameActiveValues(baseline,direct,label);
   await set(page,'startPortfolio',d.portfolio+54321);const after=await snap(page);assert.deepEqual(after.cfg,direct.cfg,`${label}: Fresh read hidden planner state`);assert.deepEqual(after.canonical,direct.canonical,`${label}: Fresh result changed from hidden planner edit`);return{view,mode:d.mode,id:d.id};
 }
@@ -107,17 +120,46 @@ async function targetedBoundaries(page){
   await planner(page,data('buy-rent',0));await page.locator('.tab[data-tab="scenarios"]').click();await page.locator('#scenarioSourceImported').check();await settle(page);
   const d=data('buy-rent',0);await owned(page,d);
   await set(page,'scenarioPurchaseTypeNew','new-build');await settle(page);let s=await snap(page);assert.equal(s.canonical.valid,false,'new-build purchase should be blocked');assert.match(s.canonical.reason,/existing homes only|new-build/i);
-  await set(page,'scenarioPurchaseTypeNew','existing-home');await set(page,'scenarioPropertyUseNew','non-main');await set(page,'scenarioTransferTaxModeNew','manual');await set(page,'scenarioManualTransferTaxNew',18000);await set(page,'scenarioPropertyRentalIncomeNew',0);await set(page,'scenarioPropertyPrivateUseDaysNew',0);await settle(page);s=await snap(page);assert.equal(s.canonical.valid,true,'manual transfer tax + explicit non-main classification should be valid');assert.equal(s.canonical.strategies.A.mortTax,0,'manual transfer tax may not imply Box 1');
-  await set(page,'scenarioBox3ModeFresh','transition');await settle(page);s=await snap(page);assert.equal(s.canonical.valid,false,'non-main proposed/transition Box 3 should be blocked');assert.match(s.canonical.reason,/real-estate-specific|non-main-property/i);
+  await set(page,'scenarioPurchaseTypeNew','existing-home');await set(page,'scenarioPropertyUseNew','non-main');await set(page,'scenarioPropertyUsePatternNew','long-term');await set(page,'scenarioTransferTaxModeNew','manual');await set(page,'scenarioManualTransferTaxNew',18000);await set(page,'scenarioPropertyRentalIncomeNew',0);await set(page,'scenarioPropertyPrivateUseDaysNew',0,{allowHidden:true});await settle(page);s=await snap(page);assert.equal(s.canonical.valid,true,'manual transfer tax + explicit non-main classification should be valid');assert.equal(s.canonical.strategies.A.mortTax,0,'manual transfer tax may not imply Box 1');
+  for(const id of ['box3Mode','scenarioBox3ModeFresh']){
+    for(const mode of ['future','transition'])assert.equal(await page.locator(`#${id} option[value="${mode}"]`).isDisabled(),true);
+  }
+  await page.waitForFunction(()=>localStorage.getItem(window.PlannerState.STORAGE_KEY)&&localStorage.getItem(window.Stage91Remediation.SNAPSHOT_KEY));
+  await page.evaluate(()=>{
+    const plannerKey=window.PlannerState.STORAGE_KEY;
+    const planner=JSON.parse(localStorage.getItem(plannerKey));
+    planner.controls['id:box3Mode']={kind:'value',value:'future'};
+    localStorage.setItem(plannerKey,JSON.stringify(planner));
+    const scenarioKey=window.Stage91Remediation.SNAPSHOT_KEY;
+    const scenario=JSON.parse(localStorage.getItem(scenarioKey));
+    scenario.values.scenarioBox3ModeFresh={kind:'value',value:'transition'};
+    localStorage.setItem(scenarioKey,JSON.stringify(scenario));
+  });
+  await page.reload({waitUntil:'load'});
+  await settle(page);
+  const investment=await page.evaluate(()=>window.__DIMP_CANONICAL_RESULT);
+  assert.equal(investment.assumptions.box3Mode,'future');
+  assert.equal(investment.available,false);
+  assert.equal(investment.results.settledBox3Tax,null);
+  assert.equal(investment.results.portfolioAfterBox3,null);
+  assert.deepEqual(investment.yearBuckets,[]);
+  assert.match(investment.reason,/classified asset ledger/i);
+  await activate(page,'box3Mode');
+  assert.match(await page.locator('#futureLawWarning').innerText(),/classified asset ledger/i);
+  s=await snap(page);
+  assert.equal(s.canonical.valid,false,'the stored transition comparison must fail closed');
+  assert.match(s.canonical.reason,/classified asset ledger|non-main-property/i);
+
+  await set(page,'box3Mode','current');
   await set(page,'scenarioBox3ModeFresh','current');await set(page,'scenarioPropertyUseNew','main-residence');await set(page,'scenarioTransferTaxModeNew','main');await set(page,'scenarioPurchaseNhgModeNew','energy');await set(page,'scenarioNhgNonEnergyCostStackNew',470001);await set(page,'scenarioQualifyingEnergySpendNew',20000);await settle(page);s=await snap(page);assert.equal(s.canonical.valid,false,'NHG a-g stack above €470,000 should be rejected');assert.match(s.canonical.reason,/non-energy cost stack|NHG/i);
   return true;
 }
 
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
-const browser=await chromium.launch({headless:true}),url=`http://127.0.0.1:${server.address().port}/`,results=[],errors=[];
+const browser=await browserEngine.launch({headless:true}),url=`http://127.0.0.1:${server.address().port}/`,results=[],errors=[];
 try{
   for(const [view,opts] of VIEWPORTS){
-    const context=await browser.newContext(opts),page=await context.newPage();page.setDefaultTimeout(25000);page.on('pageerror',e=>errors.push(`${view}: ${String(e?.stack||e)}`));await page.route(/^https:\/\//,r=>r.abort());await page.goto(url,{waitUntil:'domcontentloaded'});
+    const context=await browser.newContext(opts),page=await context.newPage();page.setDefaultTimeout(45000);page.on('pageerror',e=>errors.push(`${view}: ${String(e?.stack||e)}`));await page.route(/^https:\/\//,r=>r.abort());await page.goto(url,{waitUntil:'domcontentloaded'});
     if(view==='desktop')await targetedBoundaries(page);
     for(const mode of MODES)for(let i=0;i<10;i++)results.push(await one(page,data(mode,i),view));await context.close();
   }

@@ -67,11 +67,14 @@ test('persona register keeps source facts separate from test-only assumptions',(
   assert.deepEqual(fixture('P17-priya-missing-spouse-income').assumptions,{},'missing spouse income must not be silently invented');
 });
 
-test('Sanne starter Buy vs Rent is valid with exact existing-home NHG and starter transfer-tax route',()=>{
+test('Sanne starter purchase preserves NHG and transfer tax while withholding a low-income automatic comparison',()=>{
   const f=fixture('P01-sanne-buy-rent'),a=f.assumptions,p=f.facts;
   const c=buyRentConfig({age:p.age,income:p.grossMonthlyIncome*12,price:a.existingHomePrice,cash:a.startSavings,portfolio:a.startPortfolio,baseCosts:a.basePurchaseCosts,downPayment:a.downPayment,rent:p.housingCostMonthly,rate:a.mortgageRatePct,woz:a.wozValue,nhgMode:a.nhgMode,nhgStack:a.nhgNonEnergyCostStack,owner:a.ownerCostMonthly,horizon:a.horizonYears,investmentReturn:a.investmentReturnPct});
-  const r=SC.runScenario(c);
-  assert.equal(r.valid,true,r.reason||'Sanne fixture should calculate');
+  const auto=SC.runScenario(c);
+  assert.equal(auto.valid,false);
+  assert.match(auto.reason,/income remaining/);
+  const r=SC.runScenario({...c,tax:{...c.tax,enabled:false}});
+  assert.equal(r.valid,true,r.reason||'Sanne gross comparison should calculate');
   assert.equal(r.sourcesAndUses.A.transferTax.amount,0);
   assert.equal(r.sourcesAndUses.A.nhg.eligible,true);
   assert.ok(Math.abs(r.sourcesAndUses.A.identityDifference)<.01);

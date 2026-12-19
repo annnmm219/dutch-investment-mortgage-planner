@@ -99,7 +99,7 @@ test('purchase-rule schema accepts the complete local rule object',()=>{
 
 test('browser purchase configuration stays scenario-owned after an explicit source snapshot',()=>{
   const source=fs.readFileSync(path.resolve(__dirname,'../scenario-engine.js'),'utf8');
-  const config=/function config\(retOverride\)\{([\s\S]*?)\n\}\nfunction question/.exec(source)?.[1]||'';
+  const config=/function config\([^\n{]*\)\{([\s\S]*?)\n\}\nfunction question/.exec(source)?.[1]||'';
   assert.ok(config);
   assert.match(config,/purchaseRules:purchaseRuleConfig\(\)/);
   assert.match(config,/tax:scenarioTaxConfig\(mode\)/);
@@ -110,4 +110,16 @@ test('browser purchase configuration stays scenario-owned after an explicit sour
   assert.match(source,/scenarioPurchaseNhgModeNew/);
   assert.match(source,/scenarioBuyerAgeNew/);
   assert.match(source,/Scenario-local 2026 purchase calculation/);
+});
+
+test('paid and calculated NHG fees use the same closing threshold, including cents',()=>{
+  const stage10=require('../stage10-remediation.js');
+  for(const [cash,gap,left] of [[57000,1340,0],[58339,1,0],[58339.99,.01,0],[58340,0,0],[60000,0,1660]]){
+    const inputs={availableSavings:cash,housePrice:460000,appraisedValue:460000,downPayment:45000,
+      transferTaxMode:'manual',manualTransferTax:3680,propertyUse:'main-residence'};
+    for(const costs of [{baseCosts:9660,nhgMode:'none'},{baseCosts:8000,nhgMode:'standard',nhgNonEnergyCostStack:460000}]){
+      const result=stage10.calculateScenarioPurchase2026({...inputs,...costs});
+      assert.deepEqual([result.totalBuyerCash,result.fundingShortfall,result.remainingSavings,result.valid],[58340,gap,left,gap===0]);
+    }
+  }
 });

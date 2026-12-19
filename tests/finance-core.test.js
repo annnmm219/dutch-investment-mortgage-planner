@@ -140,14 +140,16 @@ test('current Box 3 uses deemed return when actual gain is higher',()=>{
   assert.equal(x.method,'deemed return');
 });
 
-test('proposed Box 3 applies exemption and loss carryforward',()=>{
-  const lossYear=FC.box3TaxForYear({regime:'future',marketGain:-10000,lossCarry:0,taxPartners:1,futureTaxRate:0.36,futureExempt:1800,futureLossThreshold:500});
-  approx(lossYear.tax,0,1e-12);
-  approx(lossYear.lossCarry,9500,1e-9);
-
-  const gainYear=FC.box3TaxForYear({regime:'future',marketGain:12000,lossCarry:lossYear.lossCarry,taxPartners:1,futureTaxRate:0.36,futureExempt:1800,futureLossThreshold:500});
-  approx(gainYear.lossCarry,0,1e-9);
-  approx(gainYear.tax,252,1e-9);
+test('annual Box 3 tax gates the legacy future and transition regimes',()=>{
+  for(const regime of ['future','transition']){
+    for(const marketGain of [-10000,12000]){
+      const result=FC.box3TaxForYear({regime,year:2029,marketGain,lossCarry:9500,taxPartners:1});
+      assert.equal(result.tax,null);
+      assert.equal(result.lossCarry,null);
+      assert.equal(result.taxAdjustedComparableAvailable,false);
+      assert.match(result.taxBlockReason,/classified asset ledger/i);
+    }
+  }
 });
 
 test('mid-year current Box 3 honors firstJan1Portfolio override',()=>{

@@ -7,10 +7,9 @@
 'use strict';
 if(!Policy2026)throw new Error('Policy2026 must load before view-density.js');
 const BOX3=Policy2026.VALUES.box3;
-const FUTURE_BOX3=Policy2026.VALUES.futureBox3Proposal;
 const policyPct=rate=>rate*100;
 const HEADER_TRUST_LINE='Planning estimates only, not financial, tax or mortgage advice. Your financial inputs are calculated and saved locally in your browser.';
-const HEADER_TRUST_DETAILS='Rules simplified, as of 27 Oct 2026. Your inputs are stored in this browser\'s localStorage and are not sent to us or to any third party. Our web host sees standard request logs (e.g. IP address). "Start fresh" deletes everything this planner saved in this browser.';
+const HEADER_TRUST_DETAILS='Rules simplified, as of 14 Nov 2026. Your inputs are stored only in this browser (localStorage). They are not sent to us or to anyone else. The downloaded file can run offline. On GitHub Pages, GitHub records the IP address of every visitor for security. See the GitHub Privacy Statement. Other hosts and preview services may log your IP address and page requests under their own privacy policies. "Start fresh" deletes everything this planner saved in this browser.';
 
 const DEFAULT_VIEW='single';
 const STANDARD_PHASE_LIMIT=6;
@@ -31,10 +30,6 @@ const DEFAULTS=Object.freeze({
   currentSavingsNotional:policyPct(BOX3.savingsDeemedRate),
   currentDebtNotional:policyPct(BOX3.debtDeemedRate),
   currentDebtThreshold:BOX3.debtThresholdPerPerson,
-  futureStart:FUTURE_BOX3.startYear,
-  futureTaxRate:policyPct(FUTURE_BOX3.taxRate),
-  futureExempt:FUTURE_BOX3.exempt,
-  futureLossThreshold:FUTURE_BOX3.lossThreshold,
   deductionMode:'auto',
   qualifyingShare:100,
   unusedMortgageDestination:'invest',
@@ -97,8 +92,7 @@ function collectAdvancedState(values={}){
   const items=[];
   const add=(group,key,label)=>items.push({group,key,label});
   if(Math.round(number(values.bonusMonth,12))!==12)add('plan','bonus-month',`Annual bonus month: ${MONTHS[Math.max(0,Math.min(11,Math.round(number(values.bonusMonth))-1))]||values.bonusMonth}`);
-  if(values.box3Mode==='transition')add('box3','box3-mode','Box 3 transition scenario');
-  if(values.box3Mode==='future')add('box3','box3-mode','Proposed Box 3 regime');
+  if(['transition','future'].includes(values.box3Mode))add('box3','box3-mode','Selected Box 3 mode is unavailable');
   if(values.box3PaySource&&values.box3PaySource!==DEFAULTS.box3PaySource)add('box3','box3-source',`Box 3 paid from ${values.box3PaySource}`);
   if(number(values.box3Debt)>0)add('box3','box3-debt',`Other Box 3 debt: ${money(values.box3Debt)}`);
   if(number(values.box3DebtMonthlyRepayment)>0)add('box3','box3-debt-payment',`Box 3 debt repayment: ${money(values.box3DebtMonthlyRepayment)}/mo`);
@@ -107,8 +101,6 @@ function collectAdvancedState(values={}){
   if(values.box3DebtFallbackDestination&&values.box3DebtFallbackDestination!==DEFAULTS.box3DebtFallbackDestination)add('box3','box3-debt-fallback',`After Box 3 debt payoff: ${values.box3DebtFallbackDestination}`);
   const customCurrent=!near(values.currentTaxRate,DEFAULTS.currentTaxRate)||!near(values.currentAllowance,DEFAULTS.currentAllowance)||!near(values.currentNotional,DEFAULTS.currentNotional)||!near(values.currentSavingsNotional,DEFAULTS.currentSavingsNotional)||!near(values.currentDebtNotional,DEFAULTS.currentDebtNotional)||!near(values.currentDebtThreshold,DEFAULTS.currentDebtThreshold);
   if(customCurrent)add('box3','box3-parameters','Custom 2026 Box 3 parameters');
-  const customFuture=!near(values.futureStart,DEFAULTS.futureStart)||!near(values.futureTaxRate,DEFAULTS.futureTaxRate)||!near(values.futureExempt,DEFAULTS.futureExempt)||!near(values.futureLossThreshold,DEFAULTS.futureLossThreshold);
-  if(customFuture)add('box3','future-box3','Custom proposed-regime parameters');
   if(values.jan1Assumption)add('box3','jan1','Plan-start balances used as 1 January assumption');
   else if(values.jan1SnapshotEntered)add('box3','jan1','Custom 1 January snapshot');
   if(values.deductionMode&&values.deductionMode!==DEFAULTS.deductionMode)add('mortgage','deduction-mode','Manual mortgage deduction rate');
@@ -185,7 +177,7 @@ function bootBrowser(){
       .r65-status-ok{display:inline-flex;align-items:center;gap:6px;color:var(--green);font-size:12px;font-weight:600}
       .r65-status-ok::before{content:'✓'}
       .scenario-budget-status.r65-compact-ok{padding:7px 0;background:transparent;border:0;margin-top:8px}
-      .scenario-verdict-new small:not(.scenario-budget-warning){display:none!important}
+      .scenario-verdict-new small:not(.scenario-budget-warning):not(.scenario-payoff-note){display:none!important}
       .scenario-specific-new .callout{padding:9px 11px;margin:8px 0;font-size:12px}
       .r65-copy-hidden{display:none!important}
       .r65-audit-actions{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
@@ -199,7 +191,7 @@ function bootBrowser(){
 
   function showExampleStatus(status){
     status.dataset.saveState='example';
-    status.textContent='Example values';
+    status.textContent='New plan';
     status.removeAttribute('title');
     status.removeAttribute('role');
     status.removeAttribute('aria-label');
@@ -237,13 +229,17 @@ function bootBrowser(){
     if(fresh){showSavedStatus(status,fresh[1]);return;}
     if(raw==='Saved locally'||/Restored/i.test(raw)){showRestoredStatus(status);return;}
     if(/Not saved/i.test(raw)){showExampleStatus(status);return;}
-    if(raw==='Example values'||raw==='Previous plan restored')return;
+    if(raw==='New plan'||raw==='Previous plan restored')return;
     if(status.dataset.saveState==='saved'&&raw.includes('Saved in this browser'))return;
   }
   function ensureHeaderTrust(){
     const line=$('headerTrustLine'),panel=$('headerTrustPanel'),button=$('headerTrustInfo');
-    if(line)line.textContent=HEADER_TRUST_LINE;
-    if(panel)panel.textContent=HEADER_TRUST_DETAILS;
+    const temporary=$('plannerSaveStatus')?.dataset.saveState==='unavailable';
+    if(line)line.textContent=temporary
+      ?'Planning estimates only, not financial, tax or mortgage advice. Your inputs are calculated in this page. Automatic saving is unavailable.'
+      :HEADER_TRUST_LINE;
+    const details=temporary?HEADER_TRUST_DETAILS.replace('Your inputs are stored only in this browser (localStorage).','This page cannot save your changes in browser storage.').replace('"Start fresh" deletes everything this planner saved in this browser.','Closing or reloading this page discards unsaved changes.'):HEADER_TRUST_DETAILS;
+    if(panel)panel.innerHTML=details.replace('GitHub Privacy Statement','<a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement" target="_blank" rel="noopener">GitHub Privacy Statement</a>');
     if(button)button.dataset.bound='1';
   }
 
@@ -253,7 +249,7 @@ function bootBrowser(){
     bar.classList.add('r65-save-compact');
     header.appendChild(bar);
     const reset=$('plannerReset');
-    if(reset){reset.textContent='Start fresh';reset.title='Clear the saved plan in this browser and restore the example values.';}
+    if(reset){reset.textContent='Start fresh';reset.title='Clear the saved plan in this browser and start with zero balances.';}
     syncSaveStatus();
   }
 
@@ -322,8 +318,7 @@ function bootBrowser(){
     const partner=field('taxPartners');if(partner)row.insertBefore(partner,row.lastElementChild);
     const checkbox=row.querySelector('[data-r65-role="box3-enabled"]');
     checkbox.addEventListener('change',()=>{
-      if(checkbox.checked){mode.value=mode.dataset.r65LastMode&&mode.dataset.r65LastMode!=='none'?mode.dataset.r65LastMode:'current';}
-      else{if(mode.value!=='none')mode.dataset.r65LastMode=mode.value;mode.value='none';}
+      mode.value=checkbox.checked?'current':'none';
       fire(mode);
       queueRefresh();
     });
@@ -369,7 +364,7 @@ function bootBrowser(){
     const details=createDetails('r65MortgageAdvanced','Advanced mortgage and tax assumptions');
     const body=bodyOf(details),grid=document.createElement('div');grid.className='r65-advanced-grid';body.appendChild(grid);
     move(grid,field('deductionMode'),field('manualDeduction'));
-    move(body,$('hraEligibilityDetails'),$('mortgageFallbackControls'),$('mortgageHorizonControls'));
+    move(body,$('hraEligibilityDetails'),$('mortgageFallbackControls'));
     card.appendChild(details);
     const how=createDetails('r65MortgageHow','How the mortgage tax estimate works','inner-fold r65-local-fold r65-how-fold');
     const howBody=bodyOf(how);
@@ -495,14 +490,12 @@ function bootBrowser(){
     const mode=$('box3Mode'),checkbox=document.querySelector('[data-r65-role="box3-enabled"]'),summary=document.querySelector('[data-r65-role="box3-mode-summary"]');
     if(!mode||!checkbox)return;
     checkbox.checked=mode.value!=='none';
-    if(mode.value!=='none')mode.dataset.r65LastMode=mode.value;
-    const labels={none:'Off',current:'2026 current rules',transition:'2026 rules, then proposed regime',future:'Proposed regime'};
+    const labels={none:'Off',current:'2026 current rules',transition:'Transition rules unavailable',future:'Adopted rules unavailable'};
     if(summary)summary.textContent=labels[mode.value]||mode.value;
-    const warning=$('futureLawWarning');if(warning)warning.classList.toggle('hidden',!['transition','future'].includes(mode.value));
   }
   function syncJan1Gate(){
     const note=document.querySelector('[data-r65-role="jan1-gate"]');if(!note)return;
-    const required=number($('startMonth')?.value,1)>1&&($('box3Mode')?.value||'none')!=='none';
+    const required=number($('startMonth')?.value,1)>1&&$('box3Mode')?.value==='current';
     const assumed=Boolean($('assumePlanStartAsJan1')?.checked);
     const complete=['firstJan1Portfolio','firstJan1Savings','firstJan1Debt'].every(id=>$(id)&&String($(id).value).trim()!=='');
     note.classList.toggle('hidden',!required||assumed||complete);
@@ -534,8 +527,9 @@ function bootBrowser(){
   }
   function compactBudgetStatus(){
     const el=$('scenarioBudgetStatusNew');if(!el)return;
-    if(el.classList.contains('warn')){el.classList.remove('r65-compact-ok');return;}
-    el.classList.add('r65-compact-ok');el.innerHTML=$('scenarioMonthlyBudgetNew')?.value?'<span class="r65-status-ok">Starting housing cost is within your comfortable limit</span>':'<span class="r65-status-ok">Optional comfortable housing limit not entered</span>';
+    const passed=el.dataset.budgetStatus==='passed'&&!el.classList.contains('warn');
+    el.classList.toggle('r65-compact-ok',passed);
+    if(passed&&$('comparisonType')?.value!=='buy-rent')el.innerHTML='<span class="r65-status-ok">Starting housing cost is within your comfortable limit</span>';
   }
 
   function mortgageTermMonths(){const purchase=$('mortgageMode')?.value==='purchase';const years=purchase?number($('purchaseYears')?.value,30):number($('mortYears')?.value,25);return Math.max(0,Math.round(Math.min(years,30)*12));}
@@ -544,7 +538,7 @@ function bootBrowser(){
     const firstValues=[$('firstJan1Portfolio')?.value,$('firstJan1Savings')?.value,$('firstJan1Debt')?.value];
     return{
       bonusMonth:number($('bonusMonth')?.value,12),box3Mode:$('box3Mode')?.value||'current',box3PaySource:$('box3PaySource')?.value||'savings',box3Debt:number($('box3Debt')?.value),box3DebtInterest:number($('box3DebtInterest')?.value,4),box3DebtMonthlyRepayment:number($('box3DebtMonthlyRepayment')?.value),box3DebtRepaymentSource:$('box3DebtRepaymentSource')?.value||'external',box3DebtFallbackDestination:$('box3DebtFallbackDestination')?.value||'invest',
-      currentTaxRate:number($('currentTaxRate')?.value,DEFAULTS.currentTaxRate),currentAllowance:number($('currentAllowance')?.value,DEFAULTS.currentAllowance),currentNotional:number($('currentNotional')?.value,DEFAULTS.currentNotional),currentSavingsNotional:number($('currentSavingsNotional')?.value,DEFAULTS.currentSavingsNotional),currentDebtNotional:number($('currentDebtNotional')?.value,DEFAULTS.currentDebtNotional),currentDebtThreshold:number($('currentDebtThreshold')?.value,DEFAULTS.currentDebtThreshold),futureStart:number($('futureStart')?.value,DEFAULTS.futureStart),futureTaxRate:number($('futureTaxRate')?.value,DEFAULTS.futureTaxRate),futureExempt:number($('futureExempt')?.value,DEFAULTS.futureExempt),futureLossThreshold:number($('futureLossThreshold')?.value,DEFAULTS.futureLossThreshold),jan1Assumption:Boolean($('assumePlanStartAsJan1')?.checked),jan1SnapshotEntered:firstValues.some(value=>value!==undefined&&value!==''),
+      currentTaxRate:number($('currentTaxRate')?.value,DEFAULTS.currentTaxRate),currentAllowance:number($('currentAllowance')?.value,DEFAULTS.currentAllowance),currentNotional:number($('currentNotional')?.value,DEFAULTS.currentNotional),currentSavingsNotional:number($('currentSavingsNotional')?.value,DEFAULTS.currentSavingsNotional),currentDebtNotional:number($('currentDebtNotional')?.value,DEFAULTS.currentDebtNotional),currentDebtThreshold:number($('currentDebtThreshold')?.value,DEFAULTS.currentDebtThreshold),jan1Assumption:Boolean($('assumePlanStartAsJan1')?.checked),jan1SnapshotEntered:firstValues.some(value=>value!==undefined&&value!==''),
       deductionMode:$('deductionMode')?.value||'auto',hraRemainingMonths:Math.max(0,Math.round(number($('hraRemainingYears')?.value,30)*12+number($('hraRemainingMonths')?.value))),defaultHraMonths:mortgageTermMonths(),qualifyingShare:number($('qualifyingBox1DebtPct')?.value,100),hillenOverrideEnabled:Boolean($('hillenOverrideEnabled')?.checked),hillenOverridePct:number($('hillenOverridePct')?.value,71.867),unusedMortgageDestination:$('unusedMortgageDestination')?.value||'invest',mortgageReportHorizon:$('mortgageReportHorizon')?.value||'investment',transferTaxMode:$('purchaseTransferTaxMode')?.value||'main',appraisedValue:number($('purchaseAppraisedValue')?.value),housePrice:number($('housePrice')?.value),nhgMode:$('purchaseNhgMode')?.value||'none',
       upfrontCashTreatment:$('scenarioUpfrontCashTreatmentNew')?.value||'invest',scenarioMortgageMethod:$('scenarioMortgageMethodNew')?.value||'selected',scenarioWoz:activeScenarioWoz(),scenarioReturnOverrideEnabled:Boolean($('scenarioReturnOverrideEnabled')?.checked),sensitivityLow:number($('sensitivityLowNew')?.value,2),sensitivityHigh:number($('sensitivityHighNew')?.value,10),sensitivityStep:number($('sensitivityStepNew')?.value,2),vveMonthly:number($('scenarioVveNew')?.value,250),maintenanceAnnual:number($('scenarioMaintenanceNew')?.value,1500),ownerTaxesAnnual:number($('scenarioOwnerTaxesNew')?.value),insuranceAnnual:number($('scenarioInsuranceNew')?.value),groundLeaseAnnual:number($('scenarioGroundLeaseNew')?.value),ownerCostGrowthPct:number($('scenarioOwnerCostGrowthNew')?.value,2)
     };
@@ -625,7 +619,7 @@ function bootBrowser(){
     document.querySelector('.tab[data-tab="scenarios"]')?.click();
     document.getElementById('exampleReturns')?.focus();
   });
-  document.addEventListener('dimp-save-status',syncSaveStatus);
+  document.addEventListener('dimp-save-status',()=>{syncSaveStatus();ensureHeaderTrust();});
   document.addEventListener('input',queueRefresh);
   document.addEventListener('change',queueRefresh);
   window.addEventListener('load',refresh,{once:true});

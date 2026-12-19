@@ -119,16 +119,14 @@ test('R6 persistence, Stage 9.1 and Stage 10 layers load in deterministic order'
   assert.match(late,/scenarioBuyWozNew/);
 });
 
-test('R6.6 browser assets use explicit stage cache-busting',()=>{
+test('R6.6 browser assets use the frozen release for cache-busting',()=>{
   const html=read('index.html');
-  const local=[...html.matchAll(/<script\s+src="((?!https?:\/\/)[^"]+)"/g)].map(m=>m[1]);
-  assert.equal(local.length,EXPECTED_LOCAL_SCRIPTS.length);
-  local.forEach(src=>{
-    if(src.startsWith('stage9-1-remediation'))assert.match(src,/\?v=R6\.6-stage9\.1$/);
-    else if(src.startsWith('stage9-1-quality')||src.startsWith('release-identity')||src.startsWith('stage10-remediation'))assert.match(src,/\?v=R6\.6-stage10$/);
-    else assert.match(src,/\?v=R6\.6-stage9$/);
-  });
-  assert.match(html,/styles\.css\?v=R6\.6-stage9\.1/);
+  const {buildId}=require('../release-identity.js');
+  for(const file of EXPECTED_LOCAL_SCRIPTS){
+    const version=file==='vendor/chart.umd.js'?'R6.6-stage9':buildId;
+    assert.ok(html.includes('src="'+file+'?v='+version+'"'),file+' must have the current cache key');
+  }
+  assert.ok(html.includes('href="styles.css?v='+buildId+'"'));
 });
 
 test('chart library is served from this site and remote font hosts are absent',()=>{
@@ -152,6 +150,6 @@ test('Stage 10 browser layer exposes independent property classification and rel
   assert.match(stage10,/scenarioNhgNonEnergyCostStackNew/);
   assert.match(stage10,/scenarioPropertyRentalIncomeNew/);
   assert.match(stage10,/scenarioPropertyPrivateUseDaysNew/);
-  assert.match(stage10,/Calculation source commit/);
+  assert.match(stage10,/Calculation manifest \(SHA-256 of 12 files; not a Git commit\)/);
   assert.match(identity,/calculationSourceSha/);
 });

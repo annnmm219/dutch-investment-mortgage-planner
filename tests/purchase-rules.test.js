@@ -43,6 +43,12 @@ test('2026 non-main-residence residential transfer tax is 8%',()=>{
   approx(x.rate,.08,1e-12);
 });
 
+test('a 2027 non-main residential transfer displays the adopted cut and keeps the 8% estimate',()=>{
+  const note=PR.residentialNonMainProposalNote({transferTaxMode:'other-home',notaryTransferDate:'2027-01-01'});
+  assert.equal(note,'Parliament adopted a cut from 8% to 7% from 1 January 2027 (Belastingplan 2027, passed by the Eerste Kamer on 15 Dec 2026; awaiting Royal Assent and Staatsblad publication). This 2026 estimate still uses 8%.');
+  assert.equal(PR.transferTax2026({propertyValue:350000,mode:'other-home',acquisitionYear:2027}).amount,28000);
+});
+
 test('2026 NHG standard limit and 0.4% fee are applied',()=>{
   const x=PR.nhg2026({purchasePrice:450000,appraisedValue:455000,mortgageAmount:400000,mode:'standard'});
   assert.equal(x.eligible,true);

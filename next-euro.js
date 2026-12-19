@@ -90,24 +90,125 @@ return{scenarioConfig,evaluate,differenceAtRate,findBreakEvenReturn,findBreakEve
 
 if(typeof window!=='undefined'&&window.document&&window.FinanceCore&&window.ScenarioCore){(()=>{
 'use strict';
-const FC=window.FinanceCore,NE=window.NextEuroCore,OI=window.OutputIntegrity,II=window.InputIntegrity,$=id=>document.getElementById(id),clamp=FC.clamp;
+const NE=window.NextEuroCore,OI=window.OutputIntegrity,II=window.InputIntegrity,$=id=>document.getElementById(id);
 if(!OI||!II)throw new Error('OutputIntegrity and InputIntegrity must load before next-euro.js');
-const num=(id,d=0)=>{const n=Number($(id)?.value);return Number.isFinite(n)?n:d};
-const optional=id=>{const el=$(id);if(!el||el.value==='')return null;const n=Number(el.value);return Number.isFinite(n)?Math.max(0,n):null};
 const fmt=v=>'€'+Math.round(Number(v)||0).toLocaleString('nl-NL');
 const pct=v=>(Number(v)||0).toLocaleString('nl-NL',{minimumFractionDigits:2,maximumFractionDigits:2})+'%';
 const panel=$('tab-scenarios'),engine=$('decisionEngine');if(!panel||!engine||$('nextEuroCard'))return;
 
 const card=document.createElement('div');card.className='card';card.id='nextEuroCard';
-card.innerHTML=`<div class="section-head"><div><p class="section-label">R5 · Next €</p><p class="section-note">Given one additional monthly amount, what effective annual investment return is required to match extra mortgage repayment after the selected mortgage tax and Box 3 assumptions?</p></div></div><div class="grid3"><div class="field"><label for="nextEuroAmount">Extra amount per month</label><input id="nextEuroAmount" type="number" min="1" step="50" value="500"></div><div class="field"><label for="nextEuroYears">Decision horizon, years</label><input id="nextEuroYears" type="number" min="1" max="40" step="1" value="10"></div><div class="field"><label for="nextEuroReturn">Your assumed effective annual return %</label><input id="nextEuroReturn" type="number" min="-30" max="30" step="0.5" value="5"></div></div><div class="summary next-euro-summary"><div class="summary-item accent"><p class="k">Break-even effective annual return</p><p class="v" id="nextEuroBreakEven">—</p><p class="s" id="nextEuroBreakEvenSub">—</p></div><div class="summary-item"><p class="k">Ends higher in this model at your return</p><p class="v" id="nextEuroWinner">—</p><p class="s" id="nextEuroWinnerSub">—</p></div><div class="summary-item"><p class="k">Modeled final difference</p><p class="v" id="nextEuroDifference">—</p><p class="s">same amount and horizon</p></div></div><p class="result-disclaimer" id="nextEuroResultDisclaimer">Estimate based on your assumptions and simplified 2026 rules. Not a recommendation or a tax calculation.</p><p class="section-note" id="nextEuroRiskStub">Returns can fall short of this rate; an extra repayment is more certain. <button type="button" class="info-button" id="nextEuroRiskInfo" aria-expanded="false" aria-controls="nextEuroRiskPanel" aria-label="More about the break-even rate">ⓘ</button><span id="nextEuroRiskPanel" class="info-panel" role="region" aria-labelledby="nextEuroRiskInfo">Not a risk-adjusted hurdle. Extra mortgage repayment is comparatively certain. Investment returns can be volatile and may underperform this break-even percentage over the selected period.</span></p><p class="subsection-copy">Quick amounts: €250 / €500 / €1,000 per month</p><div class="table-wrap next-euro-table-wrap"><table class="next-euro-table"><thead><tr><th>Extra per month</th><th>Break-even effective annual return</th><th>Higher modeled wealth at your return</th><th>Difference</th></tr></thead><tbody id="nextEuroQuickBody"></tbody></table></div>`;
+card.innerHTML=`<div class="section-head"><div><p class="section-label">R5 · Next €</p><p class="section-note">Given one additional monthly amount, what effective annual investment return is required to match extra mortgage repayment after the selected mortgage tax and Box 3 assumptions?</p></div></div><div class="grid3"><div class="field"><label for="nextEuroAmount">Extra amount per month</label><input id="nextEuroAmount" type="number" min="0" step="50" value="500"></div><div class="field"><label for="nextEuroYears">Decision horizon, years</label><input id="nextEuroYears" type="number" min="1" max="40" step="1" value="10"></div><div class="field"><label for="nextEuroReturn">Your assumed effective annual return %</label><input id="nextEuroReturn" type="number" min="-30" max="30" step="0.5" value="5"></div></div><div class="summary next-euro-summary"><div class="summary-item accent"><p class="k">Break-even effective annual return</p><p class="v" id="nextEuroBreakEven">—</p><p class="s" id="nextEuroBreakEvenSub">—</p></div><div class="summary-item"><p class="k">Ends higher in this model at your return</p><p class="v" id="nextEuroWinner">—</p><p class="s" id="nextEuroWinnerSub">—</p></div><div class="summary-item"><p class="k">Modeled final difference</p><p class="v" id="nextEuroDifference">—</p><p class="s">same amount and horizon</p></div></div><p class="result-disclaimer" id="nextEuroResultDisclaimer">Estimate based on your assumptions and simplified 2026 rules. Not a recommendation or a tax calculation.</p><p class="section-note" id="nextEuroRiskStub">Returns can fall short of this rate; an extra repayment is more certain. <button type="button" class="info-button" id="nextEuroRiskInfo" aria-expanded="false" aria-controls="nextEuroRiskPanel" aria-label="More about the break-even rate">ⓘ</button><span id="nextEuroRiskPanel" class="info-panel" role="region" aria-labelledby="nextEuroRiskInfo">Not a risk-adjusted hurdle. Extra mortgage repayment is comparatively certain. Investment returns can be volatile and may underperform this break-even percentage over the selected period.</span></p><p class="subsection-copy">Quick amounts: €250 / €500 / €1,000 per month</p><div class="table-wrap next-euro-table-wrap"><table class="next-euro-table"><thead><tr><th>Extra per month</th><th>Break-even effective annual return</th><th>Higher modeled wealth at your return</th><th>Difference</th></tr></thead><tbody id="nextEuroQuickBody"></tbody></table></div>`;
 const resultCard=engine.querySelector('.card:nth-of-type(3)');if(resultCard)resultCard.insertAdjacentElement('afterend',card);else engine.appendChild(card);
+card.querySelector('.grid3').insertAdjacentHTML('beforebegin',`
+  <div class="toggle"><input type="checkbox" id="nextEuroSeparate" aria-describedby="nextEuroLinkNote">
+    <label for="nextEuroSeparate">Compare a different amount, period or return</label></div>
+  <p class="inline" id="nextEuroLinkNote" role="status"></p>`);
+const separate=$('nextEuroSeparate');
+const linkedFields={
+  nextEuroAmount:'scenarioExtraMonthlyNew',
+  nextEuroYears:'scenarioHorizonNew',
+  nextEuroReturn:'scenarioReturnNew'
+};
+function syncComparisonInputs(){
+  if(!separate.checked){
+    for(const [id,source] of Object.entries(linkedFields))$(id).value=$(source).value;
+  }
+  const customTax=['nextEuroHraTreatment','nextEuroBox3Treatment'].some(id=>$(id)&&$(id).value!=='planner');
+  $('nextEuroLinkNote').textContent=(separate.checked
+    ?'This comparison uses separate values. Clear the checkbox to use the main amount, period and return again.'
+    :'Amount, period and return follow the main comparison. Editing them here starts a separate comparison.')
+    +(customTax?' This panel also uses custom tax settings.':'');
+}
 const style=document.createElement('style');style.textContent='.next-euro-summary{grid-template-columns:repeat(3,minmax(0,1fr))}.next-euro-table-wrap{margin-top:12px;max-height:280px}.next-euro-table{min-width:620px}.next-euro-risk{margin-top:12px}@media(max-width:800px){.next-euro-summary{grid-template-columns:1fr}}';document.head.appendChild(style);
 
-function selectedMortType(){const v=$('scenarioMortgageMethodNew')?.value;if(v==='linear'||v==='annuity')return v;return document.querySelector('.compare-card.active[data-mort-type]')?.dataset.mortType||'annuity'}
-function mainMortgage(){if($('mortgageMode')?.value==='purchase'){const price=Math.max(0,num('housePrice')),savings=Math.max(0,num('ownSavings')),cost=Math.max(0,num('purchaseCosts'));return{balance:Math.max(0,price-Math.max(0,savings-cost)),ratePct:clamp(num('purchaseRate',4),0,20),years:clamp(num('purchaseYears',30),1,40)}}return{balance:Math.max(0,num('mortBalance')),ratePct:clamp(num('mortRate',4),0,20),years:clamp(num('mortYears',25),1,40)}}
-function box3(){const B3=window.Policy2026.VALUES.box3,F3=window.Policy2026.VALUES.futureBox3Proposal;return{mode:$('box3Mode')?.value||'none',taxPartners:clamp(num('taxPartners',1),1,2),paySource:$('box3PaySource')?.value||'savings',currentTaxRate:clamp(num('currentTaxRate',B3.taxRate*100),0,100)/100,currentAllowance:Math.max(0,num('currentAllowance',B3.allowancePerPerson)),currentNotional:clamp(num('currentNotional',B3.investmentDeemedRate*100),0,30)/100,currentSavingsNotional:clamp(num('currentSavingsNotional',B3.savingsDeemedRate*100),0,30)/100,currentDebtNotional:clamp(num('currentDebtNotional',B3.debtDeemedRate*100),0,30)/100,currentDebtThreshold:Math.max(0,num('currentDebtThreshold',B3.debtThresholdPerPerson)),firstJan1Portfolio:Math.max(0,num('firstJan1Portfolio')),firstJan1Savings:optional('firstJan1Savings'),firstJan1Debt:optional('firstJan1Debt'),savings:Math.max(0,num('box3Savings')),debt:Math.max(0,num('box3Debt')),savingsReturnPct:clamp(num('box3SavingsReturn',B3.savingsDeemedRate*100),-10,30),debtInterestPct:clamp(num('box3DebtInterest',B3.debtDeemedRate*100),0,30),debtMonthlyRepayment:Math.max(0,num('box3DebtMonthlyRepayment')),debtRepaymentSource:$('box3DebtRepaymentSource')?.value==='savings'?'savings':'external',futureStart:clamp(num('futureStart',F3.startYear),2027,2100),futureTaxRate:clamp(num('futureTaxRate',F3.taxRate*100),0,100)/100,futureExempt:Math.max(0,num('futureExempt',F3.exempt)),futureLossThreshold:Math.max(0,num('futureLossThreshold',F3.lossThreshold))}}
-function baseConfig(){if(window.__DIMP_ACTIVE_SCENARIO_CONFIG)return JSON.parse(JSON.stringify(window.__DIMP_ACTIVE_SCENARIO_CONFIG));const hra=window.LogicIntegrityUI?.mortgageTaxContext?.()||{hraRemainingMonths:360,qualifyingInterestFraction:1};return{startYear:clamp(num('startYear',2026),2020,2100),startMonth:clamp(num('startMonth',1),1,12),startPortfolio:Math.max(0,num('startPortfolio')),mortgageType:selectedMortType(),mortgage:mainMortgage(),tax:{enabled:$('mortTaxEnabled')?.checked!==false,deductionRate:FC.appliedOwnHomeDeductionRate({mode:$('deductionMode')?.value||'auto',manualRatePct:num('manualDeduction',window.Policy2026.VALUES.box1.ownHomeDeductionMaxRate*100),grossIncome:num('grossIncome')}),wozValue:Math.max(0,num('wozValue')),hraRemainingMonths:hra.hraRemainingMonths,qualifyingInterestFraction:hra.qualifyingInterestFraction},box3:box3(),vveMonthly:Math.max(0,num('scenarioVveNew',250)),maintenanceAnnual:Math.max(0,num('scenarioMaintenanceNew',1500)),ownerTaxesAnnual:Math.max(0,num('scenarioOwnerTaxesNew')),insuranceAnnual:Math.max(0,num('scenarioInsuranceNew')),groundLeaseAnnual:Math.max(0,num('scenarioGroundLeaseNew'))}}
-const REQUIRED_CONTEXT_IDS=['startYear','startPortfolio','mortBalance','mortRate','mortYears','housePrice','ownSavings','purchaseCosts','purchaseRate','purchaseYears','grossIncome','wozValue','manualDeduction','hraRemainingYears','hraRemainingMonths','qualifyingBox1DebtPct','currentTaxRate','currentAllowance','currentNotional','futureStart','futureTaxRate','futureExempt','futureLossThreshold','box3Savings','box3Debt','box3SavingsReturn','box3DebtInterest','box3DebtMonthlyRepayment','currentSavingsNotional','currentDebtNotional','currentDebtThreshold','firstJan1Portfolio','firstJan1Savings','firstJan1Debt','scenarioVveNew','scenarioMaintenanceNew','scenarioOwnerTaxesNew','scenarioInsuranceNew','scenarioGroundLeaseNew'];
-function render(){const report=II.validateControls([...card.querySelectorAll('input')]);let canonical;if(!report.valid||!window.__DIMP_ACTIVE_SCENARIO_CONFIG){canonical=OI.canonicalNextEuroResult({main:{valid:false,reason:!report.valid?II.summary(report):'Complete and review the Scenario inputs first.'}});}else{const amount=num('nextEuroAmount'),years=num('nextEuroYears'),ret=num('nextEuroReturn'),x=NE.analyseNextEuro(baseConfig(),{amount,years,assumedReturnPct:ret});canonical=OI.canonicalNextEuroResult(x);}const model=OI.nextEuroOutputModel(canonical);window.__DIMP_CANONICAL_NEXT_EURO=canonical;$('nextEuroBreakEven').textContent=model.breakEvenValue;$('nextEuroBreakEvenSub').textContent=model.breakEvenSub;$('nextEuroWinner').textContent=model.choiceValue;$('nextEuroWinnerSub').textContent=model.choiceSub;$('nextEuroDifference').textContent=model.differenceValue;const body=$('nextEuroQuickBody');body.innerHTML='';canonical.quick.forEach(r=>{const tr=document.createElement('tr'),outcome=r.outcome==='invest'?'Invest':r.outcome==='repay'?'Repay mortgage':r.outcome==='tie'?'Modeled tie':'Unavailable';tr.innerHTML=`<td>${fmt(r.amount)}</td><td>${r.breakEvenStatus==='found'?pct(r.breakEvenReturnPct):r.breakEvenStatus==='outside-range'?'Outside tested range':'Unavailable'}</td><td>${outcome}</td><td>${r.valid?fmt(r.absoluteDifference):'Unavailable'}</td>`;body.appendChild(tr)})}
-card.addEventListener('input',render);card.addEventListener('change',render);document.querySelectorAll('#tab-investment input,#tab-investment select,#tab-mortgage input,#tab-mortgage select,#decisionEngine input,#decisionEngine select').forEach(el=>{el.addEventListener('input',render);el.addEventListener('change',render)});render();
+const rangeReport=document.createElement('div');
+rangeReport.id='nextEuroRangeReportStage91';
+rangeReport.className='callout';
+rangeReport.hidden=true;
+card.appendChild(rangeReport);
+
+function choiceLabel(outcome){
+  return {invest:'Invest',repay:'Repay mortgage',tie:'Modeled tie'}[outcome]||'Unavailable';
+}
+
+function renderRanges(ranges){
+  rangeReport.replaceChildren();
+  rangeReport.hidden=ranges.length===0;
+  if(!ranges.length)return;
+  const title=document.createElement('strong');
+  title.textContent='Higher modeled wealth across the search range';
+  rangeReport.appendChild(title);
+  ranges.forEach(({from,to,leader})=>{
+    const row=document.createElement('div');
+    row.textContent=`${pct(from)} to ${pct(to)} · ${choiceLabel(leader)}`;
+    rangeReport.appendChild(row);
+  });
+}
+
+let lastAnalysisKey=null;
+function render(){
+  syncComparisonInputs();
+  const config=window.__DIMP_ACTIVE_SCENARIO_CONFIG;
+  const comparison=window.__DIMP_CANONICAL_COMPARISON;
+  const report=II.validateIds(['nextEuroAmount','nextEuroYears','nextEuroReturn']);
+  let analysis;
+  if(!report.valid||!config||!comparison?.valid||comparison.assumptions.comparisonType!=='mortgage-invest'){
+    lastAnalysisKey=null;
+    const reason=!report.valid?II.summary(report):!comparison?.valid&&comparison?.reason
+      ?comparison.reason:'Complete and review the Scenario inputs first.';
+    analysis={main:{valid:false,reason}};
+  }else{
+    const options={
+      amount:report.values.nextEuroAmount,
+      years:report.values.nextEuroYears,
+      assumedReturnPct:report.values.nextEuroReturn,
+      hraTreatment:$('nextEuroHraTreatment')?.value||'planner',
+      box3Treatment:$('nextEuroBox3Treatment')?.value||'planner'
+    };
+    const key=JSON.stringify([config,options]);
+    if(key===lastAnalysisKey)return;
+    analysis=NE.analyseNextEuro(config,options);
+    lastAnalysisKey=key;
+  }
+  const canonical=OI.canonicalNextEuroResult(analysis);
+  const model=OI.nextEuroOutputModel(canonical);
+  window.__DIMP_CANONICAL_NEXT_EURO=canonical;
+  $('nextEuroBreakEven').textContent=model.breakEvenValue;
+  const rate=config?.mortgage?.ratePct;
+  const equivalent=analysis.main?.valid&&Number.isFinite(rate)
+    ?' At '+rate+'% nominal, the initial loan rate is '+(100*((1+rate/1200)**12-1)).toFixed(3)+'% effective per year before tax.':'';
+  $('nextEuroBreakEvenSub').textContent=model.breakEvenSub+equivalent+' Investment returns can fall below zero. Money paid into a mortgage can be hard to access.';
+  $('nextEuroWinner').textContent=model.choiceValue;
+  $('nextEuroWinnerSub').textContent=model.choiceSub;
+  $('nextEuroDifference').textContent=model.differenceValue;
+  $('nextEuroQuickBody').replaceChildren(...canonical.quick.map(row=>{
+    const tr=document.createElement('tr');
+    const crossover=row.breakEvenStatus==='found'?pct(row.breakEvenReturnPct):row.breakEvenStatus==='outside-range'?'Outside tested range':'Unavailable';
+    tr.innerHTML=`<td>${fmt(row.amount)}</td><td>${crossover}</td><td>${choiceLabel(row.outcome)}</td><td>${row.valid?fmt(row.absoluteDifference):'Unavailable'}</td>`;
+    return tr;
+  }));
+  renderRanges(canonical.leaderRanges);
+}
+
+let renderQueued=false;
+function queueRender(){
+  if(renderQueued)return;
+  renderQueued=true;
+  queueMicrotask(()=>{
+    renderQueued=false;
+    render();
+  });
+}
+
+function handleEdit(event){
+  // Restore and refresh events also touch these controls. Only edits by
+  // the user should turn a linked calculation into a separate one.
+  const source=linkedFields[event.target.id];
+  if(event.isTrusted&&source&&event.target.value!==$(source).value)separate.checked=true;
+  queueRender();
+}
+card.addEventListener('input',handleEdit);
+card.addEventListener('change',handleEdit);
+engine.addEventListener('scenario-result-updated',queueRender);
+queueRender();
 })();}

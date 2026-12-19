@@ -43,7 +43,16 @@ test('Stage 4 50-scenario matrix changes only Box 1-sensitive economics',()=>{
   MODES.forEach(mode=>{
     for(let index=0;index<10;index++){
       const before=SC.runScenario(legacyConfig(mode,index));
-      const after=SC.runScenario(automaticConfig(mode,index));
+      const automatic=automaticConfig(mode,index);
+      if(index===0||index===5){
+        // Keep the original low incomes as withholding controls. Then check
+        // all 50 comparisons at incomes within the supported bracket model.
+        const low=SC.runScenario(automatic);
+        assert.equal(low.valid,false);
+        assert.match(low.reason,/income remaining/);
+        automatic.tax.box1IncomeBeforeOwnHome=index===0?36000:45000;
+      }
+      const after=SC.runScenario(automatic);
       assert.equal(before.valid,true,`${mode}-${index+1} legacy comparison invalid`);
       assert.equal(after.valid,true,`${mode}-${index+1} automatic comparison invalid`);
 
@@ -80,7 +89,7 @@ test('Stage 4 50-scenario matrix changes only Box 1-sensitive economics',()=>{
 
       rows.push({
         id:`${mode}-${index+1}`,
-        income:INCOMES[index],
+        income:automatic.tax.box1IncomeBeforeOwnHome,
         taxEnabled:automaticConfig(mode,index).tax.enabled,
         beforeLeader,
         afterLeader,

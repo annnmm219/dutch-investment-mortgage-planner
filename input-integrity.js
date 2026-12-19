@@ -39,9 +39,42 @@ function controlLabel(control){
   return String(explicit||control.getAttribute?.('aria-label')||control.closest?.('.field,div')?.querySelector?.('label')?.textContent||id||control.dataset?.field||'Input').trim();
 }
 
+// The fixed period and its replacement rate are one optional assumption.
+// Read the active loan only. Preserve invalid drafts on import so the receiving
+// form can explain what needs correction instead of assuming a fixed rate.
+const rateFields={
+  mort:['mortYears','mortFixedRateMonths','mortResetRate'],
+  purchase:['purchaseYears','purchaseFixedRateMonths','purchaseResetRate'],
+  scenario:['scenarioMortgageYearsFresh','scenarioFixedRateMonthsFresh','scenarioResetRateFresh'],
+  'buy-rent':['scenarioBuyYearsNew','scenarioBuyFixedRateMonthsNew','scenarioBuyResetRateNew'],
+  downpayment:['scenarioDpYearsNew','scenarioDpFixedRateMonthsNew','scenarioDpResetRateNew']
+};
+function installRateChange(scope){
+  const [term,months,rate]=rateFields[scope],anchor=document.getElementById(term)?.closest('.field')?.parentElement;
+  if(!anchor||document.getElementById(months))return;
+  const source=id=>scope==='scenario'?` <span class="scenario-source-tag" data-source-for="${id}"></span>`:'';
+  const prefix={purchase:'New loan',mort:'Existing loan',scenario:'Scenario','buy-rent':'Buy vs rent',downpayment:'Down payment'}[scope];
+  anchor.insertAdjacentHTML('afterend',`<details class="inner-fold"><summary>Change the rate after a fixed period (optional)</summary>
+    <div class="inner-fold-body"><p class="subsection-copy">Leave both blank for a constant rate. Enter 120 months for a change after 10 years. Payments then use the outstanding balance and remaining term. The new rate is an assumption.</p>
+    <div class="grid2"><div class="field"><label for="${months}">${prefix} · months at the initial rate${source(months)}</label><input id="${months}" type="number" min="1" step="1" data-rate-partner="${rate}" data-rate-term="${term}"></div>
+    <div class="field"><label for="${rate}">${prefix} · new nominal annual rate %${source(rate)}</label><input id="${rate}" type="number" min="0" max="20" step="0.01" data-rate-partner="${months}"></div></div></div></details>`);
+}
+function mortgageRateChange(scope=document.getElementById('mortgageMode')?.value==='purchase'?'purchase':'mort'){
+  const [,months,rate]=rateFields[scope];
+  const value=id=>document.getElementById(id)?.value.trim()||'';
+  const fixed=value(months),next=value(rate);
+  if(!fixed&&!next)return{};
+  return{fixedRateMonths:parseFinite(fixed).value??fixed,resetRatePct:parseFinite(next).value??next};
+}
+
+function validMortgageRateChange(scope){
+  return rateFields[scope].slice(1).every(id=>validateControl(document.getElementById(id)).valid);
+}
+
 function validateControl(control,{optionalIds=OPTIONAL_IDS}={}){
   if(!numericControl(control)||hiddenByMode(control))return{valid:true,skipped:true,control,value:null,errors:[]};
-  const optional=control.dataset?.optional==='true'||optionalIds.has(control.id);
+  const partner=control.dataset?.ratePartner;
+  const optional=partner?!document.getElementById(partner)?.value.trim():control.dataset?.optional==='true'||optionalIds.has(control.id);
   const parsed=parseFinite(control.value);
   const label=controlLabel(control);
   const errors=[];
@@ -49,6 +82,10 @@ function validateControl(control,{optionalIds=OPTIONAL_IDS}={}){
     if(!(optional&&parsed.code==='required'))errors.push({control,id:control.id||null,label,code:parsed.code,message:parsed.code==='required'?`${label} is required.`:`${label} must be a finite number.`});
   }else{
     const min=bound(control,'Min'),max=bound(control,'Max');
+    if(control.dataset?.rateTerm){
+      const term=parseFinite(document.getElementById(control.dataset.rateTerm)?.value).value;
+      if(!Number.isInteger(parsed.value)||(term>0&&parsed.value>=Math.round(term*12)))errors.push({control,id:control.id,label,code:'fixed-period',message:'Enter a whole number of months shorter than the mortgage term.'});
+    }
     if(min!==null&&parsed.value<min)errors.push({control,id:control.id||null,label,code:'min',message:`${label} must be at least ${min}.`});
     if(max!==null&&parsed.value>max)errors.push({control,id:control.id||null,label,code:'max',message:`${label} must be no more than ${max}.`});
   }
@@ -92,5 +129,5 @@ function summary(report){
   return `Results unavailable. ${messages.slice(0,3).join(' ')}${messages.length>3?` ${messages.length-3} more input${messages.length-3===1?' is':'s are'} invalid.`:''}`;
 }
 
-return{OPTIONAL_IDS,parseFinite,numericControl,hiddenByMode,validateControl,validateControls,controlsInRoots,validateRoots,controlsById,validateIds,summary};
+return{installRateChange,mortgageRateChange,validMortgageRateChange,OPTIONAL_IDS,parseFinite,numericControl,hiddenByMode,validateControl,validateControls,controlsInRoots,validateRoots,controlsById,validateIds,summary};
 });

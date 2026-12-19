@@ -65,7 +65,7 @@ function bootBrowser(){
   const $=id=>document.getElementById(id);
   const state=window.PlannerState;
   const key=state?.STORAGE_KEY||'dutch-investment-mortgage-planner:r6';
-  const payload=readPayload(window.localStorage,key);
+  const payload=readPayload(state?.browserStorage?.(),key);
   let latestMainPlan=null;
   let refreshQueued=false;
 
@@ -76,6 +76,7 @@ function bootBrowser(){
   }
   function selectedMortgageType(){return document.querySelector('.compare-card.active[data-mort-type]')?.dataset.mortType||'annuity';}
   function isMainPlanConfig(config={}){
+    if(config.canonicalOutputScope!=='main')return false;
     if(!Array.isArray(config.phases)||!config.phases.length)return false;
     const count=Math.max(1,Number($('phaseCount')?.value)||3);
     const mode=$('box3Mode')?.value||'none';
@@ -145,6 +146,7 @@ function bootBrowser(){
     }
     const buckets=Object.values(latestMainPlan?.yearBuckets||{}).sort((a,b)=>(Number(a.year)||0)-(Number(b.year)||0));
     Array.from(body.rows).forEach((row,index)=>{
+      if(row.cells.length===1){row.cells[0].colSpan=header.cells.length;return;}
       let cell=row.querySelector('[data-density-method-cell]');
       if(!cell){
         cell=document.createElement('td');
@@ -153,6 +155,15 @@ function bootBrowser(){
       }
       cell.textContent=buckets[index]?box3MethodLabel(buckets[index]):'—';
     });
+    const shown=buckets.some(bucket=>/actual-return rebuttal/i.test(String(bucket.method||'')));
+    let note=document.getElementById('tegenbewijsDisclosure');
+    if(!note){
+      note=document.createElement('p');
+      note.id='tegenbewijsDisclosure';
+      note.className='inline';
+      document.getElementById('sBox3')?.closest('.summary')?.insertAdjacentElement('afterend',note);
+    }
+    if(note)note.textContent=shown?'If your actual return is lower than the deemed return, you can ask the Belastingdienst to tax the actual return instead. This estimate assumes you do that. Your real figures and proof decide the outcome.':'';
   }
 
   function restoreLateControls(){

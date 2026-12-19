@@ -26,11 +26,6 @@ test('2026 deemed method applies debt threshold per taxpayer',()=>{
   approx(one.deductibleDebt,1200,1e-9);approx(two.deductibleDebt,0,1e-9);
 });
 
-test('proposed actual-return model combines investment gain, savings interest and debt interest',()=>{
-  const x=FC.box3TaxForYear({regime:'future',marketGain:5000,savingsIncome:1000,debtInterest:1500,taxPartners:1,futureTaxRate:.36,futureExempt:1800,futureLossThreshold:500});
-  approx(x.actualReturn,4500,1e-9);approx(x.tax,972,1e-9);
-});
-
 test('household adapter injects dynamic savings, debt and repayment settings into shared calculations',()=>{
   const wrapped=BH.decorateCore({...FC},()=>({box3Savings:100000,box3Debt:20000,savingsReturnPct:2,debtInterestPct:4,box3DebtMonthlyRepayment:500,debtRepaymentSource:'external',currentSavingsNotional:.0128,currentDebtNotional:.027,currentDebtThreshold:3800}));
   const x=wrapped.simulateInvestmentFlows({initialPortfolio:100000,flows:Array(12).fill(0),annualReturnPct:10,startYear:2026,startMonth:1,box3Mode:'current',taxPartners:1,paySource:'external',currentTaxRate:.36,currentAllowance:59357,currentNotional:.06});
