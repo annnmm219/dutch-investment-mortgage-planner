@@ -50,7 +50,7 @@ function transferTax2026({propertyValue=0,mode='main',manualAmount=0,acquisition
       acquisitionYear:year,
       starterLimit:limit,
       starterEligible:eligible,
-      warning:eligible?'':`Starter exemption cannot apply above €${limit.toLocaleString('en-US')} in ${year}; ${(RULES_2026.mainResidenceTransferTaxRate*100).toLocaleString('nl-NL')}% main-residence transfer tax is used instead.`
+      warning:eligible?'':`Starter exemption cannot apply above €${limit.toLocaleString('en-GB')} in ${year}; ${(RULES_2026.mainResidenceTransferTaxRate*100).toLocaleString('en-GB')}% main-residence transfer tax is used instead.`
     };
   }
   if(mode==='other-home')return{amount:value*RULES_2026.otherResidenceTransferTaxRate,rate:RULES_2026.otherResidenceTransferTaxRate,mode,propertyValue:value,starterEligible:null};
@@ -75,9 +75,9 @@ function nhg2026({purchasePrice=0,appraisedValue=0,mortgageAmount=0,mode='none',
   const eligibleByLoan=loan<=limit;
   const eligible=eligibleByValue&&eligibleByLoan;
   let warning='';
-  if(!eligibleByValue)warning=`The lower of purchase price and appraised value exceeds the ${energy?'energy-enhanced ':''}${offerYear} NHG planning limit of €${limit.toLocaleString('nl-NL')}.`;
-  else if(!eligibleByLoan)warning=`The mortgage exceeds the ${energy?'energy-enhanced ':''}${offerYear} NHG planning limit of €${limit.toLocaleString('nl-NL')}.`;
-  else if(energy&&loan>(table?table.standardLimit:RULES_2026.nhgLimit))warning=`NHG above €${(table?table.standardLimit:RULES_2026.nhgLimit).toLocaleString('en-US')} is only available for qualifying energy-saving measures; the amount above the normal limit must be used for those measures.`;
+  if(!eligibleByValue)warning=`The lower of purchase price and appraised value exceeds the ${energy?'energy-enhanced ':''}${offerYear} NHG planning limit of €${limit.toLocaleString('en-GB')}.`;
+  else if(!eligibleByLoan)warning=`The mortgage exceeds the ${energy?'energy-enhanced ':''}${offerYear} NHG planning limit of €${limit.toLocaleString('en-GB')}.`;
+  else if(energy&&loan>(table?table.standardLimit:RULES_2026.nhgLimit))warning=`NHG above €${(table?table.standardLimit:RULES_2026.nhgLimit).toLocaleString('en-GB')} is only available for qualifying energy-saving measures; the amount above the normal limit must be used for those measures.`;
 
   return{
     enabled:true,
@@ -174,7 +174,7 @@ function calculatePurchase2026({
   if(starter&&ageSpecified){
     const limit=acquired.starterLimit;
     const priceOnly=Math.max(price,appraisal);
-    const euros='€'+Math.round(limit).toLocaleString('en-US');
+    const euros=Math.round(limit).toLocaleString('en-GB',{style:'currency',currency:'EUR',maximumFractionDigits:0});
     transfer.starterLimit=limit;
     transfer.acquisitionYear=acquired.acquisitionYear;
     if(priceOnly>limit+.005){
@@ -244,7 +244,7 @@ const STARTER_AGE_RANGE='The starter exemption is for buyers aged 18 to 34 on th
 const STARTER_UNDETERMINED_STATUS='Starter exemption can\'t be checked without the ground rent (erfpacht) details, so 2% is used. Your notary can confirm.';
 
 function starterValueTestLine(limit){
-  return `Starter exemption value test fails: the home value is above €${Math.round(limit).toLocaleString('en-US')}, so 2% is used.`;
+  return `Starter exemption value test fails: the home value is above €${Math.round(limit).toLocaleString('en-GB')}, so 2% is used.`;
 }
 
 function starterGroundRentStatus(acquired, price, appraisal){
@@ -355,7 +355,7 @@ function starterEligibility2026({buyerAge,mainResidence=true,exemptionUnused=tru
   if(!ageEligible)reasons.push('buyer age must be 18–34 at acquisition');
   if(!residenceEligible)reasons.push('the property must be used as the buyer’s main residence');
   if(!unusedEligible)reasons.push('the starter exemption must not have been used before');
-  if(!valueEligible)reasons.push(`the full property value must not exceed €${limit.toLocaleString('en-US')} in ${year}`);
+  if(!valueEligible)reasons.push(`the full property value must not exceed €${limit.toLocaleString('en-GB')} in ${year}`);
   return{
     eligible:ageEligible&&valueEligible&&residenceEligible&&unusedEligible,
     buyerAge:Number.isFinite(age)?age:null,
@@ -457,7 +457,7 @@ const JOINT_INTRO='Buying with someone else? Each buyer is checked on their own.
 const JOINT_UNAVAILABLE='We can\'t work out transfer tax for this purchase yet. Please ask your notary for the amount and enter it here.';
 const TRANSFER_2027_NOTE='Parliament adopted a cut from 8% to 7% from 1 January 2027 (Belastingplan 2027, passed by the Eerste Kamer on 15 Dec 2026; awaiting Royal Assent and Staatsblad publication). This 2026 estimate still uses 8%.';
 
-function formatJointEuro(amount){return '€'+Math.round(Number(amount)||0).toLocaleString('en-US');}
+function formatJointEuro(amount){return Math.round(Number(amount)||0).toLocaleString('en-GB',{style:'currency',currency:'EUR',maximumFractionDigits:0});}
 
 function jointPartLine(parts){
   const [a,c]=parts;

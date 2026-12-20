@@ -7,7 +7,7 @@
  * PLANNER_BROWSER_PATH can override the executable. JOURNEY filters test names by regex.
  * Isolated mobile contexts, read-only local pages and in-memory downloads. No external server.
  * FAIL means a proposed acceptance condition was unmet. ERROR indicates a test or page error.
- * Exit status is nonzero if either occurs. Intended for the current English UI and nl-NL values.
+ * Exit status is nonzero if either occurs. Intended for the current English UI and amounts under a Dutch device locale.
  * Target conditions are specified for this audit, separate from the existing repository tests.
  */
 'use strict';
@@ -46,7 +46,7 @@ function check(id,ok,details) {
   ++counts[state];
   console.log(state, id, JSON.stringify(details));
 }
-const eur=value=>'€'+Math.round(value).toLocaleString('nl-NL');
+const eur=value=>Math.round(value).toLocaleString('en-GB',{style:'currency',currency:'EUR',maximumFractionDigits:0});
 async function main() {
   server.listen(0,'127.0.0.1');
   await once(server,'listening');
@@ -119,7 +119,16 @@ async function main() {
         const verdict=(await text('scenarioVerdictNew')).split('\n')[0];
         if(!await q('exportAssumptionsCsv').isVisible())await open('Assumption log and CSV');
         const post=await csv();
-        check(tag+'c Confirmed export agrees with visible winner',await q('scenarioVerdictNew').isVisible()&&post.status==='Available'&&post.winner&&verdict.includes(post.winner+' ends')&&verdict.includes(eur(Math.abs(Number(post.gap.replace("'",""))))),{verdict,post});
+        check(tag+'c Confirmed export agrees with visible winner',await q('scenarioVerdictNew').isVisible()&&post.status==='Available'&&post.winner&&(post.winner==='Buy home'?verdict.includes('better off buying than renting and investing'):post.winner==='Rent + invest'&&verdict.includes('better off renting and investing than buying'))&&verdict.includes(eur(Math.abs(Number(post.gap.replace("'",""))))),{verdict,post});
+        if(tag==='R1'){
+          const cost=await q('scenarioVerdictNew').locator('strong + p').innerText();
+          check('R10 First-month cost and budget follow the ten-year verdict',
+            cost.includes('€1,732.25')&&cost.includes('before any tax refund')&&
+            cost.includes('€82.25 above the €1,650 monthly limit'),{cost});
+          const card=await text('strategyAResultNew');
+          check('R11 Net worth names its horizon and includes home equity after selling costs',
+            card.includes('Estimated net worth after 10 years')&&card.includes('mortgage and selling costs'),{card});
+        }
       }
       await tab('purchase');
       await fill({housePrice:320000,ownSavings:30000,purchaseDownPayment:20000,purchaseRate:4,purchaseYears:30,purchaseOwnerMonthly:300,

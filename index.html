@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en-GB">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Dutch Investment & Mortgage Planner</title>
-<link rel="stylesheet" href="styles.css?v=R6.6-dabfe1d19a46">
+<link rel="stylesheet" href="styles.css?v=R6.6-4bd6ce8a41fa">
 </head>
 <body><div class="container">
 <header>
@@ -41,7 +41,7 @@
 <section class="panel" id="tab-mortgage" role="tabpanel" aria-labelledby="planner-tab-mortgage">
   <div class="section-divider"><h2 id="mortgagePlanHeading">Existing mortgage plan</h2></div>
   <div class="card"><div class="section-head"><div><p class="section-label">Mortgage setup</p><p class="section-note">Purchase mode follows the useful whathemortgage.com structure, but the calculation here is independently implemented.</p></div></div><!-- Both goals share this saved value and its CSV labels. --><div hidden><label for="mortgageMode">Mortgage mode</label><select id="mortgageMode"><option value="existing" selected>Managing an existing mortgage</option><option value="purchase">Planning to buy a home</option></select></div><div id="existingMortgageFields"><div class="grid3"><div class="field"><label for="mortBalance">How much do you still owe? (€)</label><input id="mortBalance" type="number" min="0" step="100" value="0"></div><div class="field"><label for="mortRate">Current mortgage interest rate (% per year)</label><input id="mortRate" type="number" min="0" max="20" step="0.01" value="4.00"></div><div class="field"><label for="mortYears">How many years are left on your mortgage?</label><input id="mortYears" type="number" min="1" max="40" step="1" value="25"></div></div></div><div id="purchaseMortgageFields" class="hidden"><div class="grid3"><div class="field"><label for="housePrice">House price</label><input id="housePrice" type="number" min="0" step="1000" value="0"></div><div class="field"><label for="ownSavings">How much do you have in savings before buying? (€)</label><input id="ownSavings" type="number" min="0" step="1000" value="0"><p class="inline">Include money you want to keep. Enter your down payment separately.</p></div><div class="field"><label for="purchaseCosts">Estimated purchase costs</label><input id="purchaseCosts" type="number" min="0" step="500" value="15000"><p class="inline">Open the editable cost breakdown below to change this total line by line.</p></div></div><div class="grid2"><div class="field"><label for="purchaseRate">Mortgage interest rate (% per year)</label><input id="purchaseRate" type="number" min="0" max="20" step="0.01" value="4.00"></div><div class="field"><label for="purchaseYears">How many years will you take to repay the mortgage?</label><input id="purchaseYears" type="number" min="1" max="40" step="1" value="30"></div></div><div class="summary"><div class="summary-item"><p class="k">Savings after purchase costs</p><p class="v" id="purchaseSavingsAfterCosts">—</p></div><div class="summary-item"><p class="k">Required mortgage</p><p class="v" id="purchaseLoan">—</p></div><div class="summary-item"><p class="k">Mortgage as a percentage of the property valuation (LTV)</p><p class="v" id="purchaseLtv">—</p></div><div class="summary-item"><p class="k">Total cash shortfall at closing</p><p class="v" id="purchaseShortfall">—</p><p class="s" id="purchaseShortfallDetail"></p></div></div><p class="borrowing-notice" id="purchaseBorrowingNotice">This planner doesn't check what a lender would let you borrow. Ask a lender or an AFM-licensed adviser. <button type="button" class="info-button" id="purchaseBorrowingInfo" aria-expanded="false" aria-controls="purchaseBorrowingPanel" aria-label="More about borrowing limits">ⓘ</button><span id="purchaseBorrowingPanel" class="info-panel" role="region" aria-labelledby="purchaseBorrowingInfo">This planner does not check how much a lender would let you borrow. It does not apply Nibud income limits (LTI) or a lender's own assessment. For your maximum mortgage, ask a lender or an AFM-licensed mortgage adviser.</span></p></div></div>
-  <div class="card"><div class="section-head"><div><p class="section-label">Linear vs annuity</p><p class="section-note">Both are always calculated. Click a card to choose which one drives the combined plan and detailed mortgage schedule.</p></div></div><div class="compare-grid"><button type="button" class="compare-card selectable" id="linearCompare" data-mort-type="linear"></button><button type="button" class="compare-card selectable" id="annuityCompare" data-mort-type="annuity"></button></div></div>
+  <div class="card"><div class="section-head"><div><p class="section-label">Compare linear and annuity mortgages</p><p class="section-note">Both are always calculated. Click a card to choose which one drives the combined plan and detailed mortgage schedule.</p></div></div><div class="compare-grid"><button type="button" class="compare-card selectable" id="linearCompare" data-mort-type="linear"></button><button type="button" class="compare-card selectable" id="annuityCompare" data-mort-type="annuity"></button></div></div>
   <div class="card"><div class="section-head"><div><p class="section-label">Mortgage-interest deduction</p><p class="section-note">Dutch Box 1 planning estimate. For a planned purchase, use an estimated WOZ only as a rough planning input.</p></div></div><div class="grid4"><div class="field"><label for="grossIncome">Annual income before tax (Box 1, €)</label><input id="grossIncome" type="number" min="0" step="1000" value="0"></div><div class="field"><label for="wozValue">WOZ value</label><input id="wozValue" type="number" min="0" step="1000" value="0" aria-describedby="wozValueHint"><p class="inline" id="wozValueHint">Use the official property value on your municipal WOZ assessment.</p><p class="inline">Used only for the eigenwoningforfait adjustment in the mortgage-interest tax estimate.</p></div><div class="field"><label for="deductionMode">How should we estimate your mortgage tax relief?</label><select id="deductionMode"><option value="auto" selected>Automatic 2026 estimate</option><option value="manual">Manual rate</option></select></div><div class="field"><label for="manualDeduction">Your estimated mortgage tax relief rate (%)</label><input id="manualDeduction" type="number" min="0" max="60" step="0.01" value="37.56"></div></div><div class="grid2"><div class="toggle"><input id="mortTaxEnabled" type="checkbox" checked><label for="mortTaxEnabled">Include mortgage-interest tax relief</label></div><div class="callout"><strong id="deductionDisplay">37.56%</strong><br><span id="deductionWhy">2026 estimate.</span></div></div><div class="callout woz-callout" id="wozImpact">WOZ impact will appear here.</div><div class="summary"><div class="summary-item"><p class="k">Gross mortgage interest</p><p class="v" id="mGrossInterest">—</p><p class="s">planning horizon</p></div><div class="summary-item"><p class="k">Estimated mortgage tax relief</p><p class="v" id="mTaxBenefit">—</p><p class="s">annual HRA/EWF/Hillen calculation</p></div><div class="summary-item"><p class="k">Net interest</p><p class="v" id="mNetInterest">—</p><p class="s">gross interest minus tax benefit</p></div><div class="summary-item"><p class="k">Mortgage payoff</p><p class="v" id="mPayoff">—</p><p class="s" id="mPayoffSub">—</p></div></div><p class="result-disclaimer" id="mortgageResultDisclaimer">Estimate based on your assumptions and simplified 2026 rules. Not a recommendation or a tax calculation.</p><p class="borrowing-notice" id="borrowingCapacityNotice">This planner doesn't check what a lender would let you borrow. Ask a lender or an AFM-licensed adviser. <button type="button" class="info-button" id="borrowingCapacityInfo" aria-expanded="false" aria-controls="borrowingCapacityPanel" aria-label="More about borrowing limits">ⓘ</button><span id="borrowingCapacityPanel" class="info-panel" role="region" aria-labelledby="borrowingCapacityInfo">This planner does not check how much a lender would let you borrow. It does not apply Nibud income limits (LTI) or a lender's own assessment. For your maximum mortgage, ask a lender or an AFM-licensed mortgage adviser.</span></p></div>
   <details class="fold"><summary>Mortgage payment schedule</summary><div class="fold-body"><p class="subsection-copy">We spread the estimated annual tax relief across the months you have a mortgage. Your lender still collects the regular payment. The timing of any tax refund may differ.</p><div class="schedule-toolbar"><div class="field"><label for="scheduleView">View</label><select id="scheduleView"><option value="monthly" selected>Monthly</option><option value="yearly">Yearly</option></select></div></div><div class="table-wrap"><table><thead><tr><th>Date</th><th>Balance</th><th>Regular payment before tax relief</th><th>Debt repaid</th><th>Interest</th><th>Estimated tax relief for this period</th><th>Regular payment after estimated tax relief</th><th>Extra repayment</th></tr></thead><tbody id="scheduleBody"></tbody></table></div></div></details>
 </section>
@@ -56,26 +56,26 @@
 <footer class="model-footer"><p id="modelVersion">Calculation build R6.6 · released 4 Nov 2026 · patched 18 Dec 2026 · 2026 rules verified 14 Nov 2026</p><p id="copyrightNotice">© 2026 An Tu. All rights reserved. Provided as is, without warranty. Planning estimates only, not financial, tax or mortgage advice.</p></footer>
 </div>
 <script src="vendor/chart.umd.js?v=R6.6-stage9"></script>
-<script src="model-contract.js?v=R6.6-dabfe1d19a46"></script>
-<script src="policy-2026.js?v=R6.6-dabfe1d19a46"></script>
-<script src="finance-core.js?v=R6.6-dabfe1d19a46"></script>
-<script src="box1-2026.js?v=R6.6-dabfe1d19a46"></script>
-<script src="logic-integrity-ui.js?v=R6.6-dabfe1d19a46"></script>
-<script src="box3-household.js?v=R6.6-dabfe1d19a46"></script>
-<script src="policy-ui.js?v=R6.6-dabfe1d19a46"></script>
-<script src="purchase-rules.js?v=R6.6-dabfe1d19a46"></script>
-<script src="output-integrity.js?v=R6.6-dabfe1d19a46"></script>
-<script src="input-integrity.js?v=R6.6-dabfe1d19a46"></script>
-<script src="app.js?v=R6.6-dabfe1d19a46"></script>
-<script src="purchase-costs.js?v=R6.6-dabfe1d19a46"></script>
-<script src="scenario-engine.js?v=R6.6-dabfe1d19a46"></script>
-<script src="box1-2026-ui.js?v=R6.6-dabfe1d19a46"></script>
-<script src="next-euro.js?v=R6.6-dabfe1d19a46"></script>
-<script src="app-state.js?v=R6.6-dabfe1d19a46"></script>
-<script src="view-density.js?v=R6.6-dabfe1d19a46"></script>
-<script src="view-density-state.js?v=R6.6-dabfe1d19a46"></script>
-<script src="stage9-1-remediation.js?v=R6.6-dabfe1d19a46"></script>
-<script src="stage9-1-quality.js?v=R6.6-dabfe1d19a46"></script>
-<script src="release-identity.js?v=R6.6-dabfe1d19a46"></script>
-<script src="stage10-remediation.js?v=R6.6-dabfe1d19a46"></script>
+<script src="model-contract.js?v=R6.6-4bd6ce8a41fa"></script>
+<script src="policy-2026.js?v=R6.6-4bd6ce8a41fa"></script>
+<script src="finance-core.js?v=R6.6-4bd6ce8a41fa"></script>
+<script src="box1-2026.js?v=R6.6-4bd6ce8a41fa"></script>
+<script src="logic-integrity-ui.js?v=R6.6-4bd6ce8a41fa"></script>
+<script src="box3-household.js?v=R6.6-4bd6ce8a41fa"></script>
+<script src="policy-ui.js?v=R6.6-4bd6ce8a41fa"></script>
+<script src="purchase-rules.js?v=R6.6-4bd6ce8a41fa"></script>
+<script src="output-integrity.js?v=R6.6-4bd6ce8a41fa"></script>
+<script src="input-integrity.js?v=R6.6-4bd6ce8a41fa"></script>
+<script src="app.js?v=R6.6-4bd6ce8a41fa"></script>
+<script src="purchase-costs.js?v=R6.6-4bd6ce8a41fa"></script>
+<script src="scenario-engine.js?v=R6.6-4bd6ce8a41fa"></script>
+<script src="box1-2026-ui.js?v=R6.6-4bd6ce8a41fa"></script>
+<script src="next-euro.js?v=R6.6-4bd6ce8a41fa"></script>
+<script src="app-state.js?v=R6.6-4bd6ce8a41fa"></script>
+<script src="view-density.js?v=R6.6-4bd6ce8a41fa"></script>
+<script src="view-density-state.js?v=R6.6-4bd6ce8a41fa"></script>
+<script src="stage9-1-remediation.js?v=R6.6-4bd6ce8a41fa"></script>
+<script src="stage9-1-quality.js?v=R6.6-4bd6ce8a41fa"></script>
+<script src="release-identity.js?v=R6.6-4bd6ce8a41fa"></script>
+<script src="stage10-remediation.js?v=R6.6-4bd6ce8a41fa"></script>
 </body></html>

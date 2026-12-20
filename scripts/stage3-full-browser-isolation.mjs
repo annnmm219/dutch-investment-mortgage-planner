@@ -20,14 +20,14 @@ try{
   await page.locator('.tab[data-tab="scenarios"]').click();
   await set('box3Mode','none');await set('box3Savings',180000);await set('comparisonType','buy-rent');await set('scenarioBuyPriceNew',600000);await set('scenarioDownPaymentNew',60000);await set('scenarioRentNew',2200);await set('scenarioBuyCostsNew',8000);await set('scenarioPurchaseAppraisedValueNew',600000);await set('scenarioTransferTaxModeNew','main');await set('scenarioPurchaseNhgModeNew','none');await set('scenarioBuyMortgageTypeNew','annuity');await new Promise(resolve=>setTimeout(resolve,500));
   const before=await snapshot();
-  if(!before.rule.includes('€12.000')||!before.rule.includes('€20.000'))throw new Error(`Local purchase calculation missing: ${before.rule}`);
-  if(!before.funding.includes('€600.000')||!before.funding.includes('€540.000')||!before.funding.includes('€80.000'))throw new Error(`Funding identity missing: ${before.funding}`);
+  if(!before.rule.includes('€12,000')||!before.rule.includes('€20,000'))throw new Error(`Local purchase calculation missing: ${before.rule}`);
+  if(!before.funding.includes('€600,000')||!before.funding.includes('€540,000')||!before.funding.includes('€80,000'))throw new Error(`Funding identity missing: ${before.funding}`);
   for(const [id,value] of [['housePrice',800000],['ownSavings',300000],['purchaseCosts',999999],['purchaseTransferTaxMode','starter'],['purchaseNhgMode','energy'],['mortBalance',999999],['mortRate',19],['mortYears',40],['wozValue',100000],['manualDeduction',1],['deductionMode','manual'],['grossIncome',0]])await set(id,value);
   await new Promise(resolve=>setTimeout(resolve,600));
   const after=await snapshot();
   for(const key of ['verdict','a','b','funding','rule'])if(after[key]!==before[key])throw new Error(`Mortgage-tab mutation changed ${key}\nBEFORE: ${before[key]}\nAFTER: ${after[key]}`);
   await set('comparisonType','downpayment');await set('scenarioDpPriceNew',470000);await set('scenarioDownANew',70000);await set('scenarioDownBNew',30000);await set('scenarioDpCostsNew',5000);await set('scenarioPurchaseAppraisedValueNew',470000);await set('scenarioPurchaseNhgModeNew','standard');await new Promise(resolve=>setTimeout(resolve,500));
-  const down=await snapshot();if(!down.funding.includes('Down payment of €70.000')||!down.funding.includes('Down payment of €30.000'))throw new Error(`Down-payment identities missing: ${down.funding}`);
+  const down=await snapshot();if(!down.funding.includes('Down payment of €70,000')||!down.funding.includes('Down payment of €30,000'))throw new Error(`Down-payment identities missing: ${down.funding}`);
   if(errors.length)throw new Error(errors.join('\n\n'));
   console.log(JSON.stringify({stage:'R6.6 Stage 3',browserPurchaseIsolation:true,before,after,down,pageErrors:0},null,2));
   console.log('R6.6 Stage 3 full purchase-rule browser isolation passed.');

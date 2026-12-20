@@ -60,8 +60,8 @@ function optionalNumber(value){
   return Number.isFinite(parsed)?parsed:null;
 }
 function near(a,b,tolerance=.005){return Math.abs(number(a)-number(b))<=tolerance;}
-function money(value){return '€'+Math.round(number(value)).toLocaleString('nl-NL');}
-function percent(value){return number(value).toLocaleString('nl-NL',{maximumFractionDigits:2})+'%';}
+function money(value){return Math.round(number(value)).toLocaleString('en-GB',{style:'currency',currency:'EUR',maximumFractionDigits:0});}
+function percent(value){return number(value).toLocaleString('en-GB',{maximumFractionDigits:2})+'%';}
 function monthlyOwnerCost(values={}){
   return Math.max(0,number(values.vveMonthly))+
     (Math.max(0,number(values.maintenanceAnnual))+

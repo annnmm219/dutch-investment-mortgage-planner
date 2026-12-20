@@ -264,7 +264,7 @@ try{
   await page.locator('#scenarioSourceImported').check();
   await page.waitForFunction(()=>document.getElementById('scenarioReturnNew')?.value==='7');
   const imported=await responsivePing('explicit planner snapshot');
-  if(imported.sourceMode!=='imported'||!/Existing data copied/i.test(imported.sourceStatus))throw new Error(`scenario import was not explicit: ${JSON.stringify(imported)}`);
+  if(imported.sourceMode!=='imported'||!/Figures copied from your plan/i.test(imported.sourceStatus))throw new Error(`scenario import was not explicit: ${JSON.stringify(imported)}`);
   await page.selectOption('#comparisonType','mortgage-invest');
   await page.locator('#scenarioExtraMonthlyNew').fill('500');
   await page.locator('#scenarioOwnerTotalNew').fill('491.33');

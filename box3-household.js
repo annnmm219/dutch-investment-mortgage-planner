@@ -31,7 +31,7 @@ const DEFAULTS={
 
 function nonNegative(v){return Math.max(0,Number(v)||0)}
 function optionalNonNegative(v){return v==null||v===''?null:nonNegative(v)}
-function fmt(v){return '€'+Math.round(Number(v)||0).toLocaleString('nl-NL')}
+function fmt(v){return Math.round(Number(v)||0).toLocaleString('en-GB',{style:'currency',currency:'EUR',maximumFractionDigits:0})}
 
 function normalizeContext(context={}){
   return{
@@ -73,7 +73,7 @@ function renderLiquidity(canonical){
   let warning=false;
   if(canonical.available){
     const r=canonical.results;
-    const money=value=>'€'+value.toLocaleString('nl-NL',{minimumFractionDigits:Number.isInteger(value)?0:2,maximumFractionDigits:2});
+    const money=value=>value.toLocaleString('en-GB',{style:'currency',currency:'EUR',minimumFractionDigits:Number.isInteger(value)?0:2,maximumFractionDigits:2});
     const usedSavings=r.taxPaidFromSavings>0||r.totalDebtRepaid>r.externalDebtRepayment;
     const savingsGap=r.box3DebtRepaymentShortfall>=.005;
     const taxGap=canonical.assumptions.box3PaySource==='savings'&&r.externalBox3Tax>=.005;
@@ -256,7 +256,7 @@ function injectBrowserUI(){
     advanced.innerHTML=`
       <div class="field"><label for="currentSavingsNotional">Tax calculation rate for savings (%)</label><input id="currentSavingsNotional" type="number" min="0" max="30" step="0.01" value="${(POLICY.box3.savingsDeemedRate*100).toFixed(2)}"><p class="inline">2026 provisional bank-deposit percentage.</p></div>
       <div class="field"><label for="currentDebtNotional">Tax calculation rate for debts (%)</label><input id="currentDebtNotional" type="number" min="0" max="30" step="0.01" value="${(POLICY.box3.debtDeemedRate*100).toFixed(2)}"><p class="inline">2026 provisional debt percentage.</p></div>
-      <div class="field"><label for="currentDebtThreshold">Debt threshold per person before a deduction applies (€)</label><input id="currentDebtThreshold" type="number" min="0" step="100" value="${POLICY.box3.debtThresholdPerPerson}"><p class="inline">€${POLICY.box3.debtThresholdPerPerson.toLocaleString('en-US')} per person in 2026; €${(POLICY.box3.debtThresholdPerPerson*2).toLocaleString('en-US')} for two fiscal partners.</p></div>
+      <div class="field"><label for="currentDebtThreshold">Debt threshold per person before a deduction applies (€)</label><input id="currentDebtThreshold" type="number" min="0" step="100" value="${POLICY.box3.debtThresholdPerPerson}"><p class="inline">€${POLICY.box3.debtThresholdPerPerson.toLocaleString('en-GB')} per person in 2026; €${(POLICY.box3.debtThresholdPerPerson*2).toLocaleString('en-GB')} for two fiscal partners.</p></div>
       <div class="field"><label for="firstJan1Savings">Savings on 1 January of the starting year (€)</label><input id="firstJan1Savings" type="number" min="0" step="100" placeholder="Required for a mid-year Box 3 plan"><p class="inline">Historical 1 January value. Enter 0 explicitly if none.</p></div>
       <div class="field"><label for="firstJan1Debt">Box 3 debt on 1 January of the starting year (€)</label><input id="firstJan1Debt" type="number" min="0" step="100" placeholder="Required for a mid-year Box 3 plan"><p class="inline">Historical 1 January value. Enter 0 explicitly if none.</p></div>`;
     currentGrid.insertAdjacentElement('afterend',advanced);

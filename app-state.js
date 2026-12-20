@@ -210,7 +210,7 @@ function bootBrowser(){
   const storage=browserStorage(),FC=window.FinanceCore;
   let restoring=false,storageWorks=Boolean(storage),syncingIncome=false,convertingPhase=false;
   const $=id=>document.getElementById(id);
-  const fmt=v=>'€'+Math.round(Number(v)||0).toLocaleString('nl-NL');
+  const fmt=v=>window.OutputIntegrity.formatMoney(Number(v)||0);
   const fmtSigned=v=>(Number(v)<0?'−':'+')+fmt(Math.abs(Number(v)||0));
   const MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 
@@ -327,7 +327,7 @@ function bootBrowser(){
     for(const [name,value] of [['Investment',investment],['Mortgage',purchase]]){
       if(!value.trim()||!Number.isFinite(Number(value))||Number(value)<0)continue;
       const button=document.createElement('button');
-      button.type='button';button.textContent=name+' '+Number(value).toLocaleString('nl-NL',{style:'currency',currency:'EUR'});
+      button.type='button';button.textContent=name+' '+Number(value).toLocaleString('en-GB',{style:'currency',currency:'EUR'});
       button.addEventListener('click',()=>{$('box3Savings').value=value;dispatch($('box3Savings'));});
       warning.appendChild(button);
     }
@@ -346,7 +346,7 @@ function bootBrowser(){
       else if(ledger?.fundingShortfall>0)note='Closing cash is short by '+window.OutputIntegrity.formatClosingCash(ledger.fundingShortfall)+'.';
       else if(result?.valid&&Number.isFinite(ledger?.remainingSavings))
         note=window.OutputIntegrity.formatClosingCash(ledger.totalBuyerCash)+' needed at closing. '+window.OutputIntegrity.formatClosingCash(ledger.remainingSavings)+' left after closing.';
-      else note='Scenarios use a separate copy of your inputs. Refresh the import to include changes to your plan.';
+      else note='Scenarios use a separate copy of your inputs. Choose “Update from my plan” to copy any changes.';
     }else if(buying&&p?.valid){
       note='Investment and Mortgage share '+window.OutputIntegrity.formatClosingCash(p.savings)+' before closing. ';
       const cash=window.OutputIntegrity.formatClosingCash;
@@ -431,7 +431,7 @@ function bootBrowser(){
         showGoal(button);
       }
       if(payload.migratedFrom===1){const migrated={...payload,migratedFrom:undefined};safeSet(JSON.stringify(migrated));setStatus('Restored and upgraded local save');}
-      else if(payload.savedAt){const d=new Date(payload.savedAt);setStatus(Number.isNaN(d.getTime())?'Saved locally':`Restored local save · ${d.toLocaleDateString('nl-NL')}`)}else setStatus('Restored local save');
+      else if(payload.savedAt){const d=new Date(payload.savedAt);setStatus(Number.isNaN(d.getTime())?'Saved locally':`Restored local save · ${d.toLocaleDateString('en-GB')}`)}else setStatus('Restored local save');
     }finally{restoring=false;}
   }
 
@@ -578,7 +578,7 @@ function bootBrowser(){
     const valid=p?.valid&&first&&window.InputIntegrity.validateIds([owner.id,budget.id]).valid;
     line.classList.toggle('warn',!valid);
     if(!valid){line.textContent='Monthly budget check unavailable. Review the purchase and payment inputs.';return;}
-    const money=n=>'€'+n.toLocaleString('nl-NL',{minimumFractionDigits:2,maximumFractionDigits:2});
+    const money=n=>n.toLocaleString('en-GB',{style:'currency',currency:'EUR'});
     const costs=Number(owner.value)+p.groundLeaseAnnual/12;
     const gross=first.gross+first.extra+costs;
     const difference=budget.value?gross-Number(budget.value):null;
@@ -648,7 +648,7 @@ function bootBrowser(){
   }
   function reframeNextEuro(){const card=$('nextEuroCard'),engine=$('decisionEngine'),mode=$('comparisonType')?.value;if(!card||!engine)return;const result=$('scenarioVerdictNew')?.closest('.card');if(result&&card.previousElementSibling!==result)result.insertAdjacentElement('afterend',card);card.classList.toggle('hidden',mode!=='mortgage-invest');const label=card.querySelector('.section-label'),note=card.querySelector('.section-note');if(label)label.textContent='Extra cash: invest or repay?';if(note)note.textContent='If you have money left each month, this compares putting the same amount into investments versus making an extra mortgage repayment. The break-even return is the annual investment return needed for both choices to end with the same modeled wealth.';[['nextEuroAmount','Extra money available each month'],['nextEuroYears','Compare for, years'],['nextEuroReturn','Expected investment return %']].forEach(([id,text])=>{const l=document.querySelector(`label[for="${id}"]`);if(l)l.textContent=text;});const items=card.querySelectorAll('.summary-item .k');if(items[0])items[0].textContent='Investment return needed to tie';if(items[1])items[1].textContent='Ends higher in this model at your return';if(items[2])items[2].textContent='Difference after selected period';}
   function scenarioAssumptions(){const mode=$('comparisonType')?.value;if(!mode)return;const relevance={'scenarioMortgageMethodNew':['buy-rent','downpayment','mortgage-invest','sell-rent'],'scenarioUpfrontCashTreatmentNew':['buy-rent','downpayment'],'scenarioHomeGrowthNew':['buy-rent','downpayment','sell-rent'],'scenarioRentGrowthNew':['buy-rent','sell-rent'],'scenarioSellingCostNew':['buy-rent','downpayment','sell-rent'],'scenarioVveNew':['buy-rent','downpayment','mortgage-invest','linear-annuity','sell-rent'],'scenarioMaintenanceNew':['buy-rent','downpayment','mortgage-invest','linear-annuity','sell-rent'],'scenarioOwnerTaxesNew':['buy-rent','downpayment','mortgage-invest','linear-annuity','sell-rent'],'scenarioInsuranceNew':['buy-rent','downpayment','mortgage-invest','linear-annuity','sell-rent'],'scenarioGroundLeaseNew':['buy-rent','downpayment','mortgage-invest','linear-annuity','sell-rent']};Object.entries(relevance).forEach(([id,modes])=>$(id)?.closest('.field')?.classList.toggle('hidden',!modes.includes(mode)));const shared=$('scenarioMonthlyBudgetNew')?.closest('.card'),head=shared?.querySelector('.section-head .section-note');if(head){head.textContent='';head.classList.add('r65-copy-hidden');}const builder=document.querySelector('#decisionEngine .scenario-builder .section-note');if(builder){builder.textContent='';builder.classList.add('r65-copy-hidden');}}
-  function reframeComparableWealth(){const mode=$('comparisonType')?.value,resultA=$('strategyAResultNew'),resultB=$('strategyBResultNew');if(!resultA||!resultB)return;if(mode==='linear-annuity'||mode==='mortgage-invest'){[resultA,resultB].forEach(card=>{const lab=card.querySelector('.strategy-label-new');if(lab)lab.textContent='Net position excluding the home*';});const resultCard=resultA.closest('.card'),sectionNote=resultCard?.querySelector('.section-head .section-note');if(sectionNote)sectionNote.textContent='For this decision, the home is the same on both sides and is excluded. Net position = investments + savings − Box 3 debt − remaining mortgage.';let expl=$('uxPositionExplanation');if(!expl&&$('scenarioVerdictNew')){expl=document.createElement('div');expl.id='uxPositionExplanation';expl.className='callout ux-position-note';$('scenarioVerdictNew').insertAdjacentElement('afterend',expl);}if(expl){expl.classList.remove('hidden');expl.innerHTML=mode==='linear-annuity'?'<strong>Why can Annuity show higher modeled wealth with a larger mortgage balance?</strong><br><span>An annuity mortgage usually has a lower monthly payment early on. The model invests that payment difference. Under the entered assumptions, a larger investment portfolio can outweigh the extra mortgage debt.</span>':'<strong>How this comparison works:</strong><br><span>The same extra monthly amount either reduces mortgage principal or is invested. Modeled wealth is investments + savings − other debt − remaining mortgage, with the common home value excluded.</span>';}}else{const expl=$('uxPositionExplanation');if(expl)expl.classList.add('hidden');}}
+  function reframeComparableWealth(){const mode=$('comparisonType')?.value,resultA=$('strategyAResultNew'),resultB=$('strategyBResultNew');if(!resultA||!resultB)return;if(mode==='linear-annuity'||mode==='mortgage-invest'){let expl=$('uxPositionExplanation');if(!expl&&$('scenarioVerdictNew')){expl=document.createElement('div');expl.id='uxPositionExplanation';expl.className='callout ux-position-note';$('scenarioVerdictNew').insertAdjacentElement('afterend',expl);}if(expl){expl.classList.remove('hidden');expl.innerHTML=mode==='linear-annuity'?'<strong>Why can Annuity show higher modeled wealth with a larger mortgage balance?</strong><br><span>An annuity mortgage usually has a lower monthly payment early on. The model invests that payment difference. Under the entered assumptions, a larger investment portfolio can outweigh the extra mortgage debt.</span>':'<strong>How this comparison works:</strong><br><span>The same extra monthly amount either reduces mortgage principal or is invested. Modeled wealth is investments + savings − other debt − remaining mortgage, with the common home value excluded.</span>';}}else{const expl=$('uxPositionExplanation');if(expl)expl.classList.add('hidden');}}
 
   let uxRefreshing=false;
   function refreshUx(){

@@ -140,7 +140,7 @@ async function snapshot(page){
 
 function assertProvenance(snap,route,id){
   const labels=Object.values(snap.provenance).filter(Boolean);
-  if(route==='imported')assert.ok(labels.some(x=>/Imported snapshot|Planner phases vary/i.test(x)),`${id}: imported provenance missing`);
+  if(route==='imported')assert.ok(labels.some(x=>/Copied from your plan|Planner phases vary/i.test(x)),`${id}: imported provenance missing`);
   else assert.ok(labels.some(x=>/Entered here|Calculator assumption/i.test(x)),`${id}: fresh provenance missing`);
 }
 function assertInputParity(imported,fresh,id){

@@ -266,7 +266,7 @@ function bootBrowser(){
     details.innerHTML='<summary>Table alternative for investment and mortgage chart</summary><div class="inner-fold-body"><p class="subsection-copy">The same modeled timeline shown in the chart, available as text.</p><div class="table-wrap"><table><thead><tr><th>Date</th><th>Investment portfolio</th><th>Mortgage balance</th><th>Total invested</th></tr></thead><tbody id="stage91ChartTableBody"></tbody></table></div></div>';
     wrap.insertAdjacentElement('afterend',details);canvas.setAttribute('aria-describedby','stage91ChartTable');
   }
-  function money(value){const n=Number(value);return Number.isFinite(n)?'€'+Math.round(n).toLocaleString('nl-NL'):'—';}
+  function money(value){const n=Number(value);return Number.isFinite(n)?Math.round(n).toLocaleString('en-GB',{style:'currency',currency:'EUR',maximumFractionDigits:0}):'—';}
   function renderChartTable(){
     ensureChartTable();const body=$('stage91ChartTableBody');if(!body)return;body.innerHTML='';const series=root.__DIMP_CANONICAL_RESULT?.series||[];
     if(!series.length){const tr=document.createElement('tr');tr.innerHTML='<td colspan="4">Timeline unavailable until the plan inputs are valid.</td>';body.appendChild(tr);return;}

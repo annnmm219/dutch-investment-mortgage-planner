@@ -23,7 +23,7 @@ function close(a,b,tolerance=1e-6,message='values differ'){
 }
 
 function parseDisplayedMoney(text){
-  const normalized=String(text).replace(/[€\s.]/g,'').replace(',','.');
+  const normalized=String(text).replace(/[€\s,]/g,'');
   const value=Number(normalized);
   assert.ok(Number.isFinite(value),`displayed money is not numeric: ${text}`);
   return value;
@@ -200,6 +200,9 @@ function verifyDisplay(result,config){
     assert.ok(model.title.includes('than putting down '+OI.formatClosingCash(winner===downA?downB:downA)+' '));
   }else if(config.mode==='downpayment'&&config.downpayment.downA===config.downpayment.downB){
     assert.ok(model.title.startsWith('Both down payments are '+OI.formatClosingCash(config.downpayment.downA)));
+  }else if(config.mode==='buy-rent'){
+    assert.ok(model.title.startsWith('After '+config.horizonYears+' year'));
+    assert.ok(model.title.includes(canonical.outcome==='tie'?'estimated net worth is about the same':formatted+' better off'));
   }else assert.match(model.title,/^Under these assumptions,/);
   assert.doesNotMatch(`${model.title} ${model.detail}`,/undefined|null|NaN/);
 }

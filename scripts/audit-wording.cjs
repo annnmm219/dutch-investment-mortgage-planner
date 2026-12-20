@@ -30,7 +30,7 @@ function check(id,ok,details) {
   ++counts[state];
   console.log(state, id, JSON.stringify(details));
 }
-const eur=value=>'€'+Math.round(value).toLocaleString('nl-NL');
+const eur=value=>Math.round(value).toLocaleString('en-GB',{style:'currency',currency:'EUR',maximumFractionDigits:0});
 async function main() {
   server.listen(0,'127.0.0.1');
   await once(server,'listening');
@@ -111,7 +111,7 @@ async function main() {
         if(amounts.length && !amounts.includes(v))return false;
         return greater||smaller||amounts.includes(v)||new RegExp('(?:option|strategy) '+letter+'\\b','i').test(name);
       }
-      check('W11 Review both assumptions before naming a winner',await q('purchaseReviewConfirm').isVisible()&&await q('scenarioVerdictNew').isHidden()&&/first-year deductible financing costs/.test(await q('purchaseDecisionReview').innerText()),{});
+      check('W11 Review both assumptions before naming a winner',await q('purchaseReviewConfirm').isVisible()&&await q('scenarioVerdictNew').isHidden()&&/of mortgage costs to estimate your first-year tax relief/.test(await q('purchaseDecisionReview').innerText()),{});
       const one=await snapshot();
       await fill({scenarioDownANew:50000,scenarioDownBNew:10000});
       const two=await snapshot();

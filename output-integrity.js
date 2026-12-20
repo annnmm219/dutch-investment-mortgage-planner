@@ -40,10 +40,12 @@ function taxAdjustedAvailable(result){
   return Boolean(result)&&result.taxAdjustedComparableAvailable!==false;
 }
 
+const wholeEuros=new Intl.NumberFormat('en-GB',{style:'currency',currency:'EUR',maximumFractionDigits:0});
+const eurosAndCents=new Intl.NumberFormat('en-GB',{style:'currency',currency:'EUR'});
 function formatMoney(value){
   const number=finiteOrNull(value);
   if(number===null)throw new TypeError('formatMoney requires a finite number');
-  return '€'+Math.round(number).toLocaleString('nl-NL');
+  return wholeEuros.format(Math.round(number)||0);
 }
 
 function formatClosingCash(value){
@@ -51,7 +53,7 @@ function formatClosingCash(value){
   if(n===null)return 'Unavailable';
   const rounded=Math.round(n*100)/100;
   if(Number.isInteger(rounded))return formatMoney(rounded===0?0:rounded);
-  return '€'+rounded.toLocaleString('nl-NL',{minimumFractionDigits:2,maximumFractionDigits:2});
+  return eurosAndCents.format(rounded);
 }
 
 function formatOptionalMoney(value,fallback='Unavailable'){
@@ -66,7 +68,7 @@ function formatExportNumber(value){
 
 function formatPercent(value){
   const number=finiteOrNull(value);
-  return number===null?'Unavailable':(Math.abs(number)<.005?0:number).toLocaleString('nl-NL',{maximumFractionDigits:2})+'%';
+  return number===null?'Unavailable':(Math.abs(number)<.005?0:number).toLocaleString('en-GB',{maximumFractionDigits:2})+'%';
 }
 
 function releaseStampStatus({patched=null,releaseBuild=false}={}){
@@ -309,7 +311,7 @@ function outputModel(canonical){
     ['the investment portfolio',r.taxPaidFromPortfolio],
     ['external cash',r.externalBox3Tax]
   ].filter(([,amount])=>amount>0);
-  const amounts=funding.map(([label,amount])=>`€${amount.toLocaleString('nl-NL',{minimumFractionDigits:2,maximumFractionDigits:2})} from ${label}`);
+  const amounts=funding.map(([label,amount])=>`€${amount.toLocaleString('en-GB',{minimumFractionDigits:2,maximumFractionDigits:2})} from ${label}`);
   const taxSub=canonical.available
     ?canonical.ignored
       ?'Box 3 ignored.'
@@ -440,12 +442,19 @@ function comparisonOutputModel(canonical){
     exportRows:comparisonExportRows(canonical)
   };
   const years=canonical.assumptions.years;
-  const period=years===null?'at the selected horizon':`after ${years.toLocaleString('nl-NL',{maximumFractionDigits:2})} ${years===1?'year':'years'}`;
+  const period=years===null?'at the selected horizon':`after ${years.toLocaleString('en-GB',{maximumFractionDigits:2})} ${years===1?'year':'years'}`;
   const winner=canonical.strategies[canonical.outcome],other=canonical.strategies[canonical.outcome==='A'?'B':'A'];
   const title=canonical.outcome==='tie'
     ?`Under these assumptions, ${canonical.strategies.A.name} and ${canonical.strategies.B.name} end level ${period}.`
     :`Under these assumptions, ${winner.name} ends ${formatMoney(canonical.absoluteDifference)} higher than ${other.name} ${period}.`;
   let headline=title;
+  if(canonical.assumptions.comparisonType==='buy-rent'){
+    const when=period[0].toUpperCase()+period.slice(1);
+    const choice=canonical.outcome==='A'?'buying than renting and investing':'renting and investing than buying';
+    headline=canonical.outcome==='tie'
+      ?`${when}, your estimated net worth is about the same whether you buy or rent and invest.`
+      :`${when}, we estimate you’d be ${formatMoney(canonical.absoluteDifference)} better off ${choice}.`;
+  }
   if(canonical.assumptions.comparisonType==='downpayment'){
     const amount=strategy=>strategy.name.replace(/^Down payment of /,'');
     if(canonical.outcome==='tie'&&amount(canonical.strategies.A)===amount(canonical.strategies.B)){

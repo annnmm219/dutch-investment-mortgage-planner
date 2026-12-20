@@ -20,8 +20,8 @@ const editableItems=[
   ['purchaseAgentFee','Purchase agent / makelaar',0,'Optional.'],
   ['purchaseOtherCosts','Other costs / buffer',2050,'']
 ];
-const fmt=v=>'€'+Math.round(v||0).toLocaleString('nl-NL');
-const pct=v=>(Number(v)||0).toLocaleString('nl-NL',{maximumFractionDigits:2})+'%';
+const fmt=v=>window.OutputIntegrity.formatMoney(v||0);
+const pct=v=>(Number(v)||0).toLocaleString('en-GB',{maximumFractionDigits:2})+'%';
 let appraisalMode='auto';
 let summary=null;
 
@@ -31,7 +31,7 @@ field.querySelector('.inline')?.remove();
 
 const display=document.createElement('div');
 display.className='callout';
-display.innerHTML='<strong id="purchaseCostsDisplay">€15.000</strong><br><span id="purchaseCostsHelp">Calculated from the 2026 rule settings and editable cost breakdown.</span>';
+display.innerHTML='<strong id="purchaseCostsDisplay">€15,000</strong><br><span id="purchaseCostsHelp">Calculated from the 2026 rule settings and editable cost breakdown.</span>';
 field.appendChild(display);
 
 const details=document.createElement('details');
@@ -378,7 +378,7 @@ function sync(){
   if(starterHelp){
     starterHelp.textContent=starterYear===2026
       ?'Starter exemption assumes you are 18–34, will use the home as your main residence, have not used the exemption before, and the full home value is ≤ €555,000.'
-      :`Starter exemption assumes you are 18–34, will use the home as your main residence, have not used the exemption before, and the full home value is ≤ €${starterLimit.toLocaleString('en-US')} in ${starterYear}.`;
+      :`Starter exemption assumes you are 18–34, will use the home as your main residence, have not used the exemption before, and the full home value is ≤ €${starterLimit.toLocaleString('en-GB')} in ${starterYear}.`;
   }
   const starterLine=tab?.starterLine||result.transferTax.starterLine;
   let transferLabel=transferNotice||starterLine||'';

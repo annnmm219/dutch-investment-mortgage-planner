@@ -89,7 +89,7 @@ test('scenario assumptions hide fields that are irrelevant to the selected decis
 
 test('linear vs annuity result explains why a higher remaining mortgage can still show higher modeled wealth',()=>{
   const js=read('app-state.js');
-  assert.match(js,/Net position excluding the home/);
+  assert.match(read('scenario-engine.js'),/Net position excluding the home/);
   assert.match(js,/Why can Annuity show higher modeled wealth with a larger mortgage balance\?/);
   assert.match(js,/larger investment portfolio can outweigh the extra mortgage debt/);
 });

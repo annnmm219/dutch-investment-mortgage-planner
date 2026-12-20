@@ -116,8 +116,8 @@ test('canonical FinanceCore decoration preserves every selected-plan economic ou
 test('canonical output and CSV consume the same explicit fields',()=>{
   const canonical=OI.canonicalPlanResult(result(),before(),{box3Mode:'current',box3PaySource:'portfolio',annualReturnPct:5});
   const model=OI.outputModel(canonical);
-  assert.equal(model.beforeTaxValue,'€100.000');
-  assert.equal(model.afterTaxValue,'€80.000');
+  assert.equal(model.beforeTaxValue,'€100,000');
+  assert.equal(model.afterTaxValue,'€80,000');
   assert.equal(model.headlineValue,model.afterTaxValue);
   const csv=OI.outputCsv(model);
   assert.match(csv,/Results,Portfolio before Box 3 \(EUR\),100000\.00/);
@@ -142,16 +142,20 @@ test('unavailable tax result exposes only the canonical before-Box-3 projection'
   const model=OI.outputModel(canonical);
   assert.equal(canonical.results.portfolioBeforeBox3,100000);
   assert.equal(canonical.results.portfolioAfterBox3,null);
-  assert.equal(model.headlineValue,'€100.000');
+  assert.equal(model.headlineValue,'€100,000');
   assert.equal(model.afterTaxValue,'Unavailable');
   assert.match(OI.outputCsv(model),/Results,Portfolio after settled Box 3 \(EUR\),\r?\n/);
 });
 
-test('scenario conclusion puts assumption dependence before the outcome',()=>{
+test('buy or rent conclusion states the period and describes both outcomes as estimates',()=>{
   const canonical=OI.canonicalComparisonResult({valid:true,A:{name:'Buy home',net:610000},B:{name:'Rent + invest',net:590000},sourcesAndUses:{A:{totalUses:500000,totalSources:500000},B:null}},{mode:'buy-rent',years:15,returnPct:5,budgetGap:0});
   const model=OI.comparisonOutputModel(canonical);
-  assert.match(model.title,/^Under these assumptions,/);
-  assert.equal(model.title,'Under these assumptions, Buy home ends €20.000 higher than Rent + invest after 15 years.');
+  function compare(a,b){
+    return OI.comparisonOutputModel(OI.canonicalComparisonResult({valid:true,A:{name:'Buy home',net:a},B:{name:'Rent + invest',net:b}},{mode:'buy-rent',years:1})).title;
+  }
+  assert.equal(compare(0,2000),'After 1 year, we estimate you’d be €2,000 better off renting and investing than buying.');
+  assert.match(compare(100,100),/^After 1 year, .*estimated net worth is about the same/);
+  assert.equal(model.title,'After 15 years, we estimate you’d be €20,000 better off buying than renting and investing.');
   assert.doesNotMatch(model.title,/wins?|leads?|clearly ahead/i);
   assert.deepEqual(model.exportRows.find(row=>row[1]==='Comparison type'),['Decision comparison','Comparison type','buy-rent']);
   assert.equal(canonical.sourcesAndUses.A.totalUses,canonical.sourcesAndUses.A.totalSources);

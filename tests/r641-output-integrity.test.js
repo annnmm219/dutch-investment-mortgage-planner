@@ -70,9 +70,9 @@ test('normal current-law output remains explicitly after Box 3',()=>{
   assert.equal(model.available,true);
   assert.equal(model.headlineLabel,'Investment portfolio after settled Box 3');
   assert.equal(model.chartLabel,'Portfolio after settled Box 3');
-  assert.equal(model.beforeTaxValue,'€411.551');
-  assert.equal(model.afterTaxValue,'€370.867');
-  assert.equal(model.taxValue,'€40.684');
+  assert.equal(model.beforeTaxValue,'€411,551');
+  assert.equal(model.afterTaxValue,'€370,867');
+  assert.equal(model.taxValue,'€40,684');
   assert.equal(model.blockYearTable,false);
 });
 

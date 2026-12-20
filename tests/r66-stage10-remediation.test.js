@@ -250,5 +250,6 @@ test('Switching tax treatments cannot bypass a linked purchase restriction',()=>
 
 test('Closing amounts distinguish one cent from zero without adding decimals to whole euros',()=>{
   const {formatClosingCash}=require('../output-integrity.js');
-  assert.deepEqual([0,.01,58339.99,58340,null].map(formatClosingCash),['€0','€0,01','€58.339,99','€58.340','Unavailable']);
+  assert.equal(formatClosingCash(-1234.56),'-€1,234.56');
+  assert.deepEqual([0,.01,58339.99,58340,null].map(formatClosingCash),['€0','€0.01','€58,339.99','€58,340','Unavailable']);
 });

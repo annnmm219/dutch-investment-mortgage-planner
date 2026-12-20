@@ -30,7 +30,7 @@ function check(id,ok,details) {
   ++counts[state];
   console.log(state, id, JSON.stringify(details));
 }
-const eur=value=>'€'+Math.round(value).toLocaleString('nl-NL');
+const eur=value=>Math.round(value).toLocaleString('en-GB',{style:'currency',currency:'EUR',maximumFractionDigits:0});
 // Only extract the simple numeric Results rows, which contain no quoted commas.
 async function readExport({page,tab,q,open}){
   await tab('scenarios');
@@ -101,7 +101,7 @@ async function main() {
         observed.push({token,normalized,invalid,first});
       }
       // Accept a correctly parsed €300k or a blocked/flagged ambiguous input.
-      check('R1 Currency grouping',observed.every(o=>o.first==='€1.584'||(o.invalid==='true'&&!o.first?.includes('€'))),observed);
+      check('R1 Currency grouping',observed.every(o=>o.first==='€1,584'||(o.invalid==='true'&&!o.first?.includes('€'))),observed);
     });
     await journey('Mila budget',async({tab,q,text,fill})=>{
       await tab('scenarios');await q('scenarioSourceFresh').click();
@@ -116,12 +116,12 @@ async function main() {
       await open('Purchase costs and rules');
       const status=await text('purchaseRuleStatus'),age=await value('purchaseStarterAge');
       // Blank age must not silently produce a single exempt loan and a different LTV.
-      check('R3 Missing starter age', age==='' && loan!=='€298.000' && !ltv.startsWith('93,13'),{loan,ltv,age,status});
+      check('R3 Missing starter age', age==='' && loan!=='€298,000' && !ltv.startsWith('93.13'),{loan,ltv,age,status});
       await fill({purchaseStarterAge:35});
       const at35=await text('purchaseLoan');
       await fill({purchaseStarterAge:29,singleStarterUsed:'no'});
       const at29=await text('purchaseLoan');
-      check('C1 Known buyer ages',at35==='€304.400'&&at29==='€298.000',{at35,at29});
+      check('C1 Known buyer ages',at35==='€304,400'&&at29==='€298,000',{at35,at29});
       await tab('scenarios'); await q('scenarioSourceImported').click();await settle();
       const cash=await value('scenarioStartSavingsFresh');
       console.log('Mortgage savings copied to Scenarios',cash);
@@ -145,7 +145,7 @@ async function main() {
       let fv=4000;
       for(let m=0;m<120;m++)fv=fv*(1+r)+(m<60?200:350);
       const portfolio=await text('bBeforeTax');
-      check('C2 Phased investment',portfolio==='€'+Math.round(fv).toLocaleString('nl-NL'),{portfolio,expected:fv.toFixed(2)});
+      check('C2 Phased investment',portfolio==='€'+Math.round(fv).toLocaleString('en-GB'),{portfolio,expected:fv.toFixed(2)});
       await tab('mortgage');await fill({mortBalance:280000,grossAnnualIncome:60000,wozValue:400000,mortRate:'3.8',mortYears:30});
       await tab('scenarios');await q('scenarioSourceImported').click();
       await fill({comparisonType:'mortgage-invest',scenarioExtraMonthlyNew:150,scenarioCommonMonthlyInvestmentFresh:275,
@@ -168,8 +168,8 @@ async function main() {
       const i=.04/12,r=Math.pow(1.05,1/12)-1,pmt=300000*i/(1-(1+i)**-300);
       const series=x=>((1+x)**120-1)/x;
       const balance=300000*(1+i)**120-pmt*series(i),delta=500*(series(r)-series(i));
-      const money=v=>'€'+Math.round(v).toLocaleString('nl-NL');
-      check('C3 Mortgage and no-tax comparison',card.includes(money(pmt))&&card.includes(money(balance))&&verdict.includes(money(delta))&&tie==='4,07%',
+      const money=v=>Math.round(v).toLocaleString('en-GB',{style:'currency',currency:'EUR',maximumFractionDigits:0});
+      check('C3 Mortgage and no-tax comparison',card.includes(money(pmt))&&card.includes(money(balance))&&verdict.includes(money(delta))&&tie==='4.07%',
         {payment:pmt.toFixed(2),balance:balance.toFixed(2),delta:delta.toFixed(2),verdict,tie});
       await open('What if investment returns are different?');
       await fill({sensitivityLowNew:1,sensitivityHighNew:5,sensitivityStepNew:'2.5'});await settle();
@@ -240,7 +240,7 @@ async function main() {
       const loan=await text('purchaseLoan'),ltv=await text('purchaseLtv');
       await fill({ownSavings:42000});
       const lowerLoan=await text('purchaseLoan'),lowerLtv=await text('purchaseLtv');
-      check('C6 Appraisal and cash',loan===eur(437000)&&ltv==='102,82%'&&lowerLoan===eur(425000)&&lowerLtv==='100%',{loan,ltv,lowerLoan,lowerLtv});
+      check('C6 Appraisal and cash',loan===eur(437000)&&ltv==='102.82%'&&lowerLoan===eur(425000)&&lowerLtv==='100%',{loan,ltv,lowerLoan,lowerLtv});
       await fill({ownSavings:30000});
       const observed=[];
       for(const purchaseAppraisedValue of [0,'']){
@@ -284,7 +284,7 @@ async function main() {
       check('C7 Joint tax and payments',+tax===3680&&loan===eur(principal)&&annuity.includes(eur(pmt))&&linear.includes(eur(principal/360+principal*i)),{tax,loan,annuity,linear});
       await fill({purchaseAppraisedValue:409000});
       const ratio=await text('purchaseLtv'),rule=await text('purchaseRuleStatus');
-      check('P8 Joint LTV',ratio==='100,66%'&&!/within the normal 100%/.test(rule)&&/100[,.](7|66)%|above the normal/.test(rule),{ratio,rule});
+      check('P8 Joint LTV',ratio==='100.66%'&&!/within the normal 100%/.test(rule)&&/100[,.](7|66)%|above the normal/.test(rule),{ratio,rule});
     });
     await journey('Conflict between residence and exemption',async({tab,open,fill,text,value})=>{
       await tab('purchase');await fill({grossAnnualIncome:85000,housePrice:460000,ownSavings:60000,purchaseRate:3.8,wozValue:460000});
@@ -305,7 +305,7 @@ async function main() {
         rule:await text('purchaseRuleStatus')});
       const summary=({rule,...rest})=>rest;
       const base=await snapshot();
-      check('T1 Two known buyers',base.tax==='3680'&&base.loan===eur(411680)&&base.ltv==='100,66%',summary(base));
+      check('T1 Two known buyers',base.tax==='3680'&&base.loan===eur(411680)&&base.ltv==='100.66%',summary(base));
       await fill({purchaseBuyerAAge:''});
       const blank=await snapshot();
       check('T2 No within-limit message with unresolved joint tax',!/within the normal 100%/i.test(blank.rule)&&blank.loan!==eur(408000),blank);
@@ -339,7 +339,7 @@ async function main() {
       const exact=await status();
       await fill({scenarioStartSavingsFresh:27999});
       const short=await status();
-      check('T5 Funding threshold',under.budget.includes('4.400')&&!/unavailable/i.test(enough.verdict)&&!/unavailable/i.test(exact.verdict)&&
+      check('T5 Funding threshold',under.budget.includes('4,400')&&!/unavailable/i.test(enough.verdict)&&!/unavailable/i.test(exact.verdict)&&
         /unavailable/i.test(short.verdict)&&/€1\b/.test(short.budget),{under,enough,exact,short});
     });
     // Inspect accessible names without relying on placeholders or visual proximity.
@@ -460,7 +460,7 @@ async function main() {
       if(!await q('scenarioUpfrontCashTreatmentNew').isVisible())await open('Advanced scenario assumptions');
       await fill({scenarioDeductibleFinancingCostsNew:4200,scenarioUpfrontCashTreatmentNew:'savings'});
       const matched=await result();
-      check('G4 Same verdict with aligned cost and cash assumptions',matched===imported&&/higher than/.test(imported),{imported,fresh,matched});
+      check('G4 Same verdict with aligned cost and cash assumptions',matched===imported&&/better off/.test(imported),{imported,fresh,matched});
     });
     await journey('Import of fiscal partners and paid NHG',async({tab,fill,phase,q,value,open,text,settle})=>{
       await fill({phaseCount:1,box3Savings:60000});await phase(0,'years',30);await phase(0,'monthlyInvest',0);
@@ -505,7 +505,7 @@ async function main() {
       check('H3 Both interest cards report the selected period',before&&first.every(s=>/first 5 years/i.test(s))&&full.every(s=>/full 30 years/i.test(s)),{before,first,full});
       await tab('scenarios');await q('scenarioSourceImported').check();await fill({scenarioRentNew:1350});
       const assumptions=await text('scenarioVerdictNew');
-      check('H4 Cash, deductions and taxpayer count are on the verdict',/stays in savings/.test(assumptions)&&/4.200 in (?:first-year )?deductible/.test(assumptions)&&/one taxpayer/.test(assumptions),{assumptions});
+      check('H4 Cash, deductions and taxpayer count are on the verdict',/stays in savings/.test(assumptions)&&/4,200 of mortgage costs to estimate your first-year tax relief/.test(assumptions)&&/one taxpayer/.test(assumptions),{assumptions});
     });
     await journey('Additional January override and period label',async({page,q,phase,fill,text,open,tab,settle})=>{
       await fill({phaseCount:1,startPortfolio:25000,box3Savings:15000});
@@ -548,7 +548,7 @@ async function main() {
       const blanks=await Promise.all(fields.map(value));
       const required=await Promise.all(fields.map(id=>q(id).evaluate(el=>el.required)));
       check('J1 Excluding mortgage tax must allow a fresh comparison without eligibility answers',
-        tax==='none'&&blanks.every(v=>v==='')&&required.every(v=>!v)&&/higher than|tie|same wealth/i.test(first)&&!first.includes('unavailable'),{tax,blanks,required,first});
+        tax==='none'&&blanks.every(v=>v==='')&&required.every(v=>!v)&&/better off|tie|same wealth/i.test(first)&&!first.includes('unavailable'),{tax,blanks,required,first});
       async function grossWithSavedEligibility(share,years){
         await fill({scenarioTaxTreatmentFresh:'auto'});
         if(!await q(fields[0]).isVisible())await open('Scenario purchase rules and tax assumptions');
@@ -557,7 +557,7 @@ async function main() {
       }
       const zero=await grossWithSavedEligibility(0,0);
       const full=await grossWithSavedEligibility(100,30);
-      check('J2 Supplied eligibility facts must not change a gross comparison',zero===full&&/higher than/.test(full),{zero,full});
+      check('J2 Supplied eligibility facts must not change a gross comparison',zero===full&&/better off/.test(full),{zero,full});
     });
     await journey('Two starting routes near the buy versus rent crossover',async({q,tab,fill,text,open,settle})=>{
       await tab('purchase');
@@ -580,8 +580,8 @@ async function main() {
       await fill({scenarioUpfrontCashTreatmentNew:'savings'});
       const matched=await result();
       // Different defaults are a UX observation. Equality is required after alignment.
-      check('J3 Both entry routes agree at low rent when assumptions match',matched===imported&&/higher than/.test(imported)&&
-        /higher than/.test(fresh)&&/higher than/.test(onlyCosts),{imported,fresh,onlyCosts,matched});
+      check('J3 Both entry routes agree at low rent when assumptions match',matched===imported&&/better off/.test(imported)&&
+        /better off/.test(fresh)&&/better off/.test(onlyCosts),{imported,fresh,onlyCosts,matched});
     });
   } finally {await browser.close()}
   console.log(engine,counts);

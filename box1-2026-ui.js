@@ -207,7 +207,7 @@ function renderCreditPanel(){
   const figures=Box1.personalTaxEffects2026({profile,taxPartners:1,box2Income,yearBucket,employmentIncome});
   if(!figures.available)return unavailable(figures.reason);
   result.classList.remove('warn');
-  const euro=value=>value.toLocaleString('en-NL',{style:'currency',currency:'EUR'});
+  const euro=value=>value.toLocaleString('en-GB',{style:'currency',currency:'EUR'});
   const line=(text,bold=false)=>{
     const el=document.createElement(bold?'strong':'span');
     el.textContent=text;
@@ -284,7 +284,7 @@ function rewriteResultLabels(){
 
   if($('deductionMode')?.value==='auto'){
     if($('deductionDisplay'))$('deductionDisplay').textContent='2026 progressive';
-    if($('deductionWhy'))$('deductionWhy').textContent=`Before-and-after Box 1 tax; qualifying own-home deductions in the top bracket are adjusted to a maximum ${String(POLICY.box1.ownHomeDeductionMaxRate*100).replace('.',',')}% rate effect.`;
+    if($('deductionWhy'))$('deductionWhy').textContent=`Before-and-after Box 1 tax; qualifying own-home deductions in the top bracket are adjusted to a maximum ${(POLICY.box1.ownHomeDeductionMaxRate*100).toLocaleString('en-GB',{maximumFractionDigits:3})}% rate effect.`;
   }
 }
 
@@ -336,8 +336,8 @@ function renderPartnerAllocation(){
     deductibleOwnHomeCosts:home.deductibleOwnHomeCosts*fraction
   }));
   if(people.some(person=>!person.available))return unavailable('The split leaves at least one income too low to estimate the benefit reliably before tax credits.');
-  const amount=new Intl.NumberFormat('nl-NL',{style:'currency',currency:'EUR'}).format;
-  const pct=f=>f.toLocaleString('nl-NL',{style:'percent',maximumFractionDigits:2});
+  const amount=new Intl.NumberFormat('en-GB',{style:'currency',currency:'EUR'}).format;
+  const pct=f=>f.toLocaleString('en-GB',{style:'percent',maximumFractionDigits:2});
   const line=(text,strong=false)=>{
     const node=document.createElement(strong?'strong':'p');
     node.textContent=text;
@@ -412,7 +412,7 @@ function renderBridge(){
       return;
     }
     const total=buckets.reduce((sum,bucket)=>sum+number(bucket.taxBenefit),0);
-    const fmt=value=>'€'+Math.round(number(value)).toLocaleString('nl-NL');
+    const fmt=value=>window.OutputIntegrity.formatMoney(number(value));
     const fmtSigned=value=>(number(value)<0?'−':'+')+fmt(Math.abs(number(value)));
     status.innerHTML=`<strong>Automatic 2026 Box 1 profile applied.</strong><br><span>${buckets.length} annual calculation${buckets.length===1?'':'s'} reconcile to ${fmtSigned(total)}. Tax credits and unsupported personal circumstances remain outside this estimate.</span>`;
     buckets.forEach(bucket=>{

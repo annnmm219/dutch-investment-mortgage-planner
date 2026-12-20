@@ -9,7 +9,7 @@ if(!Policy2026)throw new Error('Policy2026 must load before policy-ui.js');
 
 const VALUES=Policy2026.VALUES;
 
-function euro(amount){return '€'+Number(amount).toLocaleString('en-US');}
+function euro(amount){return '€'+Number(amount).toLocaleString('en-GB');}
 
 function setText(documentRef,id,text){
   const element=documentRef.getElementById(id);

@@ -48,9 +48,9 @@ function nhg2026({purchasePrice=0,appraisedValue=0,mortgageAmount=0,mode='none',
   const eligibleByEnergySpend=!energy||energySpend+TOL>=requiredEnergyExpenditure;
   const eligible=eligibleByValue&&eligibleByLoan&&eligibleByEnergySpend;
   let warning='';
-  if(!eligibleByValue)warning=`The lower of purchase price and appraised value exceeds the ${energy?'energy-enhanced ':''}2026 NHG planning limit of €${limit.toLocaleString('nl-NL')}.`;
-  else if(!eligibleByLoan)warning=`The mortgage exceeds the ${energy?'energy-enhanced ':''}2026 NHG planning limit of €${limit.toLocaleString('nl-NL')}.`;
-  else if(!eligibleByEnergySpend)warning=`Enhanced NHG requires at least €${Math.ceil(requiredEnergyExpenditure).toLocaleString('nl-NL')} of qualifying energy expenditure for these inputs; only €${Math.round(energySpend).toLocaleString('nl-NL')} is entered.`;
+  if(!eligibleByValue)warning=`The lower of purchase price and appraised value exceeds the ${energy?'energy-enhanced ':''}2026 NHG planning limit of €${limit.toLocaleString('en-GB')}.`;
+  else if(!eligibleByLoan)warning=`The mortgage exceeds the ${energy?'energy-enhanced ':''}2026 NHG planning limit of €${limit.toLocaleString('en-GB')}.`;
+  else if(!eligibleByEnergySpend)warning=`Enhanced NHG requires at least €${Math.ceil(requiredEnergyExpenditure).toLocaleString('en-GB')} of qualifying energy expenditure for these inputs; only €${Math.round(energySpend).toLocaleString('en-GB')} is entered.`;
   return{enabled:true,eligible,energy,limit,fee:eligible?loan*PR.RULES_2026.nhgFeeRate:0,feeRate:PR.RULES_2026.nhgFeeRate,referenceValue,eligibleByValue,eligibleByLoan,qualifyingEnergyExpenditure:energySpend,requiredEnergyExpenditure,eligibleByEnergySpend,warning};
 }
 
@@ -61,7 +61,7 @@ function calculateScenarioPurchase2026(input={}){
   if(price<=0)errors.push({code:'property-price-required',message:'Enter a property price greater than zero.'});
   if(down>price+TOL)errors.push({code:'buyer-cash-exceeds-price',message:`Buyer cash toward the purchase price exceeds the property price by ${(down-price).toFixed(2)}.`});
   const appraisalGap=Math.max(0,price-appraisal);
-  if(down+TOL<appraisalGap)errors.push({code:'appraisal-gap-unfunded',message:`The purchase price is €${Math.round(appraisalGap).toLocaleString('nl-NL')} above the appraised value. Fund at least that appraisal gap explicitly with buyer cash.`});
+  if(down+TOL<appraisalGap)errors.push({code:'appraisal-gap-unfunded',message:`The purchase price is €${Math.round(appraisalGap).toLocaleString('en-GB')} above the appraised value. Fund at least that appraisal gap explicitly with buyer cash.`});
 
   const transferTaxBase=Math.max(price,appraisal);
   const requested=['main','starter','other-home','other-real-estate','manual'].includes(input.transferTaxMode)?input.transferTaxMode:'main';
@@ -78,7 +78,7 @@ function calculateScenarioPurchase2026(input={}){
   const mortgageProceeds=baseMortgage+energySpend;
   const supportedEnergyAboveAppraisal=input.nhgMode==='energy'?Math.min(energySpend,appraisal*.06):0;
   const supportedLtvLoan=appraisal+supportedEnergyAboveAppraisal;
-  if(mortgageProceeds>supportedLtvLoan+TOL)errors.push({code:'mortgage-above-supported-ltv',message:`The planned mortgage is €${Math.round(mortgageProceeds-supportedLtvLoan).toLocaleString('nl-NL')} above the supported appraisal-based financing limit. Increase buyer cash or reduce the mortgage.`});
+  if(mortgageProceeds>supportedLtvLoan+TOL)errors.push({code:'mortgage-above-supported-ltv',message:`The planned mortgage is €${Math.round(mortgageProceeds-supportedLtvLoan).toLocaleString('en-GB')} above the supported appraisal-based financing limit. Increase buyer cash or reduce the mortgage.`});
 
   const nhg=nhg2026({purchasePrice:price,appraisedValue:appraisal,mortgageAmount:mortgageProceeds,mode:input.nhgMode,qualifyingEnergyExpenditure:energySpend});
   if(nhg.enabled&&!nhg.eligible)errors.push({code:'nhg-ineligible',message:nhg.warning||'The selected NHG route is not eligible for these scenario inputs.'});
@@ -380,7 +380,7 @@ function browserBoot(){
     const schedule={bonusMonth:Number($('bonusMonth').value),phases};
     return validSchedule(schedule)?schedule:null;
   }
-  function setTag(id,text){const t=document.querySelector(`[data-source-for="${id}"]`);if(t)t.textContent=text==='Entered here'?'':text;}
+  function setTag(id,text){const t=document.querySelector(`[data-source-for="${id}"]`);if(t)t.textContent=text==='Entered here'?'':text==='Imported snapshot'?'Copied from your plan':text;}
   function depositSummary(schedule){
     const month=Number($('scenarioStartMonthFresh').value),year=Number($('scenarioStartYearFresh').value);
     const years=Number($('scenarioHorizonNew').value);
@@ -420,17 +420,17 @@ function browserBoot(){
       let start=1;
       for(const phase of importedSchedule.phases){
         const line=document.createElement('div'),end=start+phase.months-1,bonus=investedBonus(phase);
-        line.textContent=`Months ${start}–${end} · €${phase.monthlyInvest}/month`+(bonus?` + €${bonus} each ${month}`:'');
+        line.textContent=`Months ${start}–${end} · ${OI.formatClosingCash(phase.monthlyInvest)}/month`+(bonus?` + ${OI.formatClosingCash(bonus)} each ${month}`:'');
         display.append(line);
         start=end+1;
       }
       help.textContent=depositSummary(importedSchedule)+'Deposits stop after the last phase. Enter a fixed amount to invest every month for the whole comparison without bonuses. Mortgage overpayments are separate.';
-      setTag(common.id,'Imported snapshot');
+      setTag(common.id,'Copied from your plan');
     }else{
       const missingSchedule=fixed&&!importedSchedule&&$('scenarioSourceImported').checked;
       help.textContent='Enter what you invest each month in both options, excluding bonuses and any extra money you are comparing. Enter 0 if you invest nothing regularly.'
         +(importedSchedule?overrideSummary():'')
-        +(missingSchedule?' This snapshot has no contribution end date. Check your Investment phases and refresh the import to use their end date.':'');
+        +(missingSchedule?' The copied figures have no end date for deposits. Check the dates in Investing, then choose “Update from my plan”.':'');
       if(importedSchedule)setTag(common.id,'Fixed amount entered here');
     }
   }
@@ -449,9 +449,9 @@ function browserBoot(){
     // Even a single flat phase has an end date. Only a fixed override spans the full comparison.
     importedSchedule=readInvestmentSchedule();
     common.value='';
-    setTag(common.id,importedSchedule?'Imported snapshot':'Correct the phase inputs and refresh, or enter an independent amount.');
+    setTag(common.id,importedSchedule?'Copied from your plan':'Correct the phase inputs and refresh, or enter an independent amount.');
     showContributions();
-    if(fallback){const v=$('box3DebtFallbackDestination')?.value;fallback.value=['invest','savings','consume'].includes(v)?v:'';setTag(fallback.id,'Imported snapshot');}
+    if(fallback){const v=$('box3DebtFallbackDestination')?.value;fallback.value=['invest','savings','consume'].includes(v)?v:'';setTag(fallback.id,'Copied from your plan');}
     const useOpeningBalances=$('startMonth')?.value==='1'||$('assumePlanStartAsJan1')?.checked;
     const balances=[
       ['firstJan1Portfolio','startPortfolio','scenarioFirstJan1PortfolioFresh'],
@@ -471,7 +471,7 @@ function browserBoot(){
     if(!root.InputIntegrity.validateControl(common).valid||!root.InputIntegrity.validateControl(extra).valid)return;
     const base=Number(common.value),amount=Number(extra.value);
     if(!Number.isFinite(base+amount)||amount<=0)return;
-    const money=n=>n.toLocaleString('en-IE',{style:'currency',currency:'EUR',minimumFractionDigits:0});
+    const money=n=>n.toLocaleString('en-GB',{style:'currency',currency:'EUR',minimumFractionDigits:0});
     const first=document.createElement('span'),second=document.createElement('span');
     first.textContent='Invest more: '+money(base+amount)+' per month in investments.';
     second.textContent='Repay faster: '+money(base)+' in investments and '+money(amount)+' extra towards the mortgage each month.';
@@ -539,18 +539,18 @@ function browserBoot(){
       // from today's Investment tab, even if the old amount was blank.
       const imported=payload.sourceMode==='imported';
       importedSchedule=imported&&payload.version===2&&validSchedule(payload.importedSchedule)?payload.importedSchedule:null;
-      if(imported&&payload.version!==2)setTag(common.id,'Older snapshot. Refresh to import life phases, or use one fixed amount.');
+      if(imported&&payload.version!==2)setTag(common.id,'This saved comparison uses one fixed amount. Choose “Update from my plan” to copy your investment periods.');
       if(imported&&payload.importedSchedule&&!importedSchedule)setTag(common.id,'Saved investment phases are invalid. Refresh or enter a fixed amount.');
       showContributions();
       syncRequirements();
       fireUpdate();
-      const live=$('stage91Live');if(live)live.textContent=`Restored ${payload.sourceMode} Scenario snapshot without refreshing planner data.`;
+      const live=$('stage91Live');if(live)live.textContent=`Your saved comparison has been restored with the figures you last used.`;
     }finally{restoring=false;}
     return true;
   }
 
   document.querySelectorAll('input[name="scenarioDataSource"]').forEach(r=>r.addEventListener('change',()=>{if(restoring)return;sourceChanging=true;try{if(r.checked&&r.value==='imported')refreshStage91Imported();else if(r.checked&&r.value==='fresh')resetStage91Fresh();syncRequirements();fireUpdate();saveSnapshot();}finally{sourceChanging=false;}}));
-  $('scenarioRefreshImport')?.addEventListener('click',()=>{if(restoring)return;refreshStage91Imported();syncRequirements();fireUpdate();saveSnapshot();const live=$('stage91Live');if(live)live.textContent='Imported Scenario snapshot refreshed explicitly.';});
+  $('scenarioRefreshImport')?.addEventListener('click',()=>{if(restoring)return;refreshStage91Imported();syncRequirements();fireUpdate();saveSnapshot();const live=$('stage91Live');if(live)live.textContent='Figures updated from your plan.';});
   function saveAfterEdit(){
     // Restoration dispatches changes before the late property controls mount.
     // Queuing a save then would overwrite their saved values with defaults.
