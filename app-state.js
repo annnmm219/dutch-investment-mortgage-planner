@@ -28,6 +28,17 @@ function clearPlannerStorage(storage){
 const STATE_KIND='dimp.planner-state.v2';
 const SCHEMA_VERSION=2;
 
+const historyFields=new Set(['singleStarterUsed','purchaseBuyerAUsed','purchaseBuyerBUsed','scenarioStarterUnusedNew']);
+function restoredHistory(id,entry,explicit){
+  if(!historyFields.has(id)||!entry)return entry;
+  let answer=entry.value;
+  if(entry.kind==='checked'){
+    const used=id==='scenarioStarterUnusedNew'?!answer:answer;
+    answer=used?'yes':'no';
+  }
+  // Old saves copied the initial No whether or not a buyer ever visited the form.
+  return {kind:'value',value:answer==='no'&&!explicit?'':String(answer??'')};
+}
 function controlKey(el){
   if(!el)return null;
   if(el.id)return`id:${el.id}`;
@@ -36,7 +47,7 @@ function controlKey(el){
   return null;
 }
 function isPersistable(el){
-  if(!el||el.disabled)return false;
+  if(!el||(el.disabled&&!historyFields.has(el.id)))return false;
   const tag=String(el.tagName||'').toLowerCase();
   if(tag!=='input'&&tag!=='select')return false;
   if(tag==='input'&&String(el.type||'').toLowerCase()==='hidden')return false;
@@ -58,7 +69,7 @@ function captureControls(controls,meta={}){
     const key=controlKey(el),type=String(el.type||'').toLowerCase();
     values[key]=(type==='checkbox'||type==='radio')?{kind:'checked',value:Boolean(el.checked)}:{kind:'value',value:String(el.value??'')};
   });
-  return{kind:STATE_KIND,schema:SCHEMA_VERSION,savedAt:new Date().toISOString(),controls:values,meta:{...appraisalMeta(meta),activeTab:['investment','mortgage','scenarios'].includes(meta.activeTab)?meta.activeTab:null,mortgageType:meta.mortgageType==='linear'?'linear':meta.mortgageType==='annuity'?'annuity':null}};
+  return{kind:STATE_KIND,schema:SCHEMA_VERSION,explicitStarterHistory:true,savedAt:new Date().toISOString(),controls:values,meta:{...appraisalMeta(meta),activeTab:['investment','mortgage','scenarios'].includes(meta.activeTab)?meta.activeTab:null,mortgageType:meta.mortgageType==='linear'?'linear':meta.mortgageType==='annuity'?'annuity':null}};
 }
 function validControlKey(key){return/^id:[A-Za-z][A-Za-z0-9_-]*$/.test(key)||/^phase:\d+:[A-Za-z][A-Za-z0-9_-]*$/.test(key)}
 function normalizeControls(raw){
@@ -83,7 +94,12 @@ function normalizePayload(raw){
   if(value.schema===1)value=migrateV1(value);
   if(!value||value.schema!==SCHEMA_VERSION||value.kind!==STATE_KIND||!value.controls||typeof value.controls!=='object')return null;
   const activeTab=['investment','mortgage','scenarios'].includes(value.meta?.activeTab)?value.meta.activeTab:null;
-  return{kind:STATE_KIND,schema:SCHEMA_VERSION,savedAt:typeof value.savedAt==='string'?value.savedAt:null,controls:normalizeControls(value.controls),meta:{...appraisalMeta(value.meta),activeTab,mortgageType:value.meta?.mortgageType==='linear'?'linear':value.meta?.mortgageType==='annuity'?'annuity':null},migratedFrom:value.migratedFrom===1?1:null};
+  const controls=normalizeControls(value.controls);
+  for(const id of historyFields){
+    const key='id:'+id;
+    if(controls[key])controls[key]=restoredHistory(id,controls[key],value.explicitStarterHistory===true);
+  }
+  return{kind:STATE_KIND,schema:SCHEMA_VERSION,explicitStarterHistory:true,savedAt:typeof value.savedAt==='string'?value.savedAt:null,controls,meta:{...appraisalMeta(value.meta),activeTab,mortgageType:value.meta?.mortgageType==='linear'?'linear':value.meta?.mortgageType==='annuity'?'annuity':null},migratedFrom:value.migratedFrom===1?1:null};
 }
 function applyEntry(el,entry){
   if(!el||!entry||typeof entry!=='object')return false;
@@ -606,7 +622,12 @@ function bootBrowser(){
     let credit=$('box1CreditDisclosure');if(!credit&&$('mTaxBenefit')){credit=document.createElement('p');credit.id='box1CreditDisclosure';credit.className='inline';$('mTaxBenefit').closest('.summary')?.insertAdjacentElement('afterend',credit);}if(credit)credit.textContent=!r.tax.enabled&&!r.withhold&&!r.gate.nonMain?'Mortgage tax relief is excluded from this comparison.':withheld?'Your income after the mortgage deduction is low, so tax credits may cancel much of the tax benefit. We can\'t estimate this reliably. Enter your own deduction rate, or check with a tax adviser.':($('deductionMode')?.value!=='manual'&&!r.withhold&&!r.gate.nonMain?'Tax credits (heffingskortingen) are not included. With an income between about €30,000 and €78,000, your real tax benefit is usually higher than shown: about 6.4% of your deductions more. Example: €10,000 of deductions can give about €640 more.':'');if(withheld&&$('mTaxBenefit'))$('mTaxBenefit').textContent='unavailable';
     const gross=$('mGrossInterest')?.closest('.summary-item'),tax=$('mTaxBenefit')?.closest('.summary-item'),net=$('mNetInterest')?.closest('.summary-item'),pay=$('mPayoff')?.closest('.summary-item');
     if(gross?.querySelector('.s'))gross.querySelector('.s').textContent=period;if(tax?.querySelector('.s'))tax.querySelector('.s').textContent=r.tax.enabled?`${period} · annual HRA/EWF/Hillen`:'Mortgage tax relief is excluded from this comparison.';if(net?.querySelector('.s'))net.querySelector('.s').textContent=period;
-    if(r.selected.payoffMonthIndex!=null){const p=scheduleDate(r.startYear,r.startMonth,r.selected.payoffMonthIndex);if(pay?.querySelector('.k'))pay.querySelector('.k').textContent='Mortgage payoff';$('mPayoff').textContent=p.label;$('mPayoffSub').textContent='including selected extra repayments';}
+    if(!(r.setup.balance>0)){
+      if(pay?.querySelector('.k'))pay.querySelector('.k').textContent='Mortgage payoff';
+      $('mPayoff').textContent='Enter loan details';
+      $('mPayoffSub').textContent='Enter the mortgage balance and remaining term to estimate payoff.';
+      if(credit)credit.textContent='';
+    }else if(r.selected.payoffMonthIndex!=null){const p=scheduleDate(r.startYear,r.startMonth,r.selected.payoffMonthIndex);if(pay?.querySelector('.k'))pay.querySelector('.k').textContent='Mortgage payoff';$('mPayoff').textContent=p.label;$('mPayoffSub').textContent='including selected extra repayments';}
     else{if(pay?.querySelector('.k'))pay.querySelector('.k').textContent=`Mortgage status at ${end.label}`;$('mPayoff').textContent='Not yet';$('mPayoffSub').textContent='remaining '+fmt(r.selected.balance);}
     renderMortgageSchedule(r.selected.rows,r.withhold);renderMortgageCompare(r,end.label);
   }
@@ -620,7 +641,10 @@ function bootBrowser(){
     const next=$('nextEuroBreakEven');
     if(next&&!$('nextEuroBox1CreditDisclosure')){const line=document.createElement('p');line.id='nextEuroBox1CreditDisclosure';line.className='inline';next.closest('.summary-item')?.appendChild(line);}
     const nextLine=$('nextEuroBox1CreditDisclosure');
-    if(nextLine){const hra=$('nextEuroHraTreatment')?.value||'planner';nextLine.textContent=hra==='off'?'':BOX1_CREDIT_LINE;}
+    if(nextLine){
+      const result=window.__DIMP_CANONICAL_NEXT_EURO;
+      nextLine.textContent=!result?.valid?'':result.mortgageTaxEnabled===false?window.OutputIntegrity.BOX1_EXCLUDED:BOX1_CREDIT_LINE;
+    }
   }
   function reframeNextEuro(){const card=$('nextEuroCard'),engine=$('decisionEngine'),mode=$('comparisonType')?.value;if(!card||!engine)return;const result=$('scenarioVerdictNew')?.closest('.card');if(result&&card.previousElementSibling!==result)result.insertAdjacentElement('afterend',card);card.classList.toggle('hidden',mode!=='mortgage-invest');const label=card.querySelector('.section-label'),note=card.querySelector('.section-note');if(label)label.textContent='Extra cash: invest or repay?';if(note)note.textContent='If you have money left each month, this compares putting the same amount into investments versus making an extra mortgage repayment. The break-even return is the annual investment return needed for both choices to end with the same modeled wealth.';[['nextEuroAmount','Extra money available each month'],['nextEuroYears','Compare for, years'],['nextEuroReturn','Expected investment return %']].forEach(([id,text])=>{const l=document.querySelector(`label[for="${id}"]`);if(l)l.textContent=text;});const items=card.querySelectorAll('.summary-item .k');if(items[0])items[0].textContent='Investment return needed to tie';if(items[1])items[1].textContent='Ends higher in this model at your return';if(items[2])items[2].textContent='Difference after selected period';}
   function scenarioAssumptions(){const mode=$('comparisonType')?.value;if(!mode)return;const relevance={'scenarioMortgageMethodNew':['buy-rent','downpayment','mortgage-invest','sell-rent'],'scenarioUpfrontCashTreatmentNew':['buy-rent','downpayment'],'scenarioHomeGrowthNew':['buy-rent','downpayment','sell-rent'],'scenarioRentGrowthNew':['buy-rent','sell-rent'],'scenarioSellingCostNew':['buy-rent','downpayment','sell-rent'],'scenarioVveNew':['buy-rent','downpayment','mortgage-invest','linear-annuity','sell-rent'],'scenarioMaintenanceNew':['buy-rent','downpayment','mortgage-invest','linear-annuity','sell-rent'],'scenarioOwnerTaxesNew':['buy-rent','downpayment','mortgage-invest','linear-annuity','sell-rent'],'scenarioInsuranceNew':['buy-rent','downpayment','mortgage-invest','linear-annuity','sell-rent'],'scenarioGroundLeaseNew':['buy-rent','downpayment','mortgage-invest','linear-annuity','sell-rent']};Object.entries(relevance).forEach(([id,modes])=>$(id)?.closest('.field')?.classList.toggle('hidden',!modes.includes(mode)));const shared=$('scenarioMonthlyBudgetNew')?.closest('.card'),head=shared?.querySelector('.section-head .section-note');if(head){head.textContent='';head.classList.add('r65-copy-hidden');}const builder=document.querySelector('#decisionEngine .scenario-builder .section-note');if(builder){builder.textContent='';builder.classList.add('r65-copy-hidden');}}
@@ -680,7 +704,7 @@ function bootBrowser(){
   observeUxTargets();
 }
 
-return{STORAGE_KEY,PLANNER_STORAGE_KEY_PATTERN,browserStorage,clearPlannerStorage,STATE_KIND,SCHEMA_VERSION,controlKey,isPersistable,captureControls,validControlKey,normalizeControls,migrateV1,normalizePayload,applyEntry,normalizeDecimalString,parseFlexibleNumber,clampFlexibleValue,estimateTaxableIncome2026,rulingPayState,rulingResultGate,manualDeductionPercent,RULING_2027_LINE,RULING_LATER_YEARS_LINE,monthlyEquivalentExtra,mortgageReportingMonths,bootBrowser};
+return{STORAGE_KEY,PLANNER_STORAGE_KEY_PATTERN,browserStorage,clearPlannerStorage,STATE_KIND,SCHEMA_VERSION,controlKey,isPersistable,captureControls,validControlKey,normalizeControls,restoredHistory,migrateV1,normalizePayload,applyEntry,normalizeDecimalString,parseFlexibleNumber,clampFlexibleValue,estimateTaxableIncome2026,rulingPayState,rulingResultGate,manualDeductionPercent,RULING_2027_LINE,RULING_LATER_YEARS_LINE,monthlyEquivalentExtra,mortgageReportingMonths,bootBrowser};
 });
 
 if(typeof window!=='undefined'&&window.document)window.PlannerState.bootBrowser();

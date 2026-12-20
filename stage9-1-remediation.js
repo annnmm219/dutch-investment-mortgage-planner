@@ -397,7 +397,10 @@ function browserBoot(){
     if(!Number.isInteger(months)||months<1||months>480||!Number.isInteger(start)||start<1||start>12)return '';
     const bonuses={...importedSchedule,phases:importedSchedule.phases.map(p=>({...p,monthlyInvest:0}))};
     const total=scheduledContributions(bonuses,start,months).reduce((a,b)=>a+b,0);
-    return ` Your fixed monthly amount replaces the imported schedule for the whole comparison, leaving out ${OI.formatClosingCash(total)} in planned bonuses. Clear this amount to restore your imported investment periods and bonuses.`;
+    const planned=scheduledContributions(importedSchedule,start,months).reduce((sum,value)=>sum+value,0);
+    const difference=Number(common.value)*months-planned;
+    const change=Math.abs(difference)<.005?'Total deposits stay the same':`Total deposits ${difference>0?'rise':'fall'} by ${OI.formatClosingCash(Math.abs(difference))}`;
+    return ` Your fixed monthly amount replaces the imported schedule for the whole comparison, leaving out ${OI.formatClosingCash(total)} in planned bonuses. ${change} over ${months/12} years. Clear this amount to restore your imported investment periods and bonuses.`;
   }
   function showContributions(){
     const display=$('scenarioInvestmentPhases'),help=$('scenarioInvestmentHelp');
@@ -491,7 +494,7 @@ function browserBoot(){
     const purchase=isPurchase($('comparisonType')?.value),e=$('scenarioQualifyingEnergySpendNew'),energy=$('scenarioPurchaseNhgModeNew')?.value==='energy';
     if(e){e.required=purchase&&energy;e.disabled=!purchase||!energy;if(!energy)e.value='0';}}
 
-  function captureControls(){const values={};document.querySelectorAll('#tab-scenarios input,#tab-scenarios select').forEach(el=>{if(!el.id&&el.name!=='scenarioDataSource')return;const key=el.id||`name:${el.name}:${el.value}`;values[key]=(el.type==='checkbox'||el.type==='radio')?{kind:'checked',value:Boolean(el.checked)}:{kind:'value',value:String(el.value??'')};});const provenance={};document.querySelectorAll('.scenario-source-tag[data-source-for]').forEach(t=>provenance[t.dataset.sourceFor]=t.textContent||'');return{version:2,importedSchedule,sourceMode:document.querySelector('input[name="scenarioDataSource"]:checked')?.value||null,values,provenance,activeConfig:root.__DIMP_ACTIVE_SCENARIO_CONFIG?clone(root.__DIMP_ACTIVE_SCENARIO_CONFIG):null,canonical:root.__DIMP_CANONICAL_COMPARISON?clone(root.__DIMP_CANONICAL_COMPARISON):null,savedAt:new Date().toISOString()};}
+  function captureControls(){const values={};document.querySelectorAll('#tab-scenarios input,#tab-scenarios select').forEach(el=>{if(!el.id&&el.name!=='scenarioDataSource')return;const key=el.id||`name:${el.name}:${el.value}`;values[key]=(el.type==='checkbox'||el.type==='radio')?{kind:'checked',value:Boolean(el.checked)}:{kind:'value',value:String(el.value??'')};});const provenance={};document.querySelectorAll('.scenario-source-tag[data-source-for]').forEach(t=>provenance[t.dataset.sourceFor]=t.textContent||'');return{version:2,explicitStarterHistory:true,importedSchedule,sourceMode:document.querySelector('input[name="scenarioDataSource"]:checked')?.value||null,values,provenance,activeConfig:root.__DIMP_ACTIVE_SCENARIO_CONFIG?clone(root.__DIMP_ACTIVE_SCENARIO_CONFIG):null,canonical:root.__DIMP_CANONICAL_COMPARISON?clone(root.__DIMP_CANONICAL_COMPARISON):null,savedAt:new Date().toISOString()};}
   function saveSnapshot(){if(restoring||!document.querySelector('input[name="scenarioDataSource"]:checked'))return;try{localStorage.setItem(SNAPSHOT_KEY,JSON.stringify(captureControls()));}catch(_){}}
   function applyValues(payload){
     // Selecting Imported initially copies live values. A saved comparison from
@@ -510,9 +513,16 @@ function browserBoot(){
           return value!=null&&value!==$(id).defaultValue&&value!==payload.values?.[source]?.value;
         });
     }
+    // A legacy joint import copied a computed transfer-tax amount as a manual amount.
+    // If the source buyer's history is unresolved, require a refreshed or re-entered amount.
+    if(!payload.explicitStarterHistory&&payload.sourceMode==='imported'&&
+       payload.values?.scenarioBuyingWithNew?.value==='one'&&
+       ['purchaseBuyerAUsed','purchaseBuyerBUsed'].some(id=>!$(id).disabled&&(!$(id).value||$(id).value==='unknown'))){
+      if(payload.values.scenarioJointTransferTaxNew)payload.values.scenarioJointTransferTaxNew.value='';
+    }
     const policy=$('scenarioBudgetPolicy');
     if(policy&&!payload.values?.scenarioBudgetPolicy)policy.value=payload.version===1?'variable':'fixed';
-    Object.entries(payload?.values||{}).forEach(([key,entry])=>{let el=null;if(key.startsWith('name:')){const [,name,value]=key.split(':');el=document.querySelector(`input[name="${name}"][value="${value}"]`);}else el=$(key);if(!el||!entry)return;if(entry.kind==='checked'&&key==='scenarioStarterUnusedNew')el.value=entry.value?'no':'yes';else if(entry.kind==='checked')el.checked=Boolean(entry.value);else el.value=String(entry.value??'');});Object.entries(payload?.provenance||{}).forEach(([id,text])=>setTag(id,text));}
+    Object.entries(payload?.values||{}).forEach(([key,entry])=>{let el=null;if(key.startsWith('name:')){const [,name,value]=key.split(':');el=document.querySelector(`input[name="${name}"][value="${value}"]`);}else el=$(key);if(!el||!entry)return;if(key==='scenarioStarterUnusedNew')el.value=root.PlannerState.restoredHistory(key,entry,payload.explicitStarterHistory===true).value;else if(entry.kind==='checked')el.checked=Boolean(entry.value);else el.value=String(entry.value??'');});Object.entries(payload?.provenance||{}).forEach(([id,text])=>setTag(id,text));}
   function fireUpdate(){const el=$('scenarioReturnNew')||$('scenarioHorizonNew');el?.dispatchEvent(new Event('change',{bubbles:true}));}
   function restoreSnapshot(){
     let payload;

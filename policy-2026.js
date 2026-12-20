@@ -200,7 +200,7 @@ const VALUES=deepFreeze({
     sourceKey:'futureBox3ProposalStatus',
     additionalSourceKeys:['futureBox3NovelleStatus','taxPlan2027Status','futureBox3NovelleAdoptedText'],
     lastVerifiedAt:BOX3_LEGISLATION_VERIFIED_AT,
-    notes:'The Eerste Kamer adopted Wet werkelijk rendement box 3 (36.748), the Novelle uitbreiding vermogenswinstbelasting box 3 (37.053), and Belastingplan 2027 (37.022) on 15 Dec 2026. As of 17 Dec 2026 all three await Royal Assent and Staatsblad publication. Bill 36.748 and article I of 37.053 also await a commencement decree, with 1 Jan 2029 as the target date. Box 3 calculations for 2029 and later are unavailable until a classified asset ledger is built. The property-cost deduction in article II(C) of 37.053 requires a separate commencement decree and remains disabled.'
+    notes:'The Eerste Kamer adopted Wet werkelijk rendement box 3 (36.748), the Novelle uitbreiding vermogenswinstbelasting box 3 (37.053), and Belastingplan 2027 (37.022) on 15 Dec 2026. As of 17 Dec 2026 all three await Royal Assent and Staatsblad publication. Bill 36.748 and article I of 37.053 also await a commencement decree, with 1 Jan 2029 as the target date. The separate 2029 tax model is unavailable until a classified asset ledger is built. The planner can project 2026 assumptions beyond 2028. The property-cost deduction in article II(C) of 37.053 requires a separate commencement decree and remains disabled.'
   },
   transferTax:{
     mainResidenceRate:.02,

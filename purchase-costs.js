@@ -303,6 +303,8 @@ function sync(){
     select.disabled=!needed;
     select.hidden=!needed;
     select.labels[0].hidden=!needed;
+    select.labels[0].classList.toggle('hidden',!needed);
+    if(id!=='singleStarterUsed')select.closest('.field').classList.toggle('hidden',!needed);
     const hint=document.getElementById(id+'Help');
     if(hint)hint.hidden=!needed;
   }
@@ -327,7 +329,10 @@ function sync(){
     invalidAmount(nhgInput)?'Enter the paid NHG fee or zero.':
     editableItems.some(([id])=>invalidAmount(document.getElementById(id)))?'Complete each purchase cost, using zero where appropriate.':
     !document.getElementById('singleStarterUsed').disabled&&document.getElementById('singleStarterUsed').value==='yes'?'Confirm eligibility with your notary or choose another transfer tax option.':
-    missingHistory?'Check the starter exemption with your notary or enter the transfer tax manually.':
+    missingHistory?(questions.some(([id,needed])=>needed&&!document.getElementById(id).value)
+      ?'Confirm whether each eligible buyer has used the starter exemption before.'
+      :'Check the starter exemption with your notary or enter the transfer tax manually.'):
+
     buying==='one'&&(!Number.isFinite(shareA)||shareA<0||shareA>100)?PR.JOINT_SHARE_RANGE:
     buying==='one'&&[ageA,ageB].some(age=>!age.trim()||!Number.isInteger(Number(age))||age<0||age>120)?'Enter each buyer’s age in whole years from 0 to 120.':
     joint&&!tab.automatic?tab.line:

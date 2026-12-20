@@ -171,6 +171,8 @@ function render(){
     lastAnalysisKey=key;
   }
   const canonical=OI.canonicalNextEuroResult(analysis);
+  const hra=$('nextEuroHraTreatment')?.value;
+  canonical.mortgageTaxEnabled=hra==='on'||(hra!=='off'&&Boolean(config?.tax?.enabled));
   const model=OI.nextEuroOutputModel(canonical);
   window.__DIMP_CANONICAL_NEXT_EURO=canonical;
   $('nextEuroBreakEven').textContent=model.breakEvenValue;

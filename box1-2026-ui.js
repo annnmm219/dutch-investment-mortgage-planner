@@ -161,7 +161,11 @@ function renderCreditPanel(){
   const profile=$('creditProfile2026')?.value;
   const result=$('creditResult2026');
   if(!result)return;
-  const active=profile==='single-owner'||profile==='single-renter';
+  const noRelief=!$('mortTaxEnabled').checked;
+  const hasLoan=$('mortgageMode').value==='purchase'?root.PurchaseCosts.getSummary().requiredLoan>0:readNumber('mortBalance')>0;
+  const excluded=hasLoan&&noRelief;
+  $('creditEstimate2026').classList.toggle('hidden',excluded);
+  const active=!excluded&&(profile==='single-owner'||profile==='single-renter');
   $('creditInputs2026').classList.toggle('hidden',!active);
   result.replaceChildren();
   if(!active)return;
@@ -380,6 +384,12 @@ function renderBridge(){
   }
   if($('mortTaxEnabled')?.checked===false){
     status.innerHTML='<strong>Box 1 own-home effect is switched off.</strong><br><span>Mortgage payments remain gross and no modeled tax effect is allocated.</span>';
+    return;
+  }
+  if($('mortgageMode').value==='existing'&&!(readNumber('mortBalance')>0)){
+    const message='Enter the mortgage balance and remaining term to estimate mortgage tax relief.';
+    status.textContent=message;
+    $('deductionWhy').textContent=message;
     return;
   }
   if($('grossIncome')?.dataset.rulingUnavailable==='1'){

@@ -799,10 +799,25 @@ function resetReview(){
   showMissing=false;firstMissing=null;confirmedAssumptions=null;
   touchedFields.clear();editedAssumptions.clear();
 }
-function reviewPurchase(config,verdict){
+function financingCostSummary(config,ledgers){
+  const rules=config.purchaseRules,base=rules.deductibleFinancingCosts;
+  const snapshot=purchaseSnapshot(),paid=snapshot?.initialFee||0;
+  const share=rules.qualifyingInterestFraction??config.tax.qualifyingInterestFraction??1;
+  function describe(ledger){
+    const fee=paid||ledger?.nhgFee||0;
+    const total=base+(paid?0:fee*share);
+    const amount=OI.formatClosingCash(total);
+    if(!fee)return amount+' in first-year deductible financing costs';
+    return amount+' in first-year deductible financing costs ('+OI.formatClosingCash(fee)+
+      (paid?' NHG fee already entered in purchase costs':' NHG fee calculated for this loan')+')';
+  }
+  const a=describe(ledgers?.A),b=describe(ledgers?.B);
+  return ledgers?.B&&a!==b?'Option A: '+a+' · Option B: '+b:a;
+}
+function reviewPurchase(config,verdict,ledgers){
   const cashId='scenarioUpfrontCashTreatmentNew',costId='scenarioDeductibleFinancingCostsNew';
   const auto=config.tax.enabled&&config.tax.calculationMode==='box1-2026'&&config.purchaseRules.propertyUse==='main-residence';
-  const key=JSON.stringify([scenarioSourceMode,config.mode,config.upfrontCashTreatment,auto?config.purchaseRules.deductibleFinancingCosts:null]);
+  const key=JSON.stringify([scenarioSourceMode,config.mode,config.upfrontCashTreatment,auto?financingCostSummary(config,ledgers):null]);
   const review=document.createElement('div');
   review.id='purchaseDecisionReview';
   const title=document.createElement('strong');
@@ -821,10 +836,13 @@ function reviewPurchase(config,verdict){
       source=id===costId&&snapshot?.deductible!=null?'Copied from purchase costs at import':'Comparison default';
     }
     if(imported&&snapshot&&id===costId&&snapshot.deductible==null&&!editedAssumptions.has(id))source='Saved comparison value';
+    if(id===costId&&source==='Copied from purchase costs at import'&&[ledgers?.A,ledgers?.B].some(ledger=>ledger?.nhgFee>0)){
+      source='Base costs copied at import, NHG fee calculated here';
+    }
     row.append(summary+' · '+source+' ',edit);review.appendChild(row);
   }
   add(cashId,config.upfrontCashTreatment==='savings'?'Keep remaining cash in savings':'Invest remaining cash');
-  if(auto)add(costId,OI.formatClosingCash(config.purchaseRules.deductibleFinancingCosts)+' in first-year deductible financing costs');
+  if(auto)add(costId,financingCostSummary(config,ledgers));
   if(confirmedAssumptions!==key){
     const button=document.createElement('button');
     button.id='purchaseReviewConfirm';button.type='button';button.textContent='Confirm assumptions and view result';
@@ -832,6 +850,7 @@ function reviewPurchase(config,verdict){
     review.appendChild(button);resultCard.classList.add('awaiting-purchase-review');
   }
   verdict.before(review);
+  return confirmedAssumptions!==key;
 }
 const sourceFieldIds=['scenarioStartMonthFresh','scenarioStartYearFresh','scenarioStartPortfolioFresh','scenarioStartSavingsFresh','scenarioStartDebtFresh','scenarioBox3ModeFresh','scenarioTaxPartnersFresh','scenarioBox3PaySourceFresh','scenarioSavingsReturnFresh','scenarioDebtInterestFresh','scenarioMortgageBalanceFresh','scenarioMortgageRateFresh','scenarioMortgageYearsFresh','scenarioFixedRateMonthsFresh','scenarioResetRateFresh','scenarioMortgageMethodFresh','scenarioIncomeFresh','scenarioWozFresh','scenarioManualDeductionFresh','scenarioHraYearsFresh','scenarioQualifyingDebtFresh'];
 function setScenarioValue(id,value){const el=$(id);if(el&&value!==null&&value!==undefined)el.value=String(value)}
@@ -1248,6 +1267,8 @@ function sensitivity(){
   const body=$('sensitivityBodyNew'),summary=$('sensitivitySummaryNew');
   body.replaceChildren();
   summary.textContent='';
+  const pending=window.__DIMP_CANONICAL_COMPARISON?.reviewPending;
+  if(pending){summary.textContent=OI.PURCHASE_REVIEW_MESSAGE;return;}
   if(!sensitivityFold.open)return;
   const report=II.validateIds(['sensitivityLowNew','sensitivityHighNew','sensitivityStepNew']);
   if(!report.valid){summary.textContent=II.summary(report);return;}
@@ -1443,13 +1464,13 @@ function renderInvalidInputs(mode,report){
   $('scenarioBreakdownBodyNew').innerHTML='';$('sensitivityBodyNew').innerHTML='';$('sensitivitySummaryNew').innerHTML='<strong>Sensitivity unavailable.</strong> Complete the required inputs.';
   renderFunding(canonical);
 }
-function purchaseAssumptions(config){
+function purchaseAssumptions(config,ledgers){
   const rules=config.purchaseRules;
   const paid=purchaseSnapshot()?.initialFee||0;
   const auto=config.tax.enabled&&config.tax.calculationMode==='box1-2026'&&rules.propertyUse==='main-residence';
   const items=[
     config.upfrontCashTreatment==='savings'?'Unused upfront cash stays in savings.':'Unused upfront cash is invested.',
-    auto?`The first-year estimate includes ${fmt(rules.deductibleFinancingCosts)} in deductible financing costs.`:'No financing cost deduction is modelled.'
+    auto?`The first-year estimate includes ${financingCostSummary(config,ledgers)}.`:'No financing cost deduction is modelled.'
   ];
   if(paid)items.push(`The ${fmt(paid)} paid NHG fee is already included in other costs.`);
   else if(rules.nhgMode!=='none')items.push('The NHG fee is calculated separately.');
@@ -1467,6 +1488,10 @@ function updateEngine(){
   resultAction.textContent='View result';
   visibility();const mode=$('comparisonType').value;renderReview(mode);if(!scenarioSourceMode){renderInvalidInputs(mode,{valid:false,errors:[{message:'Choose whether to use existing planner data or start blank.'}]});return;}const report=scenarioInputReport(mode);if(!report.valid){renderInvalidInputs(mode,report);return;}const activeConfig=config();
   window.__DIMP_ACTIVE_SCENARIO_CONFIG=activeConfig;const x=SC.runScenario(activeConfig),gap=budgetStatus(x),verdict=$('scenarioVerdictNew'),years=clamp(num('scenarioHorizonNew',10),1,40),returnPct=clamp(num('scenarioReturnNew',5),-30,30),canonical=OI.canonicalComparisonResult(x,{mode,years,returnPct,budgetGap:gap}),model=OI.comparisonOutputModel(canonical),A=canonical.strategies.A,B=canonical.strategies.B;renderFunding(canonical);
+  if(canonical.valid&&SC.isPurchaseMode(mode)){
+    canonical.reviewPending=reviewPurchase(activeConfig,verdict,canonical.sourcesAndUses);
+    if(canonical.reviewPending)resultAction.textContent='Review assumptions';
+  }
   window.__DIMP_CANONICAL_COMPARISON=canonical;
   engine.dispatchEvent(new Event('scenario-result-updated'));
   $('scenarioTaxNoteNew').textContent='';
@@ -1474,8 +1499,7 @@ function updateEngine(){
   verdict.classList.remove('invalid');card($('strategyAResultNew'),A,canonical.outcome==='A',true);card($('strategyBResultNew'),B,canonical.outcome==='B',true);
   verdict.innerHTML=`<strong>${model.title}</strong><span> ${model.detail}</span>${canonical.note?`<small class="${mode==='mortgage-invest'?'scenario-payoff-note':''}">${canonical.note}</small>`:''}${gap>.01?`<small class="scenario-budget-warning">Starting housing-cost warning: the higher strategy exceeds your comfortable limit by ${fmt(gap)}.</small>`:''}`;
   if(SC.isPurchaseMode(mode)){
-    reviewPurchase(activeConfig,verdict);
-    verdict.appendChild(purchaseAssumptions(activeConfig));
+    verdict.appendChild(purchaseAssumptions(activeConfig,canonical.sourcesAndUses));
     if(Number.isFinite(x.firstGrossHousing)){
       const line=document.createElement('p');
       line.textContent='First month before a possible tax refund, including owner costs: '+OI.formatClosingCash(x.firstGrossHousing)+'.';
@@ -1510,7 +1534,10 @@ startingCard.addEventListener('input',event=>{if(scenarioSourceMode===SC.INPUT_S
 startingCard.addEventListener('change',event=>{if(scenarioSourceMode===SC.INPUT_SOURCE_MODES.IMPORTED&&sourceFieldIds.includes(event.target.id)){const tag=document.querySelector(`[data-source-for="${event.target.id}"]`);if(tag)tag.textContent='Edited for this comparison';}});
 function handleScenarioEdit({target,isTrusted}){
   if(isTrusted&&target.name!=='scenarioDataSource'){touchedFields.add(target);
-    if(['scenarioUpfrontCashTreatmentNew','scenarioDeductibleFinancingCostsNew'].includes(target.id))editedAssumptions.add(target.id);
+    if(['scenarioUpfrontCashTreatmentNew','scenarioDeductibleFinancingCostsNew'].includes(target.id)){
+      editedAssumptions.add(target.id);
+      confirmedAssumptions=null;
+    }
   }
   const copy=purchaseSnapshot();
   if(copy&&copy.manual){

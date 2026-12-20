@@ -15,6 +15,8 @@ const RELEASE_META=Object.freeze({
   stateSchema:4,
   releaseName:'Decision Integrity'
 });
+const PURCHASE_REVIEW_MESSAGE='Confirm your purchase assumptions to compare results.';
+const BOX1_EXCLUDED='This comparison excludes mortgage tax relief.';
 const BOX1_LIMITATION_LINE='Tax credits (heffingskortingen) are not included. With an income between about €30,000 and €78,000, your real tax benefit is usually higher than shown: about 6.4% of your deductions more. Example: €10,000 of deductions can give about €640 more.';
 
 const CANONICAL_KINDS=Object.freeze({
@@ -59,7 +61,7 @@ function formatOptionalMoney(value,fallback='Unavailable'){
 
 function formatExportNumber(value){
   const number=finiteOrNull(value);
-  return number===null?'':number.toFixed(2);
+  return number===null?'':number.toFixed(2).replace(/^-0\.00$/,'0.00');
 }
 
 function formatPercent(value){
@@ -163,6 +165,8 @@ function canonicalPlanResult(selectedResult={},beforeBox3Result={},config={}){
     ruleYear:RELEASE_META.ruleYear,
     assumptions:{
       box3Mode:mode,
+      currentTaxRate:finiteOrNull(config.currentTaxRate),
+      mortgageTaxEnabled:config.mortTaxEnabled!==false,
       box3PaySource:paySource,
       effectiveAnnualInvestmentReturnPct:finiteOrNull(config.annualReturnPct??config.annualReturn),
       investmentFeePct:finiteOr(config.investmentFeePct),
@@ -288,7 +292,7 @@ function planExportRows(canonical){
     ['Investment','Closing net assets after selected tax including unsettled estimate (EUR)',formatExportNumber(r.netAssetsAfterEstimatedTax)],
     ['Investment','Household financial gain after net deposits and outside payments (EUR)',formatExportNumber(r.householdFinancialGain)],
     ['Investment','Closing net assets in start-of-plan euros (EUR)',formatExportNumber(r.openingEuroValue)],
-    ['Box 1 estimate','Limitation',BOX1_LIMITATION_LINE]
+    ['Box 1 estimate','Limitation',canonical.assumptions?.mortgageTaxEnabled===false?BOX1_EXCLUDED:BOX1_LIMITATION_LINE]
   ];
 }
 
@@ -312,7 +316,13 @@ function outputModel(canonical){
       :(amounts.length?`Settled tax was funded with ${amounts.join(' + ')}.`:tax===0?'No settled Box 3 tax.':'The funding breakdown is unavailable.')+unsettledSuffix
     :canonical.reason;
   const lastSettled=canonical.yearBuckets?.findLast(b=>b.settled);
-  const taxPeriod=lastSettled&&!canonical.ignored&&canonical.assumptions.box3Mode==='current'?` Includes ${formatMoney(lastSettled.box3Tax)} for ${lastSettled.year}. This estimate applies the selected 2026 rules to all years.`:'';
+  const rate=canonical.assumptions.currentTaxRate;
+  const customRate=rate!=null&&Math.abs(rate-Policy2026.VALUES.box3.taxRate)>1e-8?' Custom tax rate '+formatPercent(rate*100)+'.':'';
+  const endYear=canonical.yearBuckets?.at(-1)?.year;
+  const settlement=lastSettled?` Includes ${formatMoney(lastSettled.box3Tax)} for ${lastSettled.year}.`:'';
+  const taxPeriod=endYear&&!canonical.ignored&&canonical.assumptions.box3Mode==='current'
+    ?`${settlement} This projection uses your 2026 assumptions through ${endYear}.${customRate}`:'';
+
   const afterTaxSub=canonical.available
     ?canonical.ignored
       ?'Same as the before-Box-3 projection because tax is switched off.'
@@ -396,6 +406,13 @@ function canonicalComparisonResult(result={},context={}){
 
 function comparisonExportRows(canonical){
   assertKind(canonical,CANONICAL_KINDS.comparison,'comparisonExportRows');
+  if(canonical.reviewPending)return [
+    ['Decision comparison','Status','Awaiting confirmation'],
+    ['Decision comparison','Reason',PURCHASE_REVIEW_MESSAGE],
+    ['Decision comparison','Comparison type',canonical.assumptions.comparisonType],
+    ['Decision comparison','Difference A minus B (EUR)',''],
+    ['Decision comparison','Higher modeled wealth','']
+  ];
   const A=canonical.strategies.A,B=canonical.strategies.B;
   const outcome=canonical.outcome==='A'?A.name:canonical.outcome==='B'?B.name:canonical.outcome==='tie'?'Modeled tie':'Unavailable';
   return[
@@ -501,7 +518,7 @@ function nextEuroExportRows(canonical){
     ['Next Euro','Break-even return crossings (%)',canonical.breakEvenReturns.map(formatExportNumber).join(' / ')],
     ['Next Euro','Higher modeled wealth',outcome],
     ['Next Euro','Absolute difference at the end (EUR)',formatExportNumber(canonical.absoluteDifference)],
-    ['Box 1 estimate','Limitation',BOX1_LIMITATION_LINE]
+    ...(canonical.valid&&canonical.mortgageTaxEnabled===false?[['Next Euro','Mortgage tax relief',BOX1_EXCLUDED]]:[])
   ];
 }
 
@@ -667,7 +684,18 @@ function bootBrowser(){
       const link=document.createElement('a');
       link.href='#unusedMortgageDestination';
       link.textContent='Change where unused mortgage payments go';
-      link.onclick=()=>{const field=$('unusedMortgageDestination');for(let p=field;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;field.focus();};
+      link.onclick=event=>{
+        event.preventDefault();
+        const field=$('unusedMortgageDestination');
+        if(!field)return;
+        if(!field.closest('.panel.active')){
+          const goal=$('mortgageMode').value==='purchase'?'planner-tab-purchase':'planner-tab-mortgage';
+          $(goal)?.click();
+        }
+        for(let p=field;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;
+        field.focus({preventScroll:true});
+        field.scrollIntoView({block:'center'});
+      };
       deposits.append(' · '+formatMoney(r.mortgageCashInvested)+' redirected from unused mortgage payments. ',link);
     }
     setText('investmentGainBefore',formatOptionalMoney(r.portfolioGainBeforeBox3));
@@ -812,7 +840,7 @@ return{
   canonicalNextEuroResult,
   nextEuroExportRows,
   nextEuroOutputModel,
-  canonicalExportRows,
+  PURCHASE_REVIEW_MESSAGE,BOX1_EXCLUDED,canonicalExportRows,
   csvEscape,
   outputCsv,
   bootBrowser

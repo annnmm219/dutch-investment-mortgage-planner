@@ -206,7 +206,7 @@ test('the investment UI disables legacy Box 3 modes and shows the adopted bills 
   assert.match(options,/<option value="current" selected>2026 rules for the whole plan<\/option>/);
   for(const mode of ['future','transition'])assert.match(options,new RegExp(`<option value="${mode}" disabled[^>]*>`));
   const notice=html.match(/id="futureLawWarning"[^>]*>([^]*?)<\/div>/)[1];
-  assert.match(notice,/2029 and later are unavailable until a classified asset ledger is built/);
+  assert.match(notice,/separate 2029 tax model is unavailable until a classified asset ledger is built.*2026 assumptions beyond 2028/i);
   const status=notice.match(/id="futureLawPanel"[^>]*>([^<]+)<\/span>/)[1];
   assert.match(status,/15 Dec 2026,? the Eerste Kamer adopted/);
   assert.match(status,/36\.748.*37\.053.*37\.022/);

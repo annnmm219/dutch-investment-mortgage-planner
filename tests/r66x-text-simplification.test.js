@@ -23,9 +23,9 @@ test('example returns use Femke\'s label, note and field labels',()=>{
   const html=read('index.html');
   assert.match(html,/id="exampleReturns" tabindex="-1">Example returns</);
   assert.ok(html.includes(EXAMPLE_NOTE));
-  assert.match(html,/for="scenarioRate1">Low example return %<\/label><input id="scenarioRate1" type="number" min="-30" max="30" step="0.5" value="4">/);
-  assert.match(html,/for="scenarioRate2">Middle example return %<\/label><input id="scenarioRate2" type="number" min="-30" max="30" step="0.5" value="7">/);
-  assert.match(html,/for="scenarioRate3">High example return %<\/label><input id="scenarioRate3" type="number" min="-30" max="30" step="0.5" value="10">/);
+  assert.match(html,/for="scenarioRate1">Example 1 return %<\/label><input id="scenarioRate1" type="number" min="-30" max="30" step="0.5" value="4">/);
+  assert.match(html,/for="scenarioRate2">Example 2 return %<\/label><input id="scenarioRate2" type="number" min="-30" max="30" step="0.5" value="7">/);
+  assert.match(html,/for="scenarioRate3">Example 3 return %<\/label><input id="scenarioRate3" type="number" min="-30" max="30" step="0.5" value="10">/);
   assert.doesNotMatch(html,/id="scenarioRate[123]"[^>]*placeholder=/);
   const app=read('app.js');
   assert.match(app,/\$\{names\[i\]\} · \$\{rate\}/);
@@ -98,4 +98,17 @@ test('approved short notices keep their full text behind named info buttons',()=
   assert.match(read('next-euro.js'),/Ends higher in this model at your return/);
   assert.match(read('next-euro.js'),/Returns can fall short of this rate; an extra repayment is more certain\./);
   assert.doesNotMatch(read('next-euro.js'),/This reruns the production Repay mortgage vs Invest comparison/);
+});
+
+test('pending reviews export inputs and their reason while withholding signed earnings and the winner',()=>{
+  const c=OI.canonicalComparisonResult({A:{name:'Buy home',net:100},B:{name:'Rent',net:150}},{mode:'buy-rent',years:10});
+  const read=result=>Object.fromEntries(OI.comparisonExportRows(result).map(([,label,value])=>[label,value]));
+  const pending=read({...c,reviewPending:true});
+  assert.equal(pending.Status,'Awaiting confirmation');
+  assert.equal(pending.Reason,OI.PURCHASE_REVIEW_MESSAGE);
+  assert.equal(pending['Difference A minus B (EUR)'],'');
+  assert.equal(pending['Higher modeled wealth'],'');
+  assert.equal(read(c)['Difference A minus B (EUR)'],'-50.00');
+  assert.equal(read(c)['Higher modeled wealth'],'Rent');
+  assert.equal(OI.formatExportNumber(-0.00001),'0.00');
 });

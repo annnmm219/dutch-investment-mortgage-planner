@@ -505,7 +505,7 @@ async function main() {
       check('H3 Both interest cards report the selected period',before&&first.every(s=>/first 5 years/i.test(s))&&full.every(s=>/full 30 years/i.test(s)),{before,first,full});
       await tab('scenarios');await q('scenarioSourceImported').check();await fill({scenarioRentNew:1350});
       const assumptions=await text('scenarioVerdictNew');
-      check('H4 Cash, deductions and taxpayer count are on the verdict',/stays in savings/.test(assumptions)&&/4.200 in deductible/.test(assumptions)&&/one taxpayer/.test(assumptions),{assumptions});
+      check('H4 Cash, deductions and taxpayer count are on the verdict',/stays in savings/.test(assumptions)&&/4.200 in (?:first-year )?deductible/.test(assumptions)&&/one taxpayer/.test(assumptions),{assumptions});
     });
     await journey('Additional January override and period label',async({page,q,phase,fill,text,open,tab,settle})=>{
       await fill({phaseCount:1,startPortfolio:25000,box3Savings:15000});
