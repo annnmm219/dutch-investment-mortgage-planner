@@ -68,3 +68,15 @@ details.fold{background:var(--surface);border:.5px solid var(--border);border-ra
 .plan-actions button[aria-selected="true"]{background:var(--accenttext);border-color:var(--accenttext);color:var(--surface)}
 .plan-actions button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 @media(max-width:760px){.plan-actions{grid-template-columns:repeat(2,minmax(0,1fr))}.plan-actions button{font-size:13px;line-height:1.35;padding:7px 5px;overflow-wrap:anywhere}}
+
+/* Keep optional tax settings separate from shared monthly contributions. */
+#advancedBox3Comparison {border:1px solid var(--border,#8886);border-radius:12px;padding:0 14px;margin:18px 0 0}
+#advancedBox3Comparison > summary {font-weight:500;min-height:44px}
+#advancedBox3Comparison[open] {padding-bottom:14px}
+.shared-investment {margin:12px 0 20px;padding-bottom:16px;border-bottom:1px solid var(--border,#8886)}
+.scenario-source-tag:empty,#monthlySplit:empty,.field-error[hidden],#taxChoiceHelp[hidden] {display:none!important}
+#addPeriod,#compareGross {min-height:44px;white-space:normal;max-width:100%;padding:10px 14px}
+#compareGross {display:block;margin-top:8px}
+.inline.field-error {color:#b32428;font-size:.88rem;margin:6px 0 0}
+@media(prefers-color-scheme:dark){.inline.field-error {color:#ffaaa6}}
+#monthlySplit span {display:block;margin-top:5px}

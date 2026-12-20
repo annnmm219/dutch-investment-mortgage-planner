@@ -43,15 +43,15 @@ details.innerHTML=`
     <p class="subsection-copy">Separate mortgage fees from other buying costs. Use Scenarios for an NHG eligibility check. This tab only includes the NHG fee you enter.</p>
     <p class="subsection-copy">For 2027, only one confirmed change is included on this tab, the €615,000 starter exemption limit for notary transfers from 1 Jan 2027. For a residential share that is not a main home, supply a notary-confirmed tax amount after 2026. Other figures keep their 2026 values. The Hillen deduction follows its planned yearly reduction.</p>
     <div class="grid3 advanced-grid" id="purchaseRuleGrid">
-      <div class="field"><label for="purchaseTransferTaxMode">Transfer-tax treatment</label><select id="purchaseTransferTaxMode"><option value="main" selected>Main residence · 2%</option><option value="starter">Starter exemption · 0% if eligible</option><option value="other-home">Residential property, not main residence · 8%</option><option value="other-real-estate">Other real estate · 10.4%</option><option value="manual">Manual amount</option></select><p class="inline">Starter exemption assumes you are 18–34, will use the home as your main residence, have not used the exemption before, and the full home value is ≤ €555,000.</p></div>
-      <div class="field hidden" id="purchaseStarterAgeField"><label for="purchaseStarterAge">Your age on the notary transfer date</label><input id="purchaseStarterAge" type="number" min="0" max="120" step="1" value="" data-optional="true"><p class="inline" id="purchaseStarterAgeHelp">The starter exemption is for buyers aged 18 to 34 on the notary transfer date.</p></div>
-      <div class="field"><label for="purchaseAppraisedValue">Estimated market / appraised value</label><input id="purchaseAppraisedValue" type="number" min="0" step="1000" value="350000" data-optional="true"><p class="inline">Defaults to the purchase price until edited. Clear the field if the appraisal is unknown.</p></div>
-      <div class="field"><label for="purchaseNhgMode">NHG</label><select id="purchaseNhgMode"><option value="none" selected>No NHG</option><option value="standard">Standard NHG · 2026 limit €470,000</option><option value="energy">NHG with qualifying energy measures · up to €498,200</option></select><p class="inline">Only Scenarios checks NHG and includes any applicable fee.</p></div>
-      <div class="field"><label for="purchaseGroundLease">Yearly ground rent (canon), €</label><input id="purchaseGroundLease" type="number" min="0" step="50" value="0"></div>
-      <div class="field"><label for="purchaseGroundRentBoughtOff">Ground rent bought off?</label><select id="purchaseGroundRentBoughtOff"><option value="no" selected>no</option><option value="yes">yes</option></select></div>
-      <div class="field"><label for="purchaseGroundRentPerpetual">Perpetual and not tied to anyone's lifetime?</label><select id="purchaseGroundRentPerpetual"><option value="dont-know" selected>don't know</option><option value="yes">yes</option><option value="no">no</option></select></div>
-      <div class="field"><label for="purchaseGroundRentNotary">Capitalised ground rent from your notary, €</label><input id="purchaseGroundRentNotary" type="number" min="0" step="100" value="" data-optional="true"></div>
-      <div class="field"><label for="purchaseNotaryTransferDate">Expected notary transfer date (levering)</label><input id="purchaseNotaryTransferDate" type="date"></div>
+      <div class="field"><label for="purchaseTransferTaxMode">Which transfer tax applies to you?</label><select id="purchaseTransferTaxMode"><option value="main" selected>Main residence · 2%</option><option value="starter">Starter exemption · 0% if eligible</option><option value="other-home">Residential property, not main residence · 8%</option><option value="other-real-estate">Other real estate · 10.4%</option><option value="manual">Manual amount</option></select><p class="inline">Starter exemption assumes you are 18–34, will use the home as your main residence, have not used the exemption before, and the full home value is ≤ €555,000.</p></div>
+      <div class="field hidden" id="purchaseStarterAgeField"><label for="singleStarterUsed">Have you used the first-time buyer transfer tax exemption before?</label><select id="singleStarterUsed"><option value="no">No</option><option value="yes">Yes</option><option value="unknown">I’m not sure</option></select><label for="purchaseStarterAge">How old will you be when you become the owner?</label><input id="purchaseStarterAge" type="number" min="0" max="120" step="1" value="" data-optional="true"><p class="inline" id="purchaseStarterAgeHelp">The starter exemption is for buyers aged 18 to 34 on the notary transfer date.</p></div>
+      <div class="field"><label for="purchaseAppraisedValue">Property valuation (€)</label><input id="purchaseAppraisedValue" type="number" min="0" step="1000" value="350000" data-optional="true" aria-describedby="purchaseAppraisedValueHint"><p class="inline" id="purchaseAppraisedValueHint">Use the estimated market value from the valuation report. It may differ from the purchase price.</p><p class="inline">Defaults to the purchase price until edited. Clear the field if the appraisal is unknown.</p></div>
+      <div class="field"><label for="purchaseNhgMode">National Mortgage Guarantee (NHG)</label><select id="purchaseNhgMode"><option value="none" selected>No NHG</option><option value="standard">Standard NHG · 2026 limit €470,000</option><option value="energy">NHG with qualifying energy measures · up to €498,200</option><option value="unknown">I’m not sure</option></select><p class="inline">Only Scenarios checks NHG and includes any applicable fee.</p></div>
+      <div class="field"><label for="purchaseGroundLease">Annual land lease payment (erfpacht, €)</label><input id="purchaseGroundLease" type="number" min="0" step="50" value="0"></div>
+      <div class="field"><label for="purchaseGroundRentBoughtOff">Has the ground rent been paid in advance?</label><select id="purchaseGroundRentBoughtOff"><option value="no" selected>no</option><option value="yes">yes</option></select></div>
+      <div class="field"><label for="purchaseGroundRentPerpetual">Does the lease run forever, regardless of who owns it?</label><select id="purchaseGroundRentPerpetual"><option value="dont-know" selected>don't know</option><option value="yes">yes</option><option value="no">no</option></select></div>
+      <div class="field"><label for="purchaseGroundRentNotary">Land lease value calculated by your notary (€)</label><input id="purchaseGroundRentNotary" type="number" min="0" step="100" value="" data-optional="true"></div>
+      <div class="field"><label for="purchaseNotaryTransferDate">Expected date of ownership transfer (levering)</label><input id="purchaseNotaryTransferDate" type="date"></div>
       <div class="field"><label for="purchaseBuyingWith">Buying alone or with someone?</label><select id="purchaseBuyingWith"><option value="alone" selected>Buying alone</option><option value="one">With one other person</option><option value="three">Three or more buyers</option></select><p class="inline">Buying with someone else? Each buyer is checked on their own. The starter exemption only covers the part of the home that a starter buys. The price limit is for the whole home, not for each part.</p></div>
       <div id="purchaseJointBuyers" class="grid3 hidden" aria-label="Details for each buyer">
         <div class="field" id="purchaseJointTaxProfileField">
@@ -66,24 +66,24 @@ details.innerHTML=`
         </div>
         <div class="field"><label for="purchaseBuyerAShare">Your share of the home (%)</label><input id="purchaseBuyerAShare" type="number" min="0" max="100" step="1" value=""><p class="inline" id="purchaseBuyerAShareHelp">Your co-buyer's share is the rest: —%.</p><p class="inline" id="purchaseBuyerAShareError"></p></div>
         <div class="field"><label for="purchaseBuyerBShareReadout">Co-buyer's share of the home (%)</label><input id="purchaseBuyerBShareReadout" type="text" readonly value=""></div>
-        <div class="field"><label for="purchaseBuyerAAge">Your age on the notary transfer date</label><input id="purchaseBuyerAAge" type="number" min="0" max="120" step="1" value="" aria-describedby="purchaseBuyerAAgeHelp"><p class="inline" id="purchaseBuyerAAgeHelp">The starter exemption is for buyers aged 18 to 34 on the notary transfer date.</p><p class="inline" id="purchaseBuyerAAgeError"></p></div>
+        <div class="field"><label for="purchaseBuyerAAge">How old will you be when you become the owner?</label><input id="purchaseBuyerAAge" type="number" min="0" max="120" step="1" value="" aria-describedby="purchaseBuyerAAgeHelp"><p class="inline" id="purchaseBuyerAAgeHelp">The starter exemption is for buyers aged 18 to 34 on the notary transfer date.</p><p class="inline" id="purchaseBuyerAAgeError"></p></div>
         <div class="toggle"><input id="purchaseBuyerAMain" type="checkbox" checked><label for="purchaseBuyerAMain">You will live in the home as your main residence</label></div>
-        <div class="toggle"><input id="purchaseBuyerAUsed" type="checkbox" aria-describedby="purchaseBuyerAUsedHelp"><label for="purchaseBuyerAUsed">You have used the starter exemption before</label><p class="inline" id="purchaseBuyerAUsedHelp">Each person can use the starter exemption only once.</p></div>
+        <div class="field"><label for="purchaseBuyerAUsed">Have you used the first-time buyer transfer tax exemption before?</label><select id="purchaseBuyerAUsed" aria-describedby="purchaseBuyerAUsedHelp"><option value="no">No</option><option value="yes">Yes</option><option value="unknown">I’m not sure</option></select><p class="inline" id="purchaseBuyerAUsedHelp">Each person can use the starter exemption only once. If unsure, check with your notary.</p></div>
         <div class="field"><label for="purchaseBuyerBAge">Co-buyer's age on the notary transfer date</label><input id="purchaseBuyerBAge" type="number" min="0" max="120" step="1" value="" aria-describedby="purchaseBuyerBAgeHelp"><p class="inline" id="purchaseBuyerBAgeHelp">The starter exemption is for buyers aged 18 to 34 on the notary transfer date.</p><p class="inline" id="purchaseBuyerBAgeError"></p></div>
         <div class="toggle"><input id="purchaseBuyerBMain" type="checkbox" checked><label for="purchaseBuyerBMain">Your co-buyer will live in the home as their main residence</label></div>
-        <div class="toggle"><input id="purchaseBuyerBUsed" type="checkbox" aria-describedby="purchaseBuyerBUsedHelp"><label for="purchaseBuyerBUsed">Your co-buyer has used the starter exemption before</label><p class="inline" id="purchaseBuyerBUsedHelp">Each person can use the starter exemption only once.</p></div>
+        <div class="field"><label for="purchaseBuyerBUsed">Has your co-buyer used the first-time buyer transfer tax exemption before?</label><select id="purchaseBuyerBUsed" aria-describedby="purchaseBuyerBUsedHelp"><option value="no">No</option><option value="yes">Yes</option><option value="unknown">I’m not sure</option></select><p class="inline" id="purchaseBuyerBUsedHelp">Each person can use the starter exemption only once. If unsure, check with your notary.</p></div>
       </div>
       <div class="toggle"><input id="purchaseStarterMainResidence" type="checkbox" checked><label for="purchaseStarterMainResidence">I will use the property as my main residence</label><p class="inline">Choose "Main residence · 2%" if you will live in the home as your main home, including if you will move in within 3 years. Choose "Residential property, not main residence · 8%" for a second home, holiday home or a home you rent out.</p></div>
     </div>
     <section id="purchasePartnerPanel" class="hidden" aria-labelledby="purchasePartnerHeading">
-      <h3 id="purchasePartnerHeading">2026 fiscal partner allocation</h3>
+      <h3 id="purchasePartnerHeading">How do you divide the home-related tax result for 2026?</h3>
       <p class="inline">Compare one split of your joint own-home result. Both buyers must be full-year fiscal partners, Dutch residents below AOW age and employees with one shared main home. The calculation uses your taxable pay from the mortgage settings. Enter your partner’s pay after any expat allowance.</p>
       <div class="grid2">
         <div class="field"><label for="purchasePartnerIncome">Partner’s 2026 taxable Box 1 income before home items, €</label><input id="purchasePartnerIncome" type="text" inputmode="numeric" placeholder="Whole euros" maxlength="20"></div>
         <div class="field"><label for="purchaseAllocationPct">Share of the joint own-home result assigned to you, %</label><input id="purchaseAllocationPct" type="text" inputmode="decimal" placeholder="0 to 100" maxlength="8"></div>
       </div>
       <div id="purchasePartnerResult" class="callout" role="status"></div>
-      <details class="inner-fold hidden" id="purchasePartnerSchedule"><summary>2026 mortgage payments and balance</summary><div class="inner-fold-body table-wrap"><table><thead><tr><th>Month</th><th>Gross</th><th>Principal</th><th>Interest</th><th>Extra</th><th>Balance</th></tr></thead><tbody id="purchasePartnerRows"></tbody></table></div></details>
+      <details class="inner-fold hidden" id="purchasePartnerSchedule"><summary>2026 mortgage payments and balance</summary><div class="inner-fold-body table-wrap"><table><thead><tr><th>Month</th><th>Gross</th><th>Debt repaid</th><th>Interest</th><th>Extra repayment</th><th>Balance</th></tr></thead><tbody id="purchasePartnerRows"></tbody></table></div></details>
       <p class="inline">This sensitivity leaves the combined plan unchanged. It assumes ordinary employment, no loss carryforward, no transitional debt, no other rate-adjusted deductions and no tax credits. The figures are annual tax differences, independent of refund timing. <a href="https://fiscaaldienstverleners.belastingdienst.nl/uitgelichte-themas/handboek-scheiden/5-eigen-woning/5-1-eigenwoningregeling/5-1-3-belastbare-inkomsten-uit-eigen-woning/" target="_blank" rel="noopener noreferrer">Belastingdienst on fiscal partners and the own-home balance</a>.</p>
     </section>
     <div class="grid3 advanced-grid" id="purchaseCostGrid"></div>
@@ -99,17 +99,17 @@ const loanFields=document.getElementById('purchaseRate').closest('.grid2');
 loanFields.classList.replace('grid2','grid3');
 loanFields.insertAdjacentHTML('afterbegin',`
   <div class="field">
-    <label for="purchaseDownPayment">Down payment, € (optional)</label>
+    <label for="purchaseDownPayment">How much of your savings will go towards the house price? (€, optional)</label>
     <input id="purchaseDownPayment" type="number" min="0" step="1000" data-optional="true" placeholder="All savings after costs" aria-describedby="purchaseDownPaymentHelp">
-    <p class="inline" id="purchaseDownPaymentHelp">Leave blank to use all available cash after costs. Enter 0 for no down payment.</p>
+    <p class="inline" id="purchaseDownPaymentHelp">Exclude purchase costs. Leave blank to use all available cash after costs. Enter 0 for no down payment.</p>
   </div>`);
 loanFields.insertAdjacentHTML('afterend',`
   <div class="grid2">
-    <div class="field"><label for="purchaseOwnerMonthly">Other monthly owner costs, € (optional)</label>
+    <div class="field"><label for="purchaseOwnerMonthly">Other monthly costs of owning your home (€, optional)</label>
       <input id="purchaseOwnerMonthly" type="number" min="0" step="0.01" data-optional="true" placeholder="VvE, maintenance, taxes and insurance">
       <p class="inline">Exclude the mortgage and any ground rent entered separately. A blank amount excludes other costs.</p>
     </div>
-    <div class="field"><label for="purchaseComfortMonthly">Comfortable monthly housing budget, € (optional)</label>
+    <div class="field"><label for="purchaseComfortMonthly">How much can you comfortably spend on housing each month? (€, optional)</label>
       <input id="purchaseComfortMonthly" type="number" min="0" step="0.01" data-optional="true" placeholder="Before any tax refund">
     </div>
   </div>
@@ -288,7 +288,7 @@ function sync(){
   if(ageError('purchaseBuyerBAgeError'))ageError('purchaseBuyerBAgeError').textContent=buying==='one'&&String(ageB).trim()===''?'Enter an age to check the starter exemption.':'';
   const tab=buying==='alone'?null:PR.mortgageTabTransfer({
     ...inputs,buying,
-    buyers:[{share:shareA,age:ageA,usedBefore:document.getElementById('purchaseBuyerAUsed')?.checked===true,mainHome:mainA.checked},{share:Number.isFinite(shareA)?100-shareA:NaN,age:ageB,usedBefore:document.getElementById('purchaseBuyerBUsed')?.checked===true,mainHome:mainB.checked}]
+    buyers:[{share:shareA,age:ageA,usedBefore:document.getElementById('purchaseBuyerAUsed').value==='yes',mainHome:mainA.checked},{share:Number.isFinite(shareA)?100-shareA:NaN,age:ageB,usedBefore:document.getElementById('purchaseBuyerBUsed').value==='yes',mainHome:mainB.checked}]
   });
   const transferFieldLabel=document.querySelector('label[for="purchaseTransferTax"]');
   const manual=transferMode.value==='manual'||buying==='three';
@@ -302,14 +302,17 @@ function sync(){
   const proposal=nonMainShare?PR.residentialNonMainProposalNote({mainHome:false,notaryTransferDate:transferDate,acquisitionYear}):'';
   const invalidAmount=el=>!el.value.trim()||!Number.isFinite(Number(el.value))||Number(el.value)<0;
   const fixedDown=downInput.value.trim()!=='';
-  nhgInput.disabled=nhgMode.value==='none'||occupancy!=='main';
-  if(nhgInput.disabled)nhgInput.value='0';
+  nhgInput.disabled=['none','unknown'].includes(nhgMode.value)||occupancy!=='main';
+  if(nhgInput.disabled&&nhgMode.value!=='unknown')nhgInput.value='0';
   const nhgFee=Number(nhgInput.value);
   const reason=!(price>0&&Number.isFinite(price))?'Enter a purchase price above zero.':
     invalidAmount(ownSavings)?'Enter the available savings, including zero if appropriate.':
     fixedDown&&(invalidAmount(downInput)||Number(downInput.value)>price)?'The down payment must be between zero and the purchase price.':
+    nhgMode.value==='unknown'?'Check NHG with your lender or select No NHG to estimate the purchase without it.':
     invalidAmount(nhgInput)?'Enter the paid NHG fee or zero.':
     editableItems.some(([id])=>invalidAmount(document.getElementById(id)))?'Complete each purchase cost, using zero where appropriate.':
+    buying==='alone'&&transferMode.value==='starter'&&residence.checked&&document.getElementById('singleStarterUsed').value!=='no'?'Confirm eligibility with your notary or choose another transfer tax option.':
+    joint&&['A','B'].some((key,i)=>[mainA,mainB][i].checked&&document.getElementById('purchaseBuyer'+key+'Used').value==='unknown')?'Check the starter exemption with your notary or enter the transfer tax manually.':
     buying==='one'&&(!Number.isFinite(shareA)||shareA<0||shareA>100)?PR.JOINT_SHARE_RANGE:
     buying==='one'&&[ageA,ageB].some(age=>!age.trim()||!Number.isInteger(Number(age))||age<0||age>120)?'Enter each buyer’s age in whole years from 0 to 120.':
     joint&&!tab.automatic?tab.line:
@@ -399,7 +402,7 @@ housePrice?.addEventListener('input',sync);
 housePrice?.addEventListener('change',sync);
 ownSavings?.addEventListener('input',sync);
 ownSavings?.addEventListener('change',sync);
-['startYear','purchaseGroundLease','purchaseGroundRentBoughtOff','purchaseGroundRentPerpetual','purchaseGroundRentNotary','purchaseNotaryTransferDate','purchaseBuyingWith','purchaseStarterMainResidence','purchaseStarterAge','purchaseBuyerAShare','purchaseBuyerAAge','purchaseBuyerAMain','purchaseBuyerAUsed','purchaseBuyerBAge','purchaseBuyerBMain','purchaseBuyerBUsed'].forEach(id=>{
+['singleStarterUsed','startYear','purchaseGroundLease','purchaseGroundRentBoughtOff','purchaseGroundRentPerpetual','purchaseGroundRentNotary','purchaseNotaryTransferDate','purchaseBuyingWith','purchaseStarterMainResidence','purchaseStarterAge','purchaseBuyerAShare','purchaseBuyerAAge','purchaseBuyerAMain','purchaseBuyerAUsed','purchaseBuyerBAge','purchaseBuyerBMain','purchaseBuyerBUsed'].forEach(id=>{
   const el=document.getElementById(id);
   el?.addEventListener('input',sync);
   el?.addEventListener('change',sync);

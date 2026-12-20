@@ -340,10 +340,10 @@ function bootBrowser(){
     if(!host||host.querySelector('[data-r65-role="purchase-light"]'))return;
     const block=document.createElement('div');
     block.className='grid2 r65-simple-row';block.dataset.r65Role='purchase-light';
-    block.innerHTML='<div class="field"><label>Transfer tax<select data-r65-role="transfer-light"><option value="main">Main residence · 2%</option><option value="starter">Starter exemption · if eligible</option></select></label></div><div class="field"><label>NHG<select data-r65-role="nhg-light"><option value="none">No NHG</option><option value="standard">Standard NHG</option></select></label></div>';
+    block.innerHTML='<div class="field"><label>Transfer tax<select data-r65-role="transfer-light"><option value="main">Main residence · 2%</option><option value="starter">Starter exemption · if eligible</option></select></label></div><div class="field"><label>National Mortgage Guarantee (NHG)<select data-r65-role="nhg-light"><option value="none">No NHG</option><option value="standard">Standard NHG</option><option value="unknown">I’m not sure</option></select></label></div>';
     const summary=host.querySelector('.summary');summary?.insertAdjacentElement('beforebegin',block);
     block.querySelector('[data-r65-role="transfer-light"]')?.addEventListener('change',event=>{if(['main','starter'].includes(event.target.value)){const underlying=$('purchaseTransferTaxMode');if(underlying){underlying.value=event.target.value;fire(underlying);}}});
-    block.querySelector('[data-r65-role="nhg-light"]')?.addEventListener('change',event=>{if(['none','standard'].includes(event.target.value)){const underlying=$('purchaseNhgMode');if(underlying){underlying.value=event.target.value;fire(underlying);}}});
+    block.querySelector('[data-r65-role="nhg-light"]')?.addEventListener('change',event=>{if(['none','standard','unknown'].includes(event.target.value)){const underlying=$('purchaseNhgMode');if(underlying){underlying.value=event.target.value;fire(underlying);}}});
     const details=$('purchaseCostDetails');
     if(details){details.classList.add('r65-local-fold');const s=details.querySelector(':scope>summary');if(s)s.textContent='Purchase costs and rules';}
   }
@@ -504,7 +504,7 @@ function bootBrowser(){
     const transfer=$('purchaseTransferTaxMode'),light=document.querySelector('[data-r65-role="transfer-light"]');
     if(transfer&&light){let advanced=light.querySelector('option[value="advanced"]');if(['main','starter'].includes(transfer.value)){advanced?.remove();light.value=transfer.value;}else{if(!advanced){advanced=document.createElement('option');advanced.value='advanced';light.appendChild(advanced);}advanced.textContent=`Detailed setting · ${transfer.selectedOptions?.[0]?.textContent||transfer.value}`;light.value='advanced';}}
     const nhg=$('purchaseNhgMode'),nhgLight=document.querySelector('[data-r65-role="nhg-light"]');
-    if(nhg&&nhgLight){let advanced=nhgLight.querySelector('option[value="advanced"]');if(['none','standard'].includes(nhg.value)){advanced?.remove();nhgLight.value=nhg.value;}else{if(!advanced){advanced=document.createElement('option');advanced.value='advanced';nhgLight.appendChild(advanced);}advanced.textContent=`Detailed setting · ${nhg.selectedOptions?.[0]?.textContent||nhg.value}`;nhgLight.value='advanced';}}
+    if(nhg&&nhgLight){let advanced=nhgLight.querySelector('option[value="advanced"]');if(['none','standard','unknown'].includes(nhg.value)){advanced?.remove();nhgLight.value=nhg.value;}else{if(!advanced){advanced=document.createElement('option');advanced.value='advanced';nhgLight.appendChild(advanced);}advanced.textContent=`Detailed setting · ${nhg.selectedOptions?.[0]?.textContent||nhg.value}`;nhgLight.value='advanced';}}
   }
   function syncHillenControls(){const enabled=Boolean($('hillenOverrideEnabled')?.checked);if($('hillenOverridePct'))$('hillenOverridePct').disabled=!enabled;}
   function syncScenarioReturn(trigger=false){

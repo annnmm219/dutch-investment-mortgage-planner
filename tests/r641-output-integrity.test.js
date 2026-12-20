@@ -156,6 +156,6 @@ test('R6.6 interpretation warnings remain visible without expanding the engine',
   assert.match(source,/Owner-cost assumption/);
   assert.match(source,/effective annual owner-cost growth rate/);
   assert.match(source,/30% ruling and Box 3/);
-  assert.match(source,/Expected effective annual savings yield/);
+  assert.match(source,/Expected annual interest on savings/);
   assert.match(source,/Contractual nominal annual Box 3 debt interest/);
 });

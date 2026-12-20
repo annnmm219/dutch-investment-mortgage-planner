@@ -320,7 +320,7 @@ function browserBoot(){
   const css=document.createElement('style');css.textContent=`.stage91-grid{margin-top:12px}.stage91-source{font-size:10px;color:var(--secondary)}.stage91-live{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}#decisionEngine .section-note,#decisionEngine .inline,#decisionEngine .foot{color:var(--secondary)}.stage91-warning{margin-top:12px}`;document.head.appendChild(css);
 
   const rules=$('scenarioPurchaseRulesNew')?.querySelector('.inner-fold-body');
-  if(rules&&!$('scenarioPurchaseEligibilityStage91')){const block=document.createElement('div');block.id='scenarioPurchaseEligibilityStage91';block.className='grid3 advanced-grid stage91-grid';block.innerHTML=`<div class="field"><label for="scenarioPurchaseQualifyingDebtPctNew">Purchase mortgage debt qualifying for Box 1 relief %</label><input id="scenarioPurchaseQualifyingDebtPctNew" type="number" min="0" max="100" step="1" placeholder="Enter 0–100"><p class="inline">Do not assume the complete mortgage qualifies. Enter the share that meets the Dutch owner-occupied-home deduction conditions.</p><p class="stage91-source scenario-source-tag" data-source-for="scenarioPurchaseQualifyingDebtPctNew">Entered here</p></div><div class="field"><label for="scenarioPurchaseHraYearsNew">Remaining mortgage-interest deduction years</label><input id="scenarioPurchaseHraYearsNew" type="number" min="0" max="30" step="0.5" placeholder="Enter 0–30"><p class="inline">The 30-year deduction clock can already have elapsed partly for replacement or refinanced qualifying debt.</p><p class="stage91-source scenario-source-tag" data-source-for="scenarioPurchaseHraYearsNew">Entered here</p></div><div class="field"><label for="scenarioQualifyingEnergySpendNew">Qualifying energy expenditure financed</label><input id="scenarioQualifyingEnergySpendNew" type="number" min="0" step="500" value="0"><p class="inline">Required for the enhanced NHG route. Every amount above the standard NHG ceiling must be supported by qualifying energy expenditure.</p><p class="stage91-source scenario-source-tag" data-source-for="scenarioQualifyingEnergySpendNew">Entered here</p></div>`;rules.prepend(block);}
+  if(rules&&!$('scenarioPurchaseEligibilityStage91')){const block=document.createElement('div');block.id='scenarioPurchaseEligibilityStage91';block.className='grid3 advanced-grid stage91-grid';block.innerHTML=`<div class="field"><label for="scenarioPurchaseQualifyingDebtPctNew">What percentage of this mortgage qualifies for tax relief?</label><input id="scenarioPurchaseQualifyingDebtPctNew" type="number" min="0" max="100" step="1" placeholder="Enter 0–100"><p class="inline">Enter 80 if €240,000 of €300,000 qualifies. Enter 100 only if the whole mortgage qualifies.</p><p class="stage91-source scenario-source-tag" data-source-for="scenarioPurchaseQualifyingDebtPctNew"></p></div><div class="field"><label for="scenarioPurchaseHraYearsNew">How many years of mortgage tax relief do you have left?</label><input id="scenarioPurchaseHraYearsNew" type="number" min="0" max="30" step="0.5" placeholder="Enter 0–30"><p class="inline">Enter 25 if you have used 5 of 30 eligible years. Include earlier years when refinancing.</p><p class="stage91-source scenario-source-tag" data-source-for="scenarioPurchaseHraYearsNew"></p></div><div class="field"><label for="scenarioQualifyingEnergySpendNew">How much are you borrowing for eligible energy improvements? (€)</label><input id="scenarioQualifyingEnergySpendNew" type="number" min="0" step="500" value="0"><p class="inline">Required for the enhanced NHG route. Every amount above the standard NHG ceiling must be supported by qualifying energy expenditure.</p><p class="stage91-source scenario-source-tag" data-source-for="scenarioQualifyingEnergySpendNew"></p></div>`;rules.prepend(block);}
 
   const starting=$('scenarioStartingDataCard');
   if(starting&&!$('scenarioEconomicInputsStage91')){
@@ -329,13 +329,18 @@ function browserBoot(){
     block.className='grid2 advanced-grid stage91-grid';
     block.innerHTML=`<div class="field">
       <div id="scenarioInvestmentPhases" class="inline hidden"></div>
-      <label for="scenarioCommonMonthlyInvestmentFresh">Common monthly investment contribution</label>
+      <label for="scenarioCommonMonthlyInvestmentFresh">Monthly investment in both options (€)</label>
       <input id="scenarioCommonMonthlyInvestmentFresh" type="text" inputmode="decimal" class="ux-flex-number" data-flex-number="1" data-flex-min="0" placeholder="Enter amount" aria-describedby="scenarioInvestmentHelp" required>
       <p class="inline" id="scenarioInvestmentHelp"></p>
       <p class="stage91-source scenario-source-tag" data-source-for="scenarioCommonMonthlyInvestmentFresh">Choose a Scenario source</p>
     </div>
-    <div class="field"><label for="scenarioDebtFallbackFresh">After Box 3 debt payoff, redirect the monthly debt budget to</label><select id="scenarioDebtFallbackFresh" aria-describedby="scenarioDebtFallbackHelp"><option value="">No monthly repayment</option><option value="invest">Investments</option><option value="savings">Savings / cash</option><option value="consume">Stop allocating / spending</option></select><p class="inline" id="scenarioDebtFallbackHelp"></p><p class="stage91-source scenario-source-tag" data-source-for="scenarioDebtFallbackFresh">Choose a Scenario source</p></div>`;
-    starting.appendChild(block);
+    <div class="field"><label for="scenarioDebtFallbackFresh">Where should the monthly payment go once your Box 3 debt is repaid?</label><select id="scenarioDebtFallbackFresh" aria-describedby="scenarioDebtFallbackHelp"><option value="">No monthly repayment</option><option value="invest">Investments</option><option value="savings">Savings / cash</option><option value="consume">Stop allocating / spending</option></select><p class="inline" id="scenarioDebtFallbackHelp"></p><p class="stage91-source scenario-source-tag" data-source-for="scenarioDebtFallbackFresh">Choose a Scenario source</p></div>`;
+    // Keep the shared deposit independent of the optional tax settings.
+    $('scenarioDebtRepaymentSourceFresh').closest('.field').after(block.lastElementChild);
+    block.className='stage91-grid shared-investment';
+    block.classList.toggle('hidden',!document.querySelector('input[name="scenarioDataSource"]:checked'));
+    $('scenarioMonthlyBudgetNew').closest('.card').querySelector('.section-head').after(block);
+    block.insertAdjacentHTML('beforeend','<p id="monthlySplit" class="inline" aria-live="polite"></p>');
   }
 
   if(!$('stage91Box3Estimate')){const note=document.createElement('div');note.id='stage91Box3Estimate';note.className='callout warn stage91-warning';note.innerHTML='<strong>Box 3 estimate.</strong> The model applies the published 2026 parameters but does not reproduce every statutory intermediate rounding step. Small euro-level differences from an official assessment are possible.';const target=$('scenarioTaxNoteNew');target?.insertAdjacentElement('afterend',note);}
@@ -370,7 +375,7 @@ function browserBoot(){
     const schedule={bonusMonth:Number($('bonusMonth').value),phases};
     return validSchedule(schedule)?schedule:null;
   }
-  function setTag(id,text){const t=document.querySelector(`[data-source-for="${id}"]`);if(t)t.textContent=text;}
+  function setTag(id,text){const t=document.querySelector(`[data-source-for="${id}"]`);if(t)t.textContent=text==='Entered here'?'':text;}
   function depositSummary(schedule){
     const month=Number($('scenarioStartMonthFresh').value),year=Number($('scenarioStartYearFresh').value);
     const years=Number($('scenarioHorizonNew').value);
@@ -391,7 +396,7 @@ function browserBoot(){
     common.required=!importedSchedule;
     common.dataset.optional=String(Boolean(importedSchedule));
     common.placeholder=importedSchedule?'Leave blank to use phases':'Enter amount';
-    common.labels[0].textContent=importedSchedule?'Replace phases with a fixed monthly amount for the whole comparison (optional)':'Common monthly investment contribution';
+    common.labels[0].textContent=importedSchedule?'Use a fixed monthly investment in both options instead (€, optional)':'Monthly investment in both options (€)';
     if(useSchedule){
       const title=document.createElement('strong');
       title.textContent='Investment deposits in both strategies';
@@ -408,8 +413,8 @@ function browserBoot(){
       setTag(common.id,'Imported snapshot');
     }else{
       const missingSchedule=fixed&&!importedSchedule&&$('scenarioSourceImported').checked;
-      help.textContent='Both strategies invest this amount every month for the whole comparison, without annual bonuses.'
-        +(importedSchedule?' Clear it to use the imported phases again.':'')
+      help.textContent='Enter what you invest each month in both options, excluding bonuses and any extra money you are comparing. Enter 0 if you invest nothing regularly.'
+        +(importedSchedule?' Clear this amount to restore your imported investment periods and bonuses.':'')
         +(missingSchedule?' This snapshot has no contribution end date. Check your Investment phases and refresh the import to use their end date.':'');
       if(importedSchedule)setTag(common.id,'Fixed amount entered here');
     }
@@ -444,12 +449,28 @@ function browserBoot(){
     });
   }
   function resetStage91Fresh(){importedSchedule=null;common.value='';showContributions();const fallback=$('scenarioDebtFallbackFresh');if(fallback)fallback.value='';['scenarioPurchaseQualifyingDebtPctNew','scenarioPurchaseHraYearsNew'].forEach(id=>{if($(id))$(id).value='';});if($('scenarioQualifyingEnergySpendNew'))$('scenarioQualifyingEnergySpendNew').value='0';setTag('scenarioCommonMonthlyInvestmentFresh','Entered here');setTag('scenarioDebtFallbackFresh','Entered here');}
+  function showMonthlySplit(){
+    const line=$('monthlySplit'),extra=$('scenarioExtraMonthlyNew');
+    line.textContent='';
+    if($('comparisonType').value!=='mortgage-invest'||!extra.value||!common.value.trim())return;
+    if(!root.InputIntegrity.validateControl(common).valid||!root.InputIntegrity.validateControl(extra).valid)return;
+    const base=Number(common.value),amount=Number(extra.value);
+    if(!Number.isFinite(base+amount)||amount<=0)return;
+    const money=n=>n.toLocaleString('en-IE',{style:'currency',currency:'EUR',minimumFractionDigits:0});
+    const first=document.createElement('span'),second=document.createElement('span');
+    first.textContent='Invest more: '+money(base+amount)+' per month in investments.';
+    second.textContent='Repay faster: '+money(base)+' in investments and '+money(amount)+' extra towards the mortgage each month.';
+    line.replaceChildren('At the start of the comparison',first,second);
+  }
   function syncRequirements(){
+    showMonthlySplit();
     syncSettlementNotes();
     const fallback=$('scenarioDebtFallbackFresh');
     if(fallback){
       const active=Number($('scenarioDebtRepaymentFresh')?.value)>0;
       fallback.required=active;
+
+      if(active&&!fallback.value&&$('advancedBox3Comparison'))$('advancedBox3Comparison').open=true;
       fallback.options[0].textContent=active?'Choose destination':'No monthly repayment';
       $('scenarioDebtFallbackHelp').textContent=active
         ?'Choose where unused monthly repayments go in Scenarios and Next €.'
@@ -478,7 +499,7 @@ function browserBoot(){
     }
     const policy=$('scenarioBudgetPolicy');
     if(policy&&!payload.values?.scenarioBudgetPolicy)policy.value=payload.version===1?'variable':'fixed';
-    Object.entries(payload?.values||{}).forEach(([key,entry])=>{let el=null;if(key.startsWith('name:')){const [,name,value]=key.split(':');el=document.querySelector(`input[name="${name}"][value="${value}"]`);}else el=$(key);if(!el||!entry)return;if(entry.kind==='checked')el.checked=Boolean(entry.value);else el.value=String(entry.value??'');});Object.entries(payload?.provenance||{}).forEach(([id,text])=>setTag(id,text));}
+    Object.entries(payload?.values||{}).forEach(([key,entry])=>{let el=null;if(key.startsWith('name:')){const [,name,value]=key.split(':');el=document.querySelector(`input[name="${name}"][value="${value}"]`);}else el=$(key);if(!el||!entry)return;if(entry.kind==='checked'&&key==='scenarioStarterUnusedNew')el.value=entry.value?'no':'yes';else if(entry.kind==='checked')el.checked=Boolean(entry.value);else el.value=String(entry.value??'');});Object.entries(payload?.provenance||{}).forEach(([id,text])=>setTag(id,text));}
   function fireUpdate(){const el=$('scenarioReturnNew')||$('scenarioHorizonNew');el?.dispatchEvent(new Event('change',{bubbles:true}));}
   function restoreSnapshot(){
     let payload;

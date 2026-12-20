@@ -87,7 +87,12 @@ function normalizePayload(raw){
 }
 function applyEntry(el,entry){
   if(!el||!entry||typeof entry!=='object')return false;
-  if(entry.kind==='checked'){el.checked=Boolean(entry.value);return true;}
+  if(entry.kind==='checked'){
+    // Previous versions stored a checked box for an exemption already used.
+    if(['purchaseBuyerAUsed','purchaseBuyerBUsed'].includes(el.id))el.value=entry.value?'yes':'no';
+    else el.checked=Boolean(entry.value);
+    return true;
+  }
   if(entry.kind==='value'){el.value=String(entry.value??'');return true;}
   return false;
 }
@@ -157,7 +162,7 @@ function rulingPayState({startYear=2026,use30Ruling=false,grossIncome=0,under30W
     return{available:false,taxable:null,line:RULING_2027_LINE,inputLabel:'Taxable yearly pay',showLater:true};
   }
   const taxable=estimateTaxableIncome2026({grossIncome,use30Ruling:ruling&&year<2027,under30WithMasters,startYear:year});
-  return{available:true,taxable,line:'',inputLabel:'Gross annual Box 1 income',showLater:Boolean(ruling)};
+  return{available:true,taxable,line:'',inputLabel:'Annual income before tax (Box 1, €)',showLater:Boolean(ruling)};
 }
 function rulingResultGate({startYear=2026,use30Ruling=false,storedTaxable=null,confirmed=false}={}){
   const year=Math.round(Number(startYear)||2026);
@@ -257,7 +262,7 @@ function bootBrowser(){
     if(comparison&&!$('mortgageReportHorizon')){
       const wrap=document.createElement('div');wrap.className='grid2 ux-horizon-grid';wrap.id='mortgageHorizonControls';
       const startYear=parseFlexibleNumber($('startYear')?.value)||2026;
-      wrap.innerHTML=`<div class="field"><label for="mortgageReportHorizon">Mortgage totals: report until</label><select id="mortgageReportHorizon"><option value="investment" selected>End of investment plan</option><option value="mortgage">End of mortgage term</option><option value="year">A specific year</option></select></div><div class="field hidden" id="mortgageReportYearField"><label for="mortgageReportYear">Report through year</label><input id="mortgageReportYear" type="number" min="2026" max="2100" step="1" value="${startYear+10}"><p class="inline">Through December or the end of the mortgage, whichever comes first.</p></div>`;
+      wrap.innerHTML=`<div class="field"><label for="mortgageReportHorizon">How far ahead do you want to see your mortgage results?</label><select id="mortgageReportHorizon"><option value="investment" selected>End of investment plan</option><option value="mortgage">End of mortgage term</option><option value="year">A specific year</option></select></div><div class="field hidden" id="mortgageReportYearField"><label for="mortgageReportYear">Report through year</label><input id="mortgageReportYear" type="number" min="2026" max="2100" step="1" value="${startYear+10}"><p class="inline">Through December or the end of the mortgage, whichever comes first.</p></div>`;
       comparison.before(wrap);
     }
   }
@@ -543,7 +548,7 @@ function bootBrowser(){
       const period=months===1?'month':months===12?'year':duration;
       return (months===termMonths?'over the full ':'over the first ')+period;
     }
-    function card(el,x,label,type){if(!el)return;const active=result.type===type;el.className='compare-card selectable'+(active?' active':'');el.setAttribute('aria-pressed',active?'true':'false');el.innerHTML=`<h3>${label}</h3><p class="tag ${active?'selected-tag':''}">${active?'Used in combined plan & schedule':'Click to use this method'}</p><div class="metric"><span>First scheduled payment</span><strong>${fmt(x.firstScheduled)}</strong></div><div class="metric"><span>Gross scheduled paid</span><strong>${fmt(x.totalScheduledPaid)}</strong></div><div class="metric"><span>Gross interest ${interestPeriod(x)}</span><strong>${fmt(x.totalInterest)}</strong></div><div class="metric"><span>Estimated tax benefit</span><strong>${result.withhold||x.box1TaxAvailable===false?'Unavailable':fmtSigned(x.totalTaxBenefit)}</strong></div><div class="metric"><span>Extra repayments</span><strong>${fmt(x.totalExtra)}</strong></div><div class="metric"><span>End balance in ${endLabel}</span><strong>${fmt(x.balance)}</strong></div>`;}
+    function card(el,x,label,type){if(!el)return;const active=result.type===type;el.className='compare-card selectable'+(active?' active':'');el.setAttribute('aria-pressed',active?'true':'false');el.innerHTML=`<h3>${label}</h3><p class="inline">${type==="linear"?"You repay the same amount of debt each month. Payments usually fall over time.":"At a fixed rate your regular payment stays level. Over time, more goes towards the debt and less towards interest."}</p><p class="tag ${active?'selected-tag':''}">${active?'Used in combined plan & schedule':'Click to use this method'}</p><div class="metric"><span>First monthly payment before tax relief</span><strong>${fmt(x.firstScheduled)}</strong></div><div class="metric"><span>Total regular mortgage payments ${interestPeriod(x)}</span><strong>${fmt(x.totalScheduledPaid)}</strong></div><div class="metric"><span>Interest before tax relief ${interestPeriod(x)}</span><strong>${fmt(x.totalInterest)}</strong></div><div class="metric"><span>Estimated mortgage tax relief ${interestPeriod(x)}</span><strong>${result.withhold||x.box1TaxAvailable===false?'Unavailable':fmtSigned(x.totalTaxBenefit)}</strong></div><div class="metric"><span>Extra repayments ${interestPeriod(x)}</span><strong>${fmt(x.totalExtra)}</strong></div><div class="metric"><span>Mortgage still owed in ${endLabel}</span><strong>${fmt(x.balance)}</strong></div>`;}
     card($('linearCompare'),result.linear,'Linear mortgage','linear');card($('annuityCompare'),result.annuity,'Annuity mortgage','annuity');
   }
   function showPurchaseBudget(report){

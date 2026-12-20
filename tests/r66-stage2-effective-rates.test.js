@@ -104,11 +104,11 @@ test('all executable Stage 2 conversion sites and visible labels use the declare
   assert.doesNotMatch(finance,/savingsReturnPct\)\|\|0\)\/100\/12/);
   assert.doesNotMatch(scenario,/S\.rentGrowthPct\/100\/12/);
   assert.doesNotMatch(scenario,/S\.homeGrowthPct\/100\/12/);
-  assert.match(index,/Your yearly return assumption %/);
-  assert.match(index,/Nominal annual interest rate %/);
-  assert.match(scenario,/Effective annual home value growth %/);
-  assert.match(scenario,/Effective annual rent growth %/);
-  assert.match(household,/Effective annual savings yield %/);
-  assert.match(household,/Nominal annual Box 3 debt interest %/);
-  assert.match(nextEuro,/Break-even effective annual return/);
+  assert.match(index,/Expected annual investment return \(%\)/);
+  assert.match(index,/Current mortgage interest rate \(% per year\)/);
+  assert.match(scenario,/Expected yearly change in property value \(%\)/);
+  assert.match(scenario,/Expected yearly change in rent \(%\)/);
+  assert.match(household,/Expected annual interest on savings \(%\)/);
+  assert.match(household,/Yearly interest on your Box 3 debts \(%\)/);
+  assert.match(nextEuro,/Annual return at which both options end equal/);
 });

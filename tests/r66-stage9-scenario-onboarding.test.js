@@ -48,7 +48,7 @@ test('owner costs are visible as a total with an inline optional breakdown',()=>
 
 test('comfortable housing cost is optional and checks the starting requirement only',()=>{
   const source=read('scenario-engine.js');
-  assert.match(source,/Maximum comfortable housing cost today, optional/);
+  assert.match(source,/How much can you comfortably spend on housing each month\? \(€, optional\)/);
   assert.match(source,/gap=x\.firstRequirement-budget/);
   assert.doesNotMatch(source,/gap=x\.peakRequirement-budget/);
 });

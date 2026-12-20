@@ -30,7 +30,7 @@ test('Stage 10 persists late-created Scenario controls independently and migrate
 
 test('Stage 10 labels its Scenario-owned controls as entered here across save and reload',()=>{
   assert.match(source,/function stage10Provenance\(\)/);
-  assert.match(source,/tag\.textContent='Entered here'/);
+  assert.match(source,/tag\.textContent=''/);
   assert.match(source,/sync\(\);stage10Provenance\(\)/);
 });
 
@@ -62,7 +62,7 @@ test('F-11 UI explicitly scopes R6.6 purchase rules to existing homes and blocks
   assert.match(source,/New build \(not supported in R6\.6\)/);
   assert.match(source,/scenarioNewBuildWarning/);
   assert.match(source,/purchaseType==='new-build'/);
-  assert.match(source,/decision-grade NHG checks are scoped to existing-home purchases/);
+  assert.match(source,/For an existing home, use Scenarios to check the NHG limits/);
 });
 
 test('Standalone NHG cannot bypass the Scenario-only exact eligibility engine through hidden inputs',()=>{

@@ -732,7 +732,7 @@ function bootBrowser(){
       owner.appendChild(warning);
     }
     const savingsLabel=document.querySelector('label[for="box3SavingsReturn"]');
-    if(savingsLabel)savingsLabel.textContent='Expected effective annual savings yield %';
+    if(savingsLabel)savingsLabel.textContent='Expected annual interest on savings (%)';
     const debtLabel=document.querySelector('label[for="box3DebtInterest"]');
     if(debtLabel)debtLabel.textContent='Contractual nominal annual Box 3 debt interest %';
   }

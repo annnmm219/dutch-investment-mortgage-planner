@@ -205,11 +205,11 @@ test('erfpacht and NHG notes and the new input labels are exact',()=>{
   const engine=fs.readFileSync(path.join(ROOT,'scenario-engine.js'),'utf8');
   const html=fs.readFileSync(path.join(ROOT,'index.html'),'utf8');
   for(const label of [
-    'Yearly ground rent (canon), €',
-    'Ground rent bought off?',
-    'Perpetual and not tied to anyone\'s lifetime?',
-    'Capitalised ground rent from your notary, €',
-    'Expected notary transfer date (levering)'
+    'Annual land lease payment (erfpacht, €)',
+    'Has the ground rent been paid in advance?',
+    'Does the lease run forever, regardless of who owns it?',
+    'Land lease value calculated by your notary (€)',
+    'Expected date of ownership transfer (levering)'
   ])assert.ok(engine.includes(`>${label}<`),label);
   assert.match(engine,/>don't know</);
   assert.ok(html.includes('For 2027, only two confirmed changes are included'));

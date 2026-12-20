@@ -138,7 +138,7 @@ function addCreditPanel(card){
   panel.id='creditEstimate2026';
   panel.innerHTML=`
     <div class="field">
-      <label for="creditProfile2026">2026 general tax credit (algemene heffingskorting)</label>
+      <label for="creditProfile2026">2026 income-related tax discount (algemene heffingskorting)</label>
       <select id="creditProfile2026" aria-describedby="creditConditions2026">
         <option value="off">Skip this estimate</option>
         <option value="single-owner">I meet the conditions and own this home</option>
@@ -256,7 +256,7 @@ function ensureInterface(){
     const details=document.createElement('details');
     details.id='box1AnnualBridge';
     details.className='inner-fold';
-    details.innerHTML='<summary>Year-by-year Box 1 own-home tax bridge</summary><div class="inner-fold-body"><p class="subsection-copy">Automatic mode keeps qualifying own-home costs, eigenwoningforfait, Hillen and the high-income adjustment separate. Positive amounts in the last column reduce modeled tax; negative amounts increase it.</p><div id="box1BridgeStatus" class="callout"></div><div class="table-wrap"><table><thead><tr><th>Year</th><th>Income before home</th><th>Qualifying costs</th><th>EWF</th><th>Hillen deduction</th><th>Tax before home</th><th>Table tax after</th><th>High-income adjustment</th><th>Benefit (+) / cost (−)</th></tr></thead><tbody id="box1BridgeBody"></tbody></table></div></div>';
+    details.innerHTML='<summary>How your mortgage tax relief is calculated each year</summary><div class="inner-fold-body"><p class="subsection-copy">Automatic mode keeps qualifying own-home costs, eigenwoningforfait, Hillen and the high-income adjustment separate. Positive amounts in the last column reduce modeled tax; negative amounts increase it.</p><div id="box1BridgeStatus" class="callout"></div><div class="table-wrap"><table><thead><tr><th>Year</th><th>Income before home</th><th>Qualifying costs</th><th>Taxable amount for owning your home (EWF)</th><th>Tax reduction for little or no mortgage debt (Hillen)</th><th>Tax before home</th><th>Table tax after</th><th>High-income adjustment</th><th>Benefit (+) / cost (−)</th></tr></thead><tbody id="box1BridgeBody"></tbody></table></div></div>';
     card.appendChild(details);
   }
 }

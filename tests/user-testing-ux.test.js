@@ -66,7 +66,7 @@ test('mortgage reporting horizon supports investment end, mortgage end and a spe
   assert.equal(State.mortgageReportingMonths({mode:'year',startYear:2026,startMonth:5,specificYear:2030,mortgageTermMonths:300}),56);
   assert.equal(State.mortgageReportingMonths({mode:'year',startYear:2026,startMonth:5,specificYear:2090,mortgageTermMonths:300}),300);
   const js=read('app-state.js');
-  assert.match(js,/Mortgage totals: report until/);
+  assert.match(js,/How far ahead do you want to see your mortgage results\?/);
   assert.match(js,/End of investment plan/);
   assert.match(js,/End of mortgage term/);
   assert.match(js,/A specific year/);

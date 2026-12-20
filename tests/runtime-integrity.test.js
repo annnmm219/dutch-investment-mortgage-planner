@@ -75,13 +75,13 @@ test('public page exposes R6.6, mixed-asset Box 3, and conservative static defau
 
 test('R2 labels monthly mortgage tax values as allocations from the annual calculation',()=>{
   const html=read('index.html');
-  assert.match(html,/annual HRA\/EWF\/Hillen estimate is authoritative/i);
-  assert.match(html,/Allocated tax benefit/);
+  assert.match(html,/spread the estimated annual tax relief across the months/i);
+  assert.match(html,/Estimated tax relief for this period/);
 });
 
 test('household balance UI exposes dynamic balances and defaults browser tax payment to savings',()=>{
   const household=read('box3-household.js');
-  assert.match(household,/Starting savings \/ bank deposits/);
+  assert.match(household,/How much do you have in savings/);
   assert.match(household,/Monthly Box 3 debt repayment/);
   assert.match(household,/Ending savings \/ cash/);
   assert.match(household,/Net financial assets/);
@@ -94,7 +94,7 @@ test('R5 loads Next Euro after ScenarioCore and the Box 1 scenario bridge',()=>{
   assert.ok(html.indexOf('scenario-engine.js')<html.indexOf('box1-2026-ui.js'));
   assert.ok(html.indexOf('box1-2026-ui.js')<html.indexOf('next-euro.js'));
   assert.match(next,/R5 · Next €/);
-  assert.match(next,/Break-even effective annual return/);
+  assert.match(next,/Annual return at which both options end equal/);
   assert.match(next,/not a risk-adjusted/i);
 });
 

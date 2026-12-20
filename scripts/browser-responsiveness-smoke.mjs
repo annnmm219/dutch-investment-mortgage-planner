@@ -198,11 +198,11 @@ async function assertErfpachtAndRulingInputs(){
   await page.locator('.tab[data-tab="scenarios"]').click();
   await page.locator('#scenarioOwnerItemizedNew').check();
   const labels={
-    scenarioGroundLeaseNew:'Yearly ground rent (canon), €',
-    scenarioGroundRentBoughtOffNew:'Ground rent bought off?',
-    scenarioGroundRentPerpetualNew:"Perpetual and not tied to anyone's lifetime?",
-    scenarioGroundRentNotaryNew:'Capitalised ground rent from your notary, €',
-    scenarioNotaryTransferDateNew:'Expected notary transfer date (levering)'
+    scenarioGroundLeaseNew:'Annual land lease payment (erfpacht, €)',
+    scenarioGroundRentBoughtOffNew:'Has the ground rent been paid in advance?',
+    scenarioGroundRentPerpetualNew:"Does the lease run forever, regardless of who owns it?",
+    scenarioGroundRentNotaryNew:'Land lease value calculated by your notary (€)',
+    scenarioNotaryTransferDateNew:'Expected date of ownership transfer (levering)'
   };
   for(const [id,expected] of Object.entries(labels)){
     const actual=await assertControlVisible(id);

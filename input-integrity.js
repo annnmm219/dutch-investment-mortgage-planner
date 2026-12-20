@@ -54,7 +54,7 @@ function installRateChange(scope){
   if(!anchor||document.getElementById(months))return;
   const source=id=>scope==='scenario'?` <span class="scenario-source-tag" data-source-for="${id}"></span>`:'';
   const prefix={purchase:'New loan',mort:'Existing loan',scenario:'Scenario','buy-rent':'Buy vs rent',downpayment:'Down payment'}[scope];
-  anchor.insertAdjacentHTML('afterend',`<details class="inner-fold"><summary>Change the rate after a fixed period (optional)</summary>
+  anchor.insertAdjacentHTML('afterend',`<details class="inner-fold"><summary>Will your interest rate change in the future? (optional)</summary>
     <div class="inner-fold-body"><p class="subsection-copy">Leave both blank for a constant rate. Enter 120 months for a change after 10 years. Payments then use the outstanding balance and remaining term. The new rate is an assumption.</p>
     <div class="grid2"><div class="field"><label for="${months}">${prefix} · months at the initial rate${source(months)}</label><input id="${months}" type="number" min="1" step="1" data-rate-partner="${rate}" data-rate-term="${term}"></div>
     <div class="field"><label for="${rate}">${prefix} · new nominal annual rate %${source(rate)}</label><input id="${rate}" type="number" min="0" max="20" step="0.01" data-rate-partner="${months}"></div></div></div></details>`);
@@ -94,6 +94,30 @@ function validateControl(control,{optionalIds=OPTIONAL_IDS}={}){
 
 function uniqueControls(controls){return[...new Set(Array.from(controls||[]).filter(Boolean))];}
 
+function showFieldError(control,error){
+  if(!control.ownerDocument||!control.parentElement||control.type==='hidden')return;
+  const id=control.id||('phase-'+control.dataset.i+'-'+control.dataset.field);
+  const key=id+'-fieldError';
+  let note=control.ownerDocument.getElementById(key);
+  if(!error){if(note)note.hidden=true;return;}
+  if(!note){
+    note=control.ownerDocument.createElement('p');
+    note.className='inline field-error';note.id=key;
+    control.after(note);
+    const refs=new Set((control.getAttribute('aria-describedby')||'').split(' ').filter(Boolean));
+    refs.add(key);
+    control.setAttribute('aria-describedby',[...refs].join(' '));
+  }
+  let message=error.message;
+  if(['hraRemainingYears','scenarioHraYearsFresh','scenarioPurchaseHraYearsNew'].includes(id))message='Enter a number of years from 0 to 30.';
+  else if(['qualifyingBox1DebtPct','scenarioQualifyingDebtFresh','scenarioPurchaseQualifyingDebtPctNew'].includes(id))message='Enter a percentage from 0 to 100.';
+  else if(error.code==='required')message=id==='scenarioCommonMonthlyInvestmentFresh'?'Enter your monthly investment or 0 if you have none.':'Please enter a value.';
+  else if(error.code==='min'||error.code==='max')message='Enter a number '+(error.code==='min'?'of at least '+bound(control,'Min'):'no higher than '+bound(control,'Max'))+'.';
+  else if(error.code!=='fixed-period')message='Enter a number without a currency sign.';
+  if(note.textContent!==message)note.textContent=message;
+  note.hidden=false;
+}
+
 function validateControls(controls,options={}){
   const results=uniqueControls(controls).map(control=>validateControl(control,options));
   const errors=results.flatMap(result=>result.errors);
@@ -102,6 +126,7 @@ function validateControls(controls,options={}){
     if(!control?.setAttribute)return;
     if(invalid)control.setAttribute('aria-invalid','true');else control.removeAttribute('aria-invalid');
     control.classList?.toggle('input-invalid',invalid);
+    showFieldError(control,result.errors[0]);
   });
   return{valid:errors.length===0,errors,values:Object.fromEntries(results.filter(result=>!result.skipped&&result.valid&&result.control?.id).map(result=>[result.control.id,result.value]))};
 }

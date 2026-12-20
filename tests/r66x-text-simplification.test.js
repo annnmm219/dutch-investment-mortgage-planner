@@ -51,7 +51,7 @@ test('the example-return card does not add banned planning words outside the app
 });
 
 test('the scenario builder return label is the yearly investment assumption',()=>{
-  assert.match(read('scenario-engine.js'),/for="scenarioReturnNew">Your yearly investment return assumption %</);
+  assert.match(read('scenario-engine.js'),/for="scenarioReturnNew">Expected annual investment return \(%\)</);
 });
 
 test('the investment and scenario return info buttons share one F-22 sentence',()=>{
@@ -69,7 +69,7 @@ test('the example-return link focuses the card label on the Scenarios tab',()=>{
   const html=read('index.html');
   const ui=read('view-density.js');
   assert.match(html,/href="#exampleReturns"[^>]*>Compare with example returns \(Scenarios tab\)<\/a>/);
-  assert.match(html,/for="annualReturn">Your yearly return assumption %<\/label>/);
+  assert.match(html,/for="annualReturn">Expected annual investment return \(%\)<\/label>/);
   assert.match(html,/aria-label="More about your yearly return assumption"/);
   assert.match(html,/Effective annual return before Box 3 tax\./);
   assert.match(ui,/exampleReturnsLink/);

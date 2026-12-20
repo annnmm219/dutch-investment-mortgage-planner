@@ -17,7 +17,7 @@ test('a single starter with a blank age does not get the exemption',()=>{
   assert.notEqual(blank.transferTax.amount,0);
   assert.match(blank.transferTax.starterLine||'',/Enter an age to check the starter exemption\./);
   assert.match(read('purchase-costs.js'),/id="purchaseStarterAge"/);
-  assert.match(read('purchase-costs.js'),/Your age on the notary transfer date/);
+  assert.match(read('purchase-costs.js'),/How old will you be when you become the owner/);
   assert.match(read('purchase-costs.js'),/The starter exemption is for buyers aged 18 to 34 on the notary transfer date\./);
 });
 
