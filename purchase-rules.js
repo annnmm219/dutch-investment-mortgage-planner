@@ -334,6 +334,14 @@ function applyStarterWithErfpacht(input={}){
   return{undetermined:false,eligible:eligibility.eligible,transferTaxBase:canonKnown?tested.value:propertyBase,acquisitionYear:year,starterLimit:limit,note,erfpacht,tested,eligibility,method:erfpacht.method};
 }
 
+function needsStarterHistory(input,age,mainResidence){
+  if(input.transferTaxMode!=='starter'||!mainResidence)return false;
+  const property=taxableAcquisitionValue({...input,boughtOff:input.groundRentBoughtOff,
+    perpetual:input.groundRentPerpetual,notaryAmount:input.notaryCapitalisedCanon});
+  return !property.undetermined&&starterEligibility2026({buyerAge:age,mainResidence,
+    propertyValue:property.transferTaxBase,acquisitionYear:property.acquisitionYear}).eligible;
+}
+
 function starterEligibility2026({buyerAge,mainResidence=true,exemptionUnused=true,propertyValue=0,acquisitionYear}={}){
   const age=Number(buyerAge);
   const value=nonNegative(propertyValue);
@@ -532,5 +540,5 @@ function residentialNonMainProposalNote({transferTaxMode,notaryTransferDate,acqu
   return eightPercent&&year>=2027?TRANSFER_2027_NOTE:'';
 }
 
-return{closingCash,RULES_2026,starterAcquisitionYear,starterLimitForAcquisitionYear,transferYear,resolveErfpachtCanon,starterPropertyValue,taxableAcquisitionValue,applyStarterWithErfpacht,jointAcquisitionTax,mortgageTabTransfer,residentialNonMainProposalNote,JOINT_INTRO,JOINT_UNAVAILABLE,JOINT_MANUAL_LABEL,JOINT_SHARE_RANGE,JOINT_SHARE_SUM,JOINT_AGE_REQUIRED,TRANSFER_2027_NOTE,ERFPACHT_CANON_MULTIPLE,ERFPACHT_STARTER_UNDETERMINED_NOTE,STARTER_AGE_BLANK,STARTER_AGE_RANGE,STARTER_UNDETERMINED_STATUS,ERFPACHT_INCLUDED_NOTE_2026,ERFPACHT_INCLUDED_NOTE_FROM_2027,ERFPACHT_ABOVE_STARTER_LIMIT_NOTE,ERFPACHT_NOTARY_INCLUDED_NOTE_2026,ERFPACHT_NOTARY_INCLUDED_NOTE_FROM_2027,ERFPACHT_NOTARY_ABOVE_STARTER_LIMIT_NOTE,transferTax2026,nhg2026,ltv2026,calculatePurchase2026,starterEligibility2026,calculateScenarioPurchase2026};
+return{needsStarterHistory,closingCash,RULES_2026,starterAcquisitionYear,starterLimitForAcquisitionYear,transferYear,resolveErfpachtCanon,starterPropertyValue,taxableAcquisitionValue,applyStarterWithErfpacht,jointAcquisitionTax,mortgageTabTransfer,residentialNonMainProposalNote,JOINT_INTRO,JOINT_UNAVAILABLE,JOINT_MANUAL_LABEL,JOINT_SHARE_RANGE,JOINT_SHARE_SUM,JOINT_AGE_REQUIRED,TRANSFER_2027_NOTE,ERFPACHT_CANON_MULTIPLE,ERFPACHT_STARTER_UNDETERMINED_NOTE,STARTER_AGE_BLANK,STARTER_AGE_RANGE,STARTER_UNDETERMINED_STATUS,ERFPACHT_INCLUDED_NOTE_2026,ERFPACHT_INCLUDED_NOTE_FROM_2027,ERFPACHT_ABOVE_STARTER_LIMIT_NOTE,ERFPACHT_NOTARY_INCLUDED_NOTE_2026,ERFPACHT_NOTARY_INCLUDED_NOTE_FROM_2027,ERFPACHT_NOTARY_ABOVE_STARTER_LIMIT_NOTE,transferTax2026,nhg2026,ltv2026,calculatePurchase2026,starterEligibility2026,calculateScenarioPurchase2026};
 });

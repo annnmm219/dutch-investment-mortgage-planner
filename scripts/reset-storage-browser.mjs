@@ -9,7 +9,7 @@ const deviceProfile=process.env.DIMP_DEVICE&&devices[process.env.DIMP_DEVICE]?de
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const TYPES={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json; charset=utf-8'};
 const APP_KEY=/^(?:dimp|dutch-investment-mortgage-planner)/;
-const CONFIRM='Start fresh? This deletes everything this planner saved in this browser and starts a plan with zero balances.';
+const CONFIRM='Clear saved plan? This deletes everything this planner saved in this browser and starts a plan with zero balances.';
 const BORROWING_NOTICE='This planner does not check how much a lender would let you borrow. It does not apply Nibud income limits (LTI) or a lender\'s own assessment. For your maximum mortgage, ask a lender or an AFM-licensed mortgage adviser.';
 const MARKERS=['6.41','6,41','86421','86.421','273641','273.641','13579','13.579','417111','417.111','388222','388.222','19483','19.483'];
 
@@ -109,7 +109,7 @@ try{
   const snapshotKeys=before.keys.filter(key=>key==='dimp.stage91.scenario-state.v1'||key==='dimp.stage10.scenario-state.v1');
   if(snapshotKeys.length<2)throw new Error(`Expected two scenario snapshot keys before reset, found ${JSON.stringify(before.keys)}`);
 
-  if((await page.locator('#plannerReset').textContent())!=='Start fresh')throw new Error('Reset button is not labelled Start fresh');
+  if((await page.locator('#plannerReset').textContent())!=='Clear saved plan')throw new Error('Reset button is not labelled Clear saved plan');
   page.once('dialog',dialog=>{
     if(dialog.message()!==CONFIRM)throw new Error(`Unexpected confirm: ${dialog.message()}`);
     return dialog.accept();
@@ -159,7 +159,7 @@ try{
   });
 
   const appKeys=Object.keys(after.local).filter(key=>APP_KEY.test(key));
-  if(appKeys.length||Object.keys(after.local).length)throw new Error(`App storage remained after Start fresh and reload: ${JSON.stringify(after.local)}`);
+  if(appKeys.length||Object.keys(after.local).length)throw new Error(`App storage remained after Clear saved plan and reload: ${JSON.stringify(after.local)}`);
   if(Object.keys(after.session).length)throw new Error(`sessionStorage remained: ${JSON.stringify(after.session)}`);
   if(after.databases.length)throw new Error(`IndexedDB remained: ${JSON.stringify(after.databases)}`);
   if(after.cacheNames.length)throw new Error(`Cache storage remained: ${JSON.stringify(after.cacheNames)}`);
@@ -169,7 +169,7 @@ try{
   if(after.annualReturn!=='5'||after.mortBalance!=='0'||after.income!=='0')throw new Error(`Opening amounts were not cleared: ${JSON.stringify({annualReturn:after.annualReturn,mortBalance:after.mortBalance,income:after.income})}`);
   if(pageErrors.length)throw new Error(`Browser page errors:\n${pageErrors.join('\n\n')}`);
   console.log(JSON.stringify({resetClearsBrowserStorage:true,scenarioSnapshotsBeforeReset:snapshotKeys,personalValuesAbsent:MARKERS,exampleValuesRestored:true,pageErrors:0},null,2));
-  console.log('Start fresh browser storage contract passed.');
+  console.log('Clear saved plan browser storage contract passed.');
 }finally{
   await browser.close();
   await new Promise(resolve=>server.close(resolve));

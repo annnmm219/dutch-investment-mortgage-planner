@@ -91,3 +91,24 @@ test('Next Euro scans all crossings, not only endpoint sign',()=>{
   assert.ok(Math.abs(report.crossings[1].rate-5)<.001);
   assert.equal(report.leaderRanges.length,3);
 });
+
+test('both purchase comparisons accept blank relief eligibility only when tax is excluded',()=>{
+  for(const mode of ['buy-rent','downpayment']){
+    const c=basePurchase({mode});
+    c.downpayment={...c.buyRent,downA:30000,downB:60000};
+    const normal=SC.runScenario(c);
+    assert.equal(normal.valid,true);
+    c.purchaseRules.hraRemainingMonths=null;
+    c.purchaseRules.qualifyingInterestFraction=null;
+    assert.equal(SC.runScenario(c).valid,false);
+    c.tax.enabled=false;
+    const gross=SC.runScenario(c);
+    assert.equal(gross.valid,true);
+    assert.equal(gross.A.mortTax,0);
+    c.purchaseRules.hraRemainingMonths=360;
+    c.purchaseRules.qualifyingInterestFraction=1;
+    const supplied=SC.runScenario(c);
+    assert.equal(gross.A.net,supplied.A.net);
+    assert.equal(gross.B.net,supplied.B.net);
+  }
+});

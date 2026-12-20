@@ -93,7 +93,7 @@ if(typeof window!=='undefined'&&window.document&&window.FinanceCore&&window.Scen
 const NE=window.NextEuroCore,OI=window.OutputIntegrity,II=window.InputIntegrity,$=id=>document.getElementById(id);
 if(!OI||!II)throw new Error('OutputIntegrity and InputIntegrity must load before next-euro.js');
 const fmt=v=>'€'+Math.round(Number(v)||0).toLocaleString('nl-NL');
-const pct=v=>(Number(v)||0).toLocaleString('nl-NL',{minimumFractionDigits:2,maximumFractionDigits:2})+'%';
+const pct=v=>(Math.abs(v)<.005?0:Number(v)||0).toLocaleString('nl-NL',{minimumFractionDigits:2,maximumFractionDigits:2})+'%';
 const panel=$('tab-scenarios'),engine=$('decisionEngine');if(!panel||!engine||$('nextEuroCard'))return;
 
 const card=document.createElement('div');card.className='card';card.id='nextEuroCard';

@@ -192,7 +192,15 @@ function verifyDisplay(result,config){
   assert.equal(canonical.strategies.A.net,result.A.net);
   assert.equal(canonical.strategies.B.net,result.B.net);
   close(canonical.difference,gap,1e-8,'canonical displayed difference');
-  assert.match(model.title,/^Under these assumptions,/);
+  if(config.mode==='downpayment'&&canonical.outcome!=='tie'){
+    const {downA,downB}=config.downpayment;
+    const winner=canonical.outcome==='A'?downA:downB;
+    assert.ok(model.title.startsWith('Putting down '+OI.formatClosingCash(winner)+' '));
+    assert.ok(model.title.includes('about '+formatted+' more'));
+    assert.ok(model.title.includes('than putting down '+OI.formatClosingCash(winner===downA?downB:downA)+' '));
+  }else if(config.mode==='downpayment'&&config.downpayment.downA===config.downpayment.downB){
+    assert.ok(model.title.startsWith('Both down payments are '+OI.formatClosingCash(config.downpayment.downA)));
+  }else assert.match(model.title,/^Under these assumptions,/);
   assert.doesNotMatch(`${model.title} ${model.detail}`,/undefined|null|NaN/);
 }
 

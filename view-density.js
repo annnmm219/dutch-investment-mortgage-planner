@@ -9,7 +9,7 @@ if(!Policy2026)throw new Error('Policy2026 must load before view-density.js');
 const BOX3=Policy2026.VALUES.box3;
 const policyPct=rate=>rate*100;
 const HEADER_TRUST_LINE='Planning estimates only, not financial, tax or mortgage advice. Your financial inputs are calculated and saved locally in your browser.';
-const HEADER_TRUST_DETAILS='Rules simplified, as of 14 Nov 2026. Your inputs are stored only in this browser (localStorage). They are not sent to us or to anyone else. The downloaded file can run offline. On GitHub Pages, GitHub records the IP address of every visitor for security. See the GitHub Privacy Statement. Other hosts and preview services may log your IP address and page requests under their own privacy policies. "Start fresh" deletes everything this planner saved in this browser.';
+const HEADER_TRUST_DETAILS='Rules simplified, as of 14 Nov 2026. Your inputs are stored only in this browser (localStorage). They are not sent to us or to anyone else. The downloaded file can run offline. On GitHub Pages, GitHub records the IP address of every visitor for security. See the GitHub Privacy Statement. Other hosts and preview services may log your IP address and page requests under their own privacy policies. "Clear saved plan" deletes everything this planner saved in this browser.';
 
 const DEFAULT_VIEW='single';
 const STANDARD_PHASE_LIMIT=6;
@@ -238,7 +238,7 @@ function bootBrowser(){
     if(line)line.textContent=temporary
       ?'Planning estimates only, not financial, tax or mortgage advice. Your inputs are calculated in this page. Automatic saving is unavailable.'
       :HEADER_TRUST_LINE;
-    const details=temporary?HEADER_TRUST_DETAILS.replace('Your inputs are stored only in this browser (localStorage).','This page cannot save your changes in browser storage.').replace('"Start fresh" deletes everything this planner saved in this browser.','Closing or reloading this page discards unsaved changes.'):HEADER_TRUST_DETAILS;
+    const details=temporary?HEADER_TRUST_DETAILS.replace('Your inputs are stored only in this browser (localStorage).','This page cannot save your changes in browser storage.').replace('"Clear saved plan" deletes everything this planner saved in this browser.','Closing or reloading this page discards unsaved changes.'):HEADER_TRUST_DETAILS;
     if(panel)panel.innerHTML=details.replace('GitHub Privacy Statement','<a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement" target="_blank" rel="noopener">GitHub Privacy Statement</a>');
     if(button)button.dataset.bound='1';
   }
@@ -249,7 +249,7 @@ function bootBrowser(){
     bar.classList.add('r65-save-compact');
     header.appendChild(bar);
     const reset=$('plannerReset');
-    if(reset){reset.textContent='Start fresh';reset.title='Clear the saved plan in this browser and start with zero balances.';}
+    if(reset){reset.textContent='Clear saved plan';reset.title='Clear the saved plan in this browser and start with zero balances.';}
     syncSaveStatus();
   }
 

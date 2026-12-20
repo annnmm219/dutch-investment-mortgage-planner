@@ -26,7 +26,7 @@ NOT FINANCIAL ADVICE. The software produces simplified planning estimates. It is
 const FOOTER_LINE='© 2026 An Tu. All rights reserved. Provided as is, without warranty. Planning estimates only, not financial, tax or mortgage advice.';
 const BORROWING_NOTICE='This planner does not check how much a lender would let you borrow. It does not apply Nibud income limits (LTI) or a lender\'s own assessment. For your maximum mortgage, ask a lender or an AFM-licensed mortgage adviser.';
 const HEADER_NOTICE='Planning estimates only, not financial, tax or mortgage advice. Your financial inputs are calculated and saved locally in your browser.';
-const HEADER_DETAILS='Rules simplified, as of 14 Nov 2026. Your inputs are stored only in this browser (localStorage). They are not sent to us or to anyone else. The downloaded file can run offline. On GitHub Pages, GitHub records the IP address of every visitor for security. See the GitHub Privacy Statement. Other hosts and preview services may log your IP address and page requests under their own privacy policies. "Start fresh" deletes everything this planner saved in this browser.';
+const HEADER_DETAILS='Rules simplified, as of 14 Nov 2026. Your inputs are stored only in this browser (localStorage). They are not sent to us or to anyone else. The downloaded file can run offline. On GitHub Pages, GitHub records the IP address of every visitor for security. See the GitHub Privacy Statement. Other hosts and preview services may log your IP address and page requests under their own privacy policies. "Clear saved plan" deletes everything this planner saved in this browser.';
 const RESULT_NOTICE='Estimate based on your assumptions and simplified 2026 rules. Not a recommendation or a tax calculation.';
 
 function withoutDetails(html){
@@ -195,8 +195,8 @@ test('approved not-advice and source label copy is exact',()=>{
   assert.match(read('view-density.js'),/Previous plan restored/);
   assert.doesNotMatch(read('view-density.js'),/aria-label','Saved'/);
   assert.match(state,/Opening the downloaded file locally needs no web host\. If you open a preview link, the preview service may log your IP address and page requests\. On GitHub Pages, GitHub records your IP address for security\./);
-  assert.match(read('view-density.js'),/reset\.textContent='Start fresh'/);
-  assert.match(state,/Start fresh\? This deletes everything this planner saved in this browser and starts a plan with zero balances\./);
+  assert.match(read('view-density.js'),/reset\.textContent='Clear saved plan'/);
+  assert.match(state,/Clear saved plan\? This deletes everything this planner saved in this browser and starts a plan with zero balances\./);
 });
 
 test('the investment UI disables legacy Box 3 modes and shows the adopted bills status',()=>{

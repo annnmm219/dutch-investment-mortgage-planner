@@ -146,6 +146,7 @@ function scenarioPurchaseFunding(S,d,buyerCashTowardPrice){
 
 function purchaseFundingReason(funding,label='Purchase'){
   const error=funding?.errors?.[0];
+  if(error?.code==='purchase-cash-shortfall')return `${label}: you need ${OI.formatClosingCash(funding.fundingShortfall)} more in starting savings to complete the purchase.`;
   return `Comparison unavailable: ${label} funding is invalid. ${error?.message||'Review the property price, transaction costs, buyer cash and starting savings.'}`;
 }
 
@@ -485,13 +486,15 @@ function runScenario(config={}){
     note='The buy strategy calculates transfer tax, NHG fee and other purchase costs from its own 2026 scenario assumptions. Property price plus purchase costs exactly equals mortgage proceeds plus buyer cash.';
   }else if(S.mode==='downpayment'){
     const d=S.downpayment,price=d.price;
+    const amountName=value=>'Down payment of '+OI.formatClosingCash(value);
+    const names=[amountName(d.downA),amountName(d.downB)];
     const fundingA=scenarioPurchaseFunding(S,d,d.downA);
     const fundingB=scenarioPurchaseFunding(S,d,d.downB);
     sourcesAndUses={A:fundingA,B:fundingB};
     if(!fundingA.valid||!fundingB.valid){
       const failed=!fundingA.valid?fundingA:fundingB;
-      const label=!fundingA.valid?'Larger-down-payment strategy':'Smaller-down-payment strategy';
-      return invalidComparison(purchaseFundingReason(failed,label),['Larger down payment','Smaller down payment'],[],[],{sourcesAndUses});
+      const label=names[!fundingA.valid?0:1];
+      return invalidComparison(purchaseFundingReason(failed,label),names,[],[],{sourcesAndUses});
     }
     const purchaseTax={wozValue:d.wozValue||price,hraRemainingMonths:Math.min(Math.round(d.mortgageYears*12),360),qualifyingInterestFraction:1};
     const ma=mortgage(S,fundingA.mortgageProceeds,d.mortgageRatePct,d.mortgageYears,d.mortgageType,0,purchaseTax),mb=mortgage(S,fundingB.mortgageProceeds,d.mortgageRatePct,d.mortgageYears,d.mortgageType,0,purchaseTax);
@@ -501,9 +504,9 @@ function runScenario(config={}){
     const ia=investment(S,{initialPortfolio:S.startPortfolio+remainingA.portfolioAdd,startingSavings:remainingA.startingSavings,flows:eq.a,openingAssessment:true,prePortfolio:S.startPortfolio,preSavings:d.cash,preDebt:S.box3.debt});
     const ib=investment(S,{initialPortfolio:S.startPortfolio+remainingB.portfolioAdd,startingSavings:remainingB.startingSavings,flows:eq.b,openingAssessment:true,prePortfolio:S.startPortfolio,preSavings:d.cash,preDebt:S.box3.debt});
     const home=futureHomeValue(S,price),selling=home*S.sellingCostPct/100,equityA=home-ma.balance-selling,equityB=home-mb.balance-selling;
-    A=result('Larger down payment',{net:ia.wealth+equityA,...financialResult(ia),equity:equityA,mortgage:ma.balance,interest:ma.totalInterest,mortTax:ma.totalTaxBenefit,owner:owner.total,
+    A=result(names[0],{net:ia.wealth+equityA,...financialResult(ia),equity:equityA,mortgage:ma.balance,interest:ma.totalInterest,mortTax:ma.totalTaxBenefit,owner:owner.total,
       vve:owner.vve,maintenance:owner.maintenance,ownerTaxes:owner.ownerTaxes,insurance:owner.insurance,groundLease:owner.groundLease,purchase:fundingA.transactionCosts,purchasePrice:price,buyerCash:fundingA.totalBuyerCash,mortgageProceeds:fundingA.mortgageProceeds,fundingDifference:fundingA.identityDifference,selling});
-    B=result('Smaller down payment',{net:ib.wealth+equityB,...financialResult(ib),equity:equityB,mortgage:mb.balance,interest:mb.totalInterest,mortTax:mb.totalTaxBenefit,owner:owner.total,
+    B=result(names[1],{net:ib.wealth+equityB,...financialResult(ib),equity:equityB,mortgage:mb.balance,interest:mb.totalInterest,mortTax:mb.totalTaxBenefit,owner:owner.total,
       vve:owner.vve,maintenance:owner.maintenance,ownerTaxes:owner.ownerTaxes,insurance:owner.insurance,groundLease:owner.groundLease,purchase:fundingB.transactionCosts,purchasePrice:price,buyerCash:fundingB.totalBuyerCash,mortgageProceeds:fundingB.mortgageProceeds,fundingDifference:fundingB.identityDifference,selling});
     note='Each down-payment strategy recalculates its complete purchase ledger. NHG fees can differ because the mortgage amount differs, while transfer-tax and other property assumptions remain common.';
   }else if(S.mode==='mortgage-invest'){
@@ -577,7 +580,7 @@ if(divider){divider.querySelector('h2').textContent='Scenarios';divider.querySel
 const engine=document.createElement('div');
 engine.id='decisionEngine';
 engine.innerHTML=`
-<div class="card scenario-builder"><div class="section-head"><div><p class="section-label">1 · Choose the decision</p><p class="section-note">Purchase decisions draw directly from household starting savings, so spending cash changes future Box 3.</p></div></div><div class="grid3"><div class="field"><label for="comparisonType">What do you want to compare?</label><select id="comparisonType"><option value="buy-rent" selected>Buy a home vs Rent + invest</option><option value="downpayment">Larger down payment vs Smaller down payment</option><option value="mortgage-invest">Extra mortgage repayment vs Invest</option><option value="linear-annuity">Linear vs Annuity + invest cash-flow difference</option><option value="sell-rent">Keep home vs Sell now + rent/invest</option></select></div><div class="field"><label for="scenarioHorizonNew">How many years do you want to compare?</label><input id="scenarioHorizonNew" type="number" min="1" max="40" step="1" value="10"></div><div class="field"><label for="scenarioReturnNew">Expected annual investment return (%)</label><input id="scenarioReturnNew" type="number" min="-30" max="30" step="0.5" value="5"><p class="inline">5% is an effective annual planning starting point, not a forecast.</p></div></div><div id="scenarioQuestionNoteNew" class="callout"></div><div id="scenarioCashSourceNoteNew" class="callout"></div>
+<div class="card scenario-builder"><div class="section-head"><div><p class="section-label">1 · Choose the decision</p><p class="section-note">Purchase decisions draw directly from household starting savings, so spending cash changes future Box 3.</p></div></div><div class="grid3"><div class="field"><label for="comparisonType">What do you want to compare?</label><select id="comparisonType"><option value="buy-rent" selected>Buy a home vs Rent + invest</option><option value="downpayment">Compare two down payments</option><option value="mortgage-invest">Extra mortgage repayment vs Invest</option><option value="linear-annuity">Linear vs Annuity + invest cash-flow difference</option><option value="sell-rent">Keep home vs Sell now + rent/invest</option></select></div><div class="field"><label for="scenarioHorizonNew">How many years do you want to compare?</label><input id="scenarioHorizonNew" type="number" min="1" max="40" step="1" value="10"></div><div class="field"><label for="scenarioReturnNew">Expected annual investment return (%)</label><input id="scenarioReturnNew" type="number" min="-30" max="30" step="0.5" value="5"><p class="inline">5% is an effective annual planning starting point, not a forecast.</p></div></div><div id="scenarioQuestionNoteNew" class="callout"></div><div id="scenarioCashSourceNoteNew" class="callout"></div>
 <div class="scenario-specific-new" data-scenario="buy-rent"><div class="grid3 scenario-specific-grid-new"><div class="field"><label for="scenarioBuyPriceNew">House price</label><input id="scenarioBuyPriceNew" type="number" min="0" step="1000" value="350000"></div><div class="field"><label for="scenarioBuyCostsNew">Other purchase and financing costs</label><input id="scenarioBuyCostsNew" type="number" min="0" step="500" value="8000"><p class="inline">Scenario-specific amount excluding transfer tax and the calculated NHG fee.</p></div><div class="field"><label for="scenarioDownPaymentNew">Your down payment (€)</label><input id="scenarioDownPaymentNew" type="number" min="0" step="1000" value="35000"></div><div class="field"><label for="scenarioRentNew">Monthly rent at the start of the comparison (€)</label><input id="scenarioRentNew" type="number" min="0" step="25" value="1600"><p class="inline">Use current rent or realistic comparable rent at the scenario start.</p></div><div class="field"><label for="scenarioBuyRateNew">Mortgage interest rate (% per year)</label><input id="scenarioBuyRateNew" type="number" min="0" max="20" step="0.01" value="4.00"></div><div class="field"><label for="scenarioBuyYearsNew">How many years will you take to repay the mortgage?</label><input id="scenarioBuyYearsNew" type="number" min="1" max="40" step="1" value="30"></div><div class="field"><label for="scenarioBuyMortgageTypeNew">Mortgage method</label><select id="scenarioBuyMortgageTypeNew"><option value="annuity" selected>Annuity</option><option value="linear">Linear</option></select><p class="inline">Review the repayment method for this purchase.</p></div></div></div>
 <div class="scenario-specific-new hidden" data-scenario="downpayment"><div class="grid3 scenario-specific-grid-new"><div class="field"><label for="scenarioDpPriceNew">House price</label><input id="scenarioDpPriceNew" type="number" min="0" step="1000" value="350000"></div><div class="field"><label for="scenarioDpCostsNew">Other purchase and financing costs</label><input id="scenarioDpCostsNew" type="number" min="0" step="500" value="8000"><p class="inline">Shared amount excluding transfer tax and the strategy-specific calculated NHG fee.</p></div><div class="field"><label for="scenarioDownANew">Down payment in Option A (€)</label><input id="scenarioDownANew" type="number" min="0" step="1000" value="35000"></div><div class="field"><label for="scenarioDownBNew">Down payment in Option B (€)</label><input id="scenarioDownBNew" type="number" min="0" step="1000" value="15000"></div><div class="field"><label for="scenarioDpRateNew">Mortgage interest rate (% per year)</label><input id="scenarioDpRateNew" type="number" min="0" max="20" step="0.01" value="4.00"></div><div class="field"><label for="scenarioDpYearsNew">How many years will you take to repay the mortgage?</label><input id="scenarioDpYearsNew" type="number" min="1" max="40" step="1" value="30"></div><div class="field"><label for="scenarioDpMortgageTypeNew">Mortgage method</label><select id="scenarioDpMortgageTypeNew"><option value="annuity" selected>Annuity</option><option value="linear">Linear</option></select><p class="inline">The two down-payment strategies use the same repayment method.</p></div></div></div>
 
@@ -598,7 +601,7 @@ engine.innerHTML=`
       </div>
       <div id="scenarioStarterConditionsNew" class="grid2 hidden">
         <div class="toggle"><input id="scenarioStarterMainResidenceNew" type="checkbox" checked><label for="scenarioStarterMainResidenceNew">I will use the property as my main residence</label></div>
-        <div class="field"><label for="scenarioStarterUnusedNew">Have you used the first-time buyer transfer tax exemption before?</label><select id="scenarioStarterUnusedNew" aria-describedby="scenarioStarterUnusedNewHelp"><option value="no">No</option><option value="yes">Yes</option><option value="unknown">I’m not sure</option></select><p class="inline" id="scenarioStarterUnusedNewHelp">Each person can use the starter exemption only once. If unsure, check with your notary.</p></div>
+        <div class="field"><label for="scenarioStarterUnusedNew">Have you used the first-time buyer transfer tax exemption before?</label><select id="scenarioStarterUnusedNew" aria-describedby="scenarioStarterUnusedNewHelp"><option value="">Choose an answer</option><option value="no">No</option><option value="yes">Yes</option><option value="unknown">I’m not sure</option></select><p class="inline" id="scenarioStarterUnusedNewHelp">Each person can use the starter exemption only once. If unsure, check with your notary.</p></div>
       </div>
       <div class="grid2 advanced-grid" style="margin-top:12px">
         <div class="toggle"><input id="scenarioPurchaseHraEnabledNew" type="checkbox" checked><label for="scenarioPurchaseHraEnabledNew">Include modeled mortgage-interest relief for this purchase</label></div>
@@ -608,10 +611,10 @@ engine.innerHTML=`
     </div>
   </details>
 </div>
-<div class="scenario-specific-new hidden" data-scenario="mortgage-invest"><div class="grid2 scenario-specific-grid-new"><div class="field"><label for="scenarioExtraMonthlyNew">How much extra can you set aside each month? (€)</label><input id="scenarioExtraMonthlyNew" type="number" min="0" step="50" value="500" aria-describedby="scenarioExtraMonthlyNewHint"><p class="inline" id="scenarioExtraMonthlyNewHint">Only enter the extra money you are deciding whether to invest or use to repay your mortgage faster.</p></div><div class="field"><label for="scenarioBudgetPolicy">What happens to your budget once the mortgage is paid off?</label><select id="scenarioBudgetPolicy"><option value="fixed">Keep investing the freed payments</option><option value="variable">Let monthly spending fall</option></select><p class="inline">Keep the starting budget to see what happens if you invest the money you used to spend on mortgage payments.</p></div></div></div>
+<div class="scenario-specific-new hidden" data-scenario="mortgage-invest"><div class="grid2 scenario-specific-grid-new"><div class="field"><label for="scenarioExtraMonthlyNew">How much extra can you set aside each month? (€)</label><input id="scenarioExtraMonthlyNew" type="number" min="0" step="50" value="500" aria-describedby="scenarioExtraMonthlyNewHint"><p class="inline" id="scenarioExtraMonthlyNewHint">Only enter the extra money you are deciding whether to invest or use to repay your mortgage faster.</p></div><div class="field"><label for="scenarioBudgetPolicy">What happens to your budget once the mortgage is paid off?</label><select id="scenarioBudgetPolicy"><option value="fixed">Keep investing the freed payments</option><option value="variable">Let monthly spending fall</option></select><p class="inline" id="budgetPolicyHint">Keep the starting budget to see what happens if you invest the money you used to spend on mortgage payments.</p></div></div></div>
 <div class="scenario-specific-new hidden" data-scenario="linear-annuity"><div class="callout"><strong>Uses the reviewed scenario snapshot.</strong> Both structures use the same visible balance, rate and term. The cheaper monthly strategy invests the difference.</div></div>
 <div class="scenario-specific-new hidden" data-scenario="sell-rent"><div class="grid2 scenario-specific-grid-new"><div class="field"><label for="scenarioHomeValueNew">Current home value</label><input id="scenarioHomeValueNew" type="number" min="0" step="1000" value="400000"></div><div class="field"><label for="scenarioSellRentNew">Monthly rent at the start of the comparison (€)</label><input id="scenarioSellRentNew" type="number" min="0" step="25" value="1600"><p class="inline">Expected rent immediately after selling.</p></div></div></div></div>
-<div class="card"><div class="section-head"><div><p class="section-label">2 · Shared assumptions</p><p class="section-note">Both strategies use the same economic assumptions. Owner-only costs are included in affordability and comparison cash flows.</p></div></div><div class="grid3"><div class="field scenario-budget-field"><label for="scenarioMonthlyBudgetNew">Monthly housing + investing budget</label><input id="scenarioMonthlyBudgetNew" type="number" min="0" step="50" value="2500"><p class="inline">Affordability check only. Common surplus is excluded from the comparison.</p></div><div class="field scenario-existing-mortgage-method-field"><label for="scenarioMortgageMethodNew">Existing-mortgage method where relevant</label><select id="scenarioMortgageMethodNew"><option value="selected" selected>Use selected method from Mortgage</option><option value="linear">Linear</option><option value="annuity">Annuity</option></select></div><div class="field scenario-upfront-field"><label for="scenarioUpfrontCashTreatmentNew">What happens to your remaining savings?</label><select id="scenarioUpfrontCashTreatmentNew"><option value="invest" selected>Invest it</option><option value="savings">Keep it in savings</option></select><p class="inline">Applies to Buy/Rent and Down Payment only.</p></div><div class="field"><label for="scenarioHomeGrowthNew">Expected yearly change in property value (%)</label><input id="scenarioHomeGrowthNew" type="number" min="-20" max="20" step="0.25" value="2"></div><div class="field"><label for="scenarioRentGrowthNew">Expected yearly change in rent (%)</label><input id="scenarioRentGrowthNew" type="number" min="-10" max="20" step="0.25" value="2.5"></div><div class="field"><label for="scenarioSellingCostNew">Selling costs % of home value</label><input id="scenarioSellingCostNew" type="number" min="0" max="15" step="0.25" value="2"></div><div class="field"><label for="scenarioOwnerCostGrowthNew">Expected yearly change in homeownership costs (%)</label><input id="scenarioOwnerCostGrowthNew" type="number" min="-10" max="20" step="0.25" value="2"><p class="inline">Escalates VVE, maintenance, owner taxes, insurance and ground lease from their starting amounts.</p></div><div class="field"><label for="scenarioVveNew">Monthly homeowners’ association fees (VvE) and other costs (€)</label><input id="scenarioVveNew" type="number" min="0" step="25" value="250"></div><div class="field"><label for="scenarioMaintenanceNew">Other owner maintenance per year</label><input id="scenarioMaintenanceNew" type="number" min="0" step="100" value="1500"></div><div class="field"><label for="scenarioOwnerTaxesNew">Annual municipal property tax (OZB, €)</label><input id="scenarioOwnerTaxesNew" type="number" min="0" step="50" value="0"><p class="inline">Optional owner-only planning input.</p></div><div class="field"><label for="scenarioInsuranceNew">Homeowner building insurance per year</label><input id="scenarioInsuranceNew" type="number" min="0" step="50" value="0"><p class="inline">Optional owner-only planning input.</p></div><div class="field"><label for="scenarioGroundLeaseNew">Annual land lease payment (erfpacht, €)</label><input id="scenarioGroundLeaseNew" type="number" min="0" step="50" value="0"><p class="inline">Optional. Use 0 if not applicable.</p></div><div class="field"><label for="scenarioGroundRentBoughtOffNew">Has the ground rent been paid in advance?</label><select id="scenarioGroundRentBoughtOffNew"><option value="no" selected>no</option><option value="yes">yes</option></select></div><div class="field"><label for="scenarioGroundRentPerpetualNew">Does the lease run forever, regardless of who owns it?</label><select id="scenarioGroundRentPerpetualNew"><option value="dont-know" selected>don't know</option><option value="no">no</option><option value="yes">yes</option></select></div><div class="field"><label for="scenarioGroundRentNotaryNew">Land lease value calculated by your notary (€)</label><input id="scenarioGroundRentNotaryNew" type="number" min="0" step="100" value="" data-optional="true"></div><div class="field"><label for="scenarioNotaryTransferDateNew">Expected date of ownership transfer (levering)</label><input id="scenarioNotaryTransferDateNew" type="date"></div><p id="scenarioErfpachtStarterNote" class="inline"></p></div><div class="callout scenario-principle"><strong>Fair-cash-flow rule:</strong> both strategies receive the same starting capital and monthly cash capacity. Mortgage principal becomes home equity. It is not treated as an economic expense. The cheaper strategy invests the dated difference.</div><div class="callout"><strong>Assumption discipline:</strong> the normal sensitivity range defaults to 2–10%. If you enter 12–14%, treat those as optimistic stress cases rather than a base plan.</div><div id="scenarioBudgetStatusNew" class="callout scenario-budget-status"></div><div id="scenarioTaxNoteNew" class="foot"></div></div>
+<div class="card"><div class="section-head"><div><p class="section-label">2 · Shared assumptions</p><p class="section-note">Both strategies use the same economic assumptions. Owner-only costs are included in affordability and comparison cash flows.</p></div></div><div class="grid3"><div class="field scenario-budget-field"><label for="scenarioMonthlyBudgetNew">Monthly housing + investing budget</label><input id="scenarioMonthlyBudgetNew" type="number" min="0" step="50" value="2500"><p class="inline">Affordability check only. Common surplus is excluded from the comparison.</p></div><div class="field scenario-existing-mortgage-method-field"><label for="scenarioMortgageMethodNew">Existing-mortgage method where relevant</label><select id="scenarioMortgageMethodNew"><option value="selected" selected>Use selected method from Mortgage</option><option value="linear">Linear</option><option value="annuity">Annuity</option></select></div><div class="field scenario-upfront-field"><label for="scenarioUpfrontCashTreatmentNew">What will you do with money left after the purchase?</label><select id="scenarioUpfrontCashTreatmentNew"><option value="invest" selected>Invest it</option><option value="savings">Keep it in savings</option></select><p class="inline">Applies to Buy/Rent and Down Payment only.</p></div><div class="field"><label for="scenarioHomeGrowthNew">Expected yearly change in property value (%)</label><input id="scenarioHomeGrowthNew" type="number" min="-20" max="20" step="0.25" value="2"></div><div class="field"><label for="scenarioRentGrowthNew">Expected yearly change in rent (%)</label><input id="scenarioRentGrowthNew" type="number" min="-10" max="20" step="0.25" value="2.5"></div><div class="field"><label for="scenarioSellingCostNew">Selling costs % of home value</label><input id="scenarioSellingCostNew" type="number" min="0" max="15" step="0.25" value="2"></div><div class="field"><label for="scenarioOwnerCostGrowthNew">Expected yearly change in homeownership costs (%)</label><input id="scenarioOwnerCostGrowthNew" type="number" min="-10" max="20" step="0.25" value="2"><p class="inline">Escalates VVE, maintenance, owner taxes, insurance and ground lease from their starting amounts.</p></div><div class="field"><label for="scenarioVveNew">Monthly homeowners’ association fees (VvE) and other costs (€)</label><input id="scenarioVveNew" type="number" min="0" step="25" value="250"></div><div class="field"><label for="scenarioMaintenanceNew">Other owner maintenance per year</label><input id="scenarioMaintenanceNew" type="number" min="0" step="100" value="1500"></div><div class="field"><label for="scenarioOwnerTaxesNew">Annual municipal property tax (OZB, €)</label><input id="scenarioOwnerTaxesNew" type="number" min="0" step="50" value="0"><p class="inline">Optional owner-only planning input.</p></div><div class="field"><label for="scenarioInsuranceNew">Homeowner building insurance per year</label><input id="scenarioInsuranceNew" type="number" min="0" step="50" value="0"><p class="inline">Optional owner-only planning input.</p></div><div class="field"><label for="scenarioGroundLeaseNew">Annual land lease payment (erfpacht, €)</label><input id="scenarioGroundLeaseNew" type="number" min="0" step="50" value="0"><p class="inline">Optional. Use 0 if not applicable.</p></div><div class="field"><label for="scenarioGroundRentBoughtOffNew">Has the ground rent been paid in advance?</label><select id="scenarioGroundRentBoughtOffNew"><option value="no" selected>no</option><option value="yes">yes</option></select></div><div class="field"><label for="scenarioGroundRentPerpetualNew">Does the lease run forever, regardless of who owns it?</label><select id="scenarioGroundRentPerpetualNew"><option value="dont-know" selected>don't know</option><option value="no">no</option><option value="yes">yes</option></select></div><div class="field"><label for="scenarioGroundRentNotaryNew">Land lease value calculated by your notary (€)</label><input id="scenarioGroundRentNotaryNew" type="number" min="0" step="100" value="" data-optional="true"></div><div class="field"><label for="scenarioNotaryTransferDateNew">Expected date of ownership transfer (levering)</label><input id="scenarioNotaryTransferDateNew" type="date"></div><p id="scenarioErfpachtStarterNote" class="inline"></p></div><div class="callout scenario-principle"><strong>Fair-cash-flow rule:</strong> both strategies receive the same starting capital and monthly cash capacity. Mortgage principal becomes home equity. It is not treated as an economic expense. The cheaper strategy invests the dated difference.</div><div class="callout"><strong>Assumption discipline:</strong> the normal sensitivity range defaults to 2–10%. If you enter 12–14%, treat those as optimistic stress cases rather than a base plan.</div><div id="scenarioBudgetStatusNew" class="callout scenario-budget-status"></div><div id="scenarioTaxNoteNew" class="foot"></div></div>
 <div class="card"><div class="section-head"><div><p class="section-label">3 · Result</p><p class="section-note">Final comparable wealth includes the household financial ledger and home equity / mortgage differences relevant to the selected decision.</p></div></div><div id="scenarioVerdictNew" class="scenario-verdict-new"></div><p class="result-disclaimer" id="scenarioResultDisclaimer">Estimate based on your assumptions and simplified 2026 rules. Not a recommendation or a tax calculation.</p><div class="compare-grid scenario-result-grid-new"><div class="strategy-result-new" id="strategyAResultNew"></div><div class="strategy-result-new" id="strategyBResultNew"></div></div><details class="inner-fold"><summary>Why the result looks this way</summary><div class="inner-fold-body"><div class="table-wrap scenario-table-wrap-new"><table class="scenario-table-new"><thead><tr><th>Driver</th><th id="strategyAHeadNew">Strategy A</th><th id="strategyBHeadNew">Strategy B</th></tr></thead><tbody id="scenarioBreakdownBodyNew"></tbody></table></div></div></details><p class="borrowing-notice" id="scenarioPurchaseBorrowingNotice">This planner doesn't check what a lender would let you borrow. Ask a lender or an AFM-licensed adviser. <button type="button" class="info-button" id="scenarioPurchaseBorrowingInfo" aria-expanded="false" aria-controls="scenarioPurchaseBorrowingPanel" aria-label="More about borrowing limits">ⓘ</button><span id="scenarioPurchaseBorrowingPanel" class="info-panel" role="region" aria-labelledby="scenarioPurchaseBorrowingInfo">This planner does not check how much a lender would let you borrow. It does not apply Nibud income limits (LTI) or a lender's own assessment. For your maximum mortgage, ask a lender or an AFM-licensed mortgage adviser.</span></p><details class="inner-fold hidden" id="scenarioFundingDetailsNew"><summary>How the purchase is funded</summary><div class="inner-fold-body"><p class="subsection-copy">Each funded purchase must satisfy property price + transaction costs = mortgage proceeds + buyer cash.</p><div class="table-wrap scenario-table-wrap-new"><table class="scenario-table-new"><thead><tr><th>Funding line</th><th id="fundingAHeadNew">Strategy A</th><th id="fundingBHeadNew">Strategy B</th></tr></thead><tbody id="scenarioFundingBodyNew"></tbody></table></div><div class="callout" id="scenarioFundingStatusNew"></div></div></details></div>
 <details class="fold"><summary>What if investment returns are different?</summary><div class="fold-body"><p class="subsection-copy">Normal planning range defaults to 2–10%. You can enter higher returns manually as explicit upside stress tests.</p><div class="grid3 advanced-grid"><div class="field"><label for="sensitivityLowNew">Lowest effective annual return %</label><input id="sensitivityLowNew" type="number" min="-30" max="30" step="0.5" value="2"></div><div class="field"><label for="sensitivityHighNew">Highest effective annual return %</label><input id="sensitivityHighNew" type="number" min="-30" max="30" step="0.5" value="10"></div><div class="field"><label for="sensitivityStepNew">Increase the tested return by (percentage points)</label><input id="sensitivityStepNew" type="number" min="0.5" max="10" step="0.5" value="2"></div></div><div id="sensitivitySummaryNew" class="callout"></div><div class="table-wrap sensitivity-wrap-new"><table class="scenario-table-new"><thead><tr><th>Effective annual investment return</th><th>Strategy A</th><th>Strategy B</th><th>Option with higher estimated wealth</th></tr></thead><tbody id="sensitivityBodyNew"></tbody></table></div></div></details>`;
 
@@ -643,7 +646,7 @@ startingCard.innerHTML=`<div class="section-head"><div><p class="section-label">
   <div class="field"><label for="scenarioMortgageMethodFresh">Mortgage method <span class="scenario-source-tag" data-source-for="scenarioMortgageMethodFresh"></span></label><select id="scenarioMortgageMethodFresh"><option value="annuity">Annuity</option><option value="linear">Linear</option></select></div>
 </div></div>
 <p class="subsection-title">Mortgage tax relief (Box 1)</p><div class="grid3">
-  <div class="field"><label for="scenarioTaxTreatmentFresh">How should we estimate your mortgage tax relief?</label><select id="scenarioTaxTreatmentFresh" aria-describedby="taxChoiceHelp"><option value="auto" selected>Automatic 2026 Box 1 calculation</option><option value="manual">Use my estimated deduction rate</option><option value="none">Exclude mortgage tax (compare gross costs)</option></select><p class="inline" id="taxChoiceHelp">Unsure how much qualifies? <button type="button" id="compareGross" class="secondary">I’m not sure. Compare without mortgage tax</button></p></div>
+  <div class="field"><label for="scenarioTaxTreatmentFresh">How should we estimate your mortgage tax relief?</label><select id="scenarioTaxTreatmentFresh" aria-describedby="taxChoiceHelp"><option value="auto" selected>Automatic 2026 Box 1 calculation</option><option value="manual">Use my estimated deduction rate</option><option value="none">Exclude mortgage tax (compare gross costs)</option></select><p class="inline" id="taxChoiceHelp">Unsure how much qualifies? <button type="button" id="compareGross" class="secondary">Compare without mortgage tax relief</button></p></div>
   <div class="field scenario-tax-auto"><label for="scenarioIncomeFresh">Annual income before tax (Box 1, €) <span class="scenario-source-tag" data-source-for="scenarioIncomeFresh"></span></label><input id="scenarioIncomeFresh" type="number" min="0" step="1000" placeholder="Required for automatic tax"></div>
   <div class="field scenario-tax-enabled"><label for="scenarioWozFresh">WOZ value <span class="scenario-source-tag" data-source-for="scenarioWozFresh"></span></label><input id="scenarioWozFresh" type="number" min="0" step="1000" placeholder="Required when mortgage tax is included" aria-describedby="scenarioWozFreshHint"><p class="inline" id="scenarioWozFreshHint">Use the official property value on your municipal WOZ assessment.</p></div>
   <div class="field scenario-tax-manual hidden"><label for="scenarioManualDeductionFresh">Your estimated mortgage tax relief rate (%) <span class="scenario-source-tag" data-source-for="scenarioManualDeductionFresh"></span></label><input id="scenarioManualDeductionFresh" type="number" min="0" max="60" step="0.01" value="${DEDUCTION_CAP_PCT}"></div>
@@ -771,7 +774,65 @@ function scenarioTaxConfig(mode){
 
 function scenarioStartingData(mode){return{startYear:clamp(num('scenarioStartYearFresh',2026),2020,2100),startMonth:clamp(num('scenarioStartMonthFresh',1),1,12),investmentReturnPct:clamp(num('scenarioReturnNew',5),-30,30),startPortfolio:Math.max(0,num('scenarioStartPortfolioFresh',0)),mortgageType:$('scenarioMortgageMethodFresh')?.value==='linear'?'linear':'annuity',mortgage:{...II.mortgageRateChange('scenario'),balance:Math.max(0,num('scenarioMortgageBalanceFresh',0)),ratePct:clamp(num('scenarioMortgageRateFresh',0),0,20),years:clamp(num('scenarioMortgageYearsFresh',30),1,40)},tax:scenarioTaxConfig(mode),box3:scenarioBox3()}}
 
-let scenarioSourceMode=null;
+let scenarioSourceMode=null,showMissing=false,firstMissing=null;
+const touchedFields=new Set();
+const resultAction=document.createElement('button');
+resultAction.id='scenarioResultAction';
+resultAction.className='scenario-result-action';
+resultAction.type='button';
+engine.appendChild(resultAction);
+function focusAnswer(el){
+  if(!el)return;
+  for(let p=el;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;
+  el.focus({preventScroll:true});
+  el.scrollIntoView({block:'center'});
+}
+resultAction.addEventListener('click',()=>{
+  showMissing=true;
+  updateEngine();
+  focusAnswer(firstMissing||$('purchaseReviewConfirm')||$('scenarioVerdictNew'));
+});
+$('scenarioVerdictNew').tabIndex=-1;
+let confirmedAssumptions=null;
+const editedAssumptions=new Set();
+function resetReview(){
+  showMissing=false;firstMissing=null;confirmedAssumptions=null;
+  touchedFields.clear();editedAssumptions.clear();
+}
+function reviewPurchase(config,verdict){
+  const cashId='scenarioUpfrontCashTreatmentNew',costId='scenarioDeductibleFinancingCostsNew';
+  const auto=config.tax.enabled&&config.tax.calculationMode==='box1-2026'&&config.purchaseRules.propertyUse==='main-residence';
+  const key=JSON.stringify([scenarioSourceMode,config.mode,config.upfrontCashTreatment,auto?config.purchaseRules.deductibleFinancingCosts:null]);
+  const review=document.createElement('div');
+  review.id='purchaseDecisionReview';
+  const title=document.createElement('strong');
+  title.textContent='Check your purchase assumptions';
+  review.appendChild(title);
+  function add(id,summary){
+    const row=document.createElement('p'),edit=document.createElement('button');
+    edit.type='button';edit.textContent='Edit';
+    edit.setAttribute('aria-label','Edit '+summary);
+    edit.onclick=()=>focusAnswer($(id));
+    const snapshot=purchaseSnapshot(),imported=scenarioSourceMode==='imported';
+    const original=id===cashId?(snapshot?'savings':'invest'):(snapshot?.deductible??0);
+    const changed=id===cashId?config.upfrontCashTreatment!==original:config.purchaseRules.deductibleFinancingCosts!==original;
+    let source=editedAssumptions.has(id)||changed?'Edited here':'Starting assumption';
+    if(imported&&!editedAssumptions.has(id)&&!changed){
+      source=id===costId&&snapshot?.deductible!=null?'Copied from purchase costs at import':'Comparison default';
+    }
+    if(imported&&snapshot&&id===costId&&snapshot.deductible==null&&!editedAssumptions.has(id))source='Saved comparison value';
+    row.append(summary+' · '+source+' ',edit);review.appendChild(row);
+  }
+  add(cashId,config.upfrontCashTreatment==='savings'?'Keep remaining cash in savings':'Invest remaining cash');
+  if(auto)add(costId,OI.formatClosingCash(config.purchaseRules.deductibleFinancingCosts)+' in first-year deductible financing costs');
+  if(confirmedAssumptions!==key){
+    const button=document.createElement('button');
+    button.id='purchaseReviewConfirm';button.type='button';button.textContent='Confirm assumptions and view result';
+    button.onclick=()=>{confirmedAssumptions=key;updateEngine();focusAnswer(verdict);};
+    review.appendChild(button);resultCard.classList.add('awaiting-purchase-review');
+  }
+  verdict.before(review);
+}
 const sourceFieldIds=['scenarioStartMonthFresh','scenarioStartYearFresh','scenarioStartPortfolioFresh','scenarioStartSavingsFresh','scenarioStartDebtFresh','scenarioBox3ModeFresh','scenarioTaxPartnersFresh','scenarioBox3PaySourceFresh','scenarioSavingsReturnFresh','scenarioDebtInterestFresh','scenarioMortgageBalanceFresh','scenarioMortgageRateFresh','scenarioMortgageYearsFresh','scenarioFixedRateMonthsFresh','scenarioResetRateFresh','scenarioMortgageMethodFresh','scenarioIncomeFresh','scenarioWozFresh','scenarioManualDeductionFresh','scenarioHraYearsFresh','scenarioQualifyingDebtFresh'];
 function setScenarioValue(id,value){const el=$(id);if(el&&value!==null&&value!==undefined)el.value=String(value)}
 function setSourceTags(label){document.querySelectorAll('.scenario-source-tag').forEach(tag=>{tag.textContent=label});}
@@ -898,7 +959,7 @@ function copyPurchase(p,x){
   Object.entries(data).forEach(([id,value])=>setScenarioValue(id,value));
   $('scenarioJointProfile').checked=joint&&p.occupancy==='main'&&!p.box1Blocked;
   $('scenarioAppraisalAtPriceNew').checked=p.appraisalSource==='auto';
-  $('scenarioStarterUnusedNew').value=$('singleStarterUsed')?.value||'no';
+  $('scenarioStarterUnusedNew').value=$('singleStarterUsed')?.value||'';
   $('scenarioStarterMainResidenceNew').checked=!p.nonMain;
   const other=$('purchaseOwnerMonthly').value;
   setScenarioValue('scenarioMonthlyBudgetNew',$('purchaseComfortMonthly').value);
@@ -910,7 +971,7 @@ function copyPurchase(p,x){
   for(const id of ['scenarioMaintenanceNew','scenarioOwnerTaxesNew','scenarioInsuranceNew'])setScenarioValue(id,0);
   syncOwnerMode();
   $('scenarioPurchaseSnapshot').value=JSON.stringify({
-    before:String(p.savings),active:null,nhgMode,
+    before:String(p.savings),active:null,nhgMode,deductible,
     occupancy:p.occupancy,fiscalPartners:p.fiscalPartners,initialFee,
     manual,tax:p.transferTax,price:p.price,transferDate:data.scenarioNotaryTransferDateNew
   });
@@ -924,7 +985,7 @@ function clearImportedPurchase(){
   // Do not leak a previous joint purchase or paid fee into a fresh comparison.
   const defaults={scenarioBuyingWithNew:'alone',scenarioPurchaseTypeNew:'existing-home',
     scenarioBindingOfferDateNew:'',scenarioNhgNonEnergyCostStackNew:'',scenarioQualifyingEnergySpendNew:0,
-    scenarioJointTransferTaxNew:'',scenarioManualTransferTaxNew:0,scenarioBuyerAgeNew:'',scenarioStarterUnusedNew:'no',
+    scenarioJointTransferTaxNew:'',scenarioManualTransferTaxNew:0,scenarioBuyerAgeNew:'',scenarioStarterUnusedNew:'',
     scenarioNotaryTransferDateNew:'',scenarioGroundRentNotaryNew:'',scenarioGroundRentBoughtOffNew:'no',
     scenarioGroundRentPerpetualNew:'dont-know',scenarioPurchaseAppraisedValueNew:'',
     scenarioTransferTaxModeNew:'main',scenarioPurchaseNhgModeNew:'none',scenarioPropertyUseNew:'main-residence',scenarioUpfrontCashTreatmentNew:'invest',
@@ -1044,6 +1105,13 @@ function visibility(){
   $('scenarioStartingDataCard')?.classList.toggle('hidden',!scenarioSourceMode);
   $('scenarioEconomicInputsStage91')?.classList.toggle('hidden',!scenarioSourceMode);
   $('taxChoiceHelp').hidden=$('scenarioTaxTreatmentFresh').value==='none';
+  let grossNote=$('grossTaxNote');
+  if(!grossNote){
+    grossNote=document.createElement('p');grossNote.id='grossTaxNote';grossNote.className='inline';
+    grossNote.textContent='We’ll show costs before tax relief. You can add your tax details later.';
+    $('taxChoiceHelp').after(grossNote);
+  }
+  grossNote.hidden=!$('taxChoiceHelp').hidden;
   $('scenarioExistingMortgageFresh')?.classList.toggle('hidden',purchaseMode);
   document.querySelectorAll('.scenario-tax-eligibility').forEach(el=>el.classList.toggle('hidden',purchaseMode||$('scenarioTaxTreatmentFresh')?.value==='none'));
   const taxTreatment=$('scenarioTaxTreatmentFresh')?.value||'auto';
@@ -1053,6 +1121,7 @@ function visibility(){
   document.querySelectorAll('.scenario-tax-auto').forEach(el=>el.classList.toggle('hidden',taxTreatment!=='auto'));
   document.querySelectorAll('.scenario-tax-manual').forEach(el=>el.classList.toggle('hidden',taxTreatment!=='manual'));
   document.querySelectorAll('.scenario-tax-enabled').forEach(el=>el.classList.toggle('hidden',taxTreatment==='none'));
+  $('budgetPolicyHint').textContent=$('scenarioBudgetPolicy').value==='fixed'?'After payoff, the money freed from the mortgage stays in your investment budget.':'After payoff, spending can fall. Only the amounts still allocated to investments are deposited.';
   $('scenarioQuestionNoteNew').textContent=question(mode);
   const copy=purchaseSnapshot();
   const paid=copy?.initialFee||0;
@@ -1227,8 +1296,19 @@ function scenarioInputReport(mode){
   const nonMain=purchase&&$('scenarioPropertyUseNew')?.value==='non-main';
   const controls=[...engine.querySelectorAll('input')].filter(el=>!sensitivityFold.contains(el)&&!el.closest('#nextEuroCard')&&
     !(nonMain&&['scenarioIncomeFresh','scenarioWozFresh','scenarioManualDeductionFresh'].includes(el.id)));
-  $('scenarioWozFresh').dataset.optional=String(purchase);
-  const report=II.validateControls(controls);
+  const cashLabel=$('scenarioStartSavingsFresh').labels[0];
+  const cashPrompt=purchase?'How much do you have in savings before buying? (€) ':'Savings and cash ';
+  if(cashLabel.firstChild.nodeValue!==cashPrompt)cashLabel.firstChild.nodeValue=cashPrompt;
+  const woz=$('scenarioWozFresh');
+  woz.dataset.optional=String(purchase);
+  woz.placeholder=purchase?'Optional for a purchase':'Enter the assessed value';
+  $('scenarioWozFreshHint').textContent=purchase?'If you leave this blank, we use the purchase price as an estimate.':'Use the official property value on your municipal WOZ assessment.';
+  const eligibilityActive=purchase&&!nonMain&&$('scenarioTaxTreatmentFresh').value!=='none';
+  for(const id of ['scenarioPurchaseHraYearsNew','scenarioPurchaseQualifyingDebtPctNew']){
+    const el=$(id);
+    if(el){el.disabled=!eligibilityActive;el.required=eligibilityActive;el.closest('.field').classList.toggle('hidden',!eligibilityActive);}
+  }
+  const report=II.validateControls(controls,{showError:control=>showMissing||touchedFields.has(control)});
   const usesBox1=$('scenarioTaxTreatmentFresh').value!=='none';
   const profile=$('scenarioImportedHomeProfile').value;
   const linkedRules=linkedClosing?.rules;
@@ -1250,14 +1330,15 @@ function scenarioInputReport(mode){
   const copy=imported?purchaseSnapshot():null;
   const partners=$('scenarioTaxPartnersFresh');
   const needsCount=$('scenarioBox3ModeFresh').value==='current'&&!partners.value;
-  partners.classList.toggle('input-invalid',needsCount);
-  partners.setAttribute('aria-invalid',String(needsCount));
+  const flagCount=needsCount&&(showMissing||touchedFields.has(partners));
+  partners.classList.toggle('input-invalid',flagCount);
+  partners.setAttribute('aria-invalid',String(flagCount));
   $('scenarioPartnerHelp').classList.toggle('hidden',!needsCount);
   if(needsCount){
     report.valid=false;
     report.errors.unshift({control:partners,id:partners.id,code:'box3-taxpayers',message:'Choose one taxpayer or two fiscal partners for Box 3 in Starting position.'});
   }
-  if(imported&&profile==='invalid')reason='Correct the portfolio, savings or purchase inputs and update the comparison from your latest plan, or choose Start fresh.';
+  if(imported&&profile==='invalid')reason='Correct the portfolio, savings or purchase inputs and update the comparison from your latest plan, or choose Start blank.';
   if(linkedRules){
     const other=linkedRules.propertyUse==='non-main';
     if(other&&(usesBox1||$('scenarioBox3ModeFresh').value!=='none'))
@@ -1280,18 +1361,27 @@ function scenarioInputReport(mode){
       reason='The price or transfer date changed. Confirm the new transfer tax amount in Scenario purchase rules.';
     }
     if(copy.initialFee>0&&$('scenarioPurchaseNhgModeNew').value!=='none'){
-      reason='This snapshot already includes a paid NHG fee. Start fresh for an independent NHG calculation or keep the imported costs.';
+      reason='This snapshot already includes a paid NHG fee. Start blank for an independent NHG calculation or keep the imported costs.';
     }else if(copy.initialFee>num(mode==='buy-rent'?'scenarioBuyCostsNew':'scenarioDpCostsNew')){
       reason=`Other purchase costs must include the paid NHG fee of ${fmt(copy.initialFee)}. Start blank for a different purchase.`;
     }
   }
   if(purchase&&$('scenarioPurchaseNhgModeNew').value==='unknown')
     reason='Check NHG with your lender or select No NHG to compare without it.';
-  if(purchase&&$('scenarioTransferTaxModeNew').value==='starter'&&$('scenarioStarterUnusedNew').value==='unknown')
+  const history=$('scenarioStarterUnusedNew');
+  const rule=purchaseRuleConfig();
+  const house=num(mode==='downpayment'?'scenarioDpPriceNew':'scenarioBuyPriceNew');
+  const needsHistory=purchase&&window.PurchaseRules.needsStarterHistory({
+    ...rule,housePrice:house,acquisitionYear:num('scenarioStartYearFresh'),
+    yearlyCanon:$('scenarioOwnerItemizedNew').checked?num('scenarioGroundLeaseNew'):0
+  },rule.buyerAge,rule.starterMainResidence);
+  history.disabled=!needsHistory;
+  history.closest('.field').classList.toggle('hidden',!needsHistory);
+  if(needsHistory&&!['no','yes'].includes(history.value))
     reason='Check your starter exemption with your notary or enter the transfer tax manually.';
   if(reason){report.valid=false;report.errors.unshift({code:'home-profile',message:reason});}
   if(SC.isPurchaseMode(mode)&&!estimateAtPrice.checked&&!(Number(valuation.value)>0)&&!report.errors.some(e=>e.control===valuation)){
-    valuation.setAttribute('aria-invalid','true');valuation.classList.add('input-invalid');
+    if(showMissing||touchedFields.has(valuation)){valuation.setAttribute('aria-invalid','true');valuation.classList.add('input-invalid');}
     report.valid=false;
     report.errors.unshift({control:valuation,id:valuation.id,code:'appraisal-required',message:'Enter an appraised value above zero or select the purchase price estimate under Scenario purchase rules.'});
   }
@@ -1320,17 +1410,36 @@ function renderReview(mode){
   if(SC.isPurchaseMode(mode)&&$('scenarioTaxTreatmentFresh').value!=='none'&&$('scenarioPropertyUseNew')?.value==='main-residence'&&!num('scenarioWozFresh')){
     items.push(['Estimated WOZ from purchase price',fmt(num(mode==='buy-rent'?'scenarioBuyPriceNew':'scenarioDpPriceNew'))]);
   }
+  if(mode==='mortgage-invest'){
+    const common=$('scenarioCommonMonthlyInvestmentFresh');
+    const schedule=common&&!common.value.trim();
+    const extra=num('scenarioExtraMonthlyNew',0);
+    if(schedule)items.push(['Regular deposits',$('scenarioInvestmentPhases')?.innerText||'Enter your investment schedule']);
+    else if(common){
+      const base=num(common.id,0);
+      items.push(['Invest more',fmt(base+extra)+' invested per month at the start'],['Repay faster',fmt(base)+' invested and '+fmt(extra)+' repaid per month at the start']);
+    }
+  }
   target.replaceChildren(...items.map(([label,value])=>{const span=document.createElement('span');span.textContent=`${label}: ${value}`;return span;}));
 }
 function renderInvalidInputs(mode,report){
   const reason=II.summary(report),canonical=OI.canonicalComparisonResult({valid:false,status:'invalid-input',reason},{mode}),model=OI.comparisonOutputModel(canonical),A=canonical.strategies.A,B=canonical.strategies.B,verdict=$('scenarioVerdictNew');
+  firstMissing=report.errors.find(e=>e.control)?.control||null;
+  if(!firstMissing&&scenarioSourceMode){
+    const reason=report.errors[0]?.message||'';
+    const id=/starter exemption/i.test(reason)?'scenarioStarterUnusedNew':/income/i.test(reason)?'scenarioIncomeFresh':/WOZ/.test(reason)?'scenarioWozFresh':/joint Box 1/i.test(reason)?'scenarioJointProfile':/NHG/.test(reason)?'scenarioPurchaseNhgModeNew':null;
+    firstMissing=id?$(id):null;
+  }
+  resultAction.textContent=firstMissing?'Go to first missing answer':'View result';
   window.__DIMP_CANONICAL_COMPARISON=canonical;
   $('scenarioTaxNoteNew').textContent='';
   window.__DIMP_ACTIVE_SCENARIO_CONFIG=null;
   budgetStatus(canonical);
   engine.dispatchEvent(new Event('scenario-result-updated'));
   card($('strategyAResultNew'),A,false,false);card($('strategyBResultNew'),B,false,false);
-  verdict.classList.add('invalid');verdict.innerHTML=`<strong>${model.title}</strong><span> ${model.detail}</span>`;
+  verdict.classList.add('invalid');
+  if(scenarioSourceMode==='fresh'&&!showMissing&&!touchedFields.size&&report.errors.some(e=>e.code==='required'))verdict.textContent='Enter your details to compare.';
+  else verdict.innerHTML=`<strong>${model.title}</strong><span> ${model.detail}</span>`;
   $('scenarioBreakdownBodyNew').innerHTML='';$('sensitivityBodyNew').innerHTML='';$('sensitivitySummaryNew').innerHTML='<strong>Sensitivity unavailable.</strong> Complete the required inputs.';
   renderFunding(canonical);
 }
@@ -1351,7 +1460,12 @@ function purchaseAssumptions(config){
   return line;
 }
 function updateEngine(){
-  visibility();const mode=$('comparisonType').value;renderReview(mode);if(!scenarioSourceMode){renderInvalidInputs(mode,{valid:false,errors:[{message:'Choose whether to use existing planner data or start fresh.'}]});return;}const report=scenarioInputReport(mode);if(!report.valid){renderInvalidInputs(mode,report);return;}const activeConfig=config();
+  $('purchaseDecisionReview')?.remove();
+  resultCard.classList.remove('awaiting-purchase-review');
+  firstMissing=null;
+  resultAction.hidden=!scenarioSourceMode;
+  resultAction.textContent='View result';
+  visibility();const mode=$('comparisonType').value;renderReview(mode);if(!scenarioSourceMode){renderInvalidInputs(mode,{valid:false,errors:[{message:'Choose whether to use existing planner data or start blank.'}]});return;}const report=scenarioInputReport(mode);if(!report.valid){renderInvalidInputs(mode,report);return;}const activeConfig=config();
   window.__DIMP_ACTIVE_SCENARIO_CONFIG=activeConfig;const x=SC.runScenario(activeConfig),gap=budgetStatus(x),verdict=$('scenarioVerdictNew'),years=clamp(num('scenarioHorizonNew',10),1,40),returnPct=clamp(num('scenarioReturnNew',5),-30,30),canonical=OI.canonicalComparisonResult(x,{mode,years,returnPct,budgetGap:gap}),model=OI.comparisonOutputModel(canonical),A=canonical.strategies.A,B=canonical.strategies.B;renderFunding(canonical);
   window.__DIMP_CANONICAL_COMPARISON=canonical;
   engine.dispatchEvent(new Event('scenario-result-updated'));
@@ -1359,7 +1473,21 @@ function updateEngine(){
   if(!canonical.valid){card($('strategyAResultNew'),A,false,false);card($('strategyBResultNew'),B,false,false);verdict.classList.add('invalid');verdict.innerHTML=`<strong>${model.title}</strong><span> ${model.detail}</span>`;$('scenarioBreakdownBodyNew').innerHTML='';$('sensitivityBodyNew').innerHTML='';$('sensitivitySummaryNew').innerHTML='<strong>Sensitivity unavailable.</strong> Resolve the comparison inputs first.';return;}
   verdict.classList.remove('invalid');card($('strategyAResultNew'),A,canonical.outcome==='A',true);card($('strategyBResultNew'),B,canonical.outcome==='B',true);
   verdict.innerHTML=`<strong>${model.title}</strong><span> ${model.detail}</span>${canonical.note?`<small class="${mode==='mortgage-invest'?'scenario-payoff-note':''}">${canonical.note}</small>`:''}${gap>.01?`<small class="scenario-budget-warning">Starting housing-cost warning: the higher strategy exceeds your comfortable limit by ${fmt(gap)}.</small>`:''}`;
-  if(SC.isPurchaseMode(mode))verdict.appendChild(purchaseAssumptions(activeConfig));
+  if(SC.isPurchaseMode(mode)){
+    reviewPurchase(activeConfig,verdict);
+    verdict.appendChild(purchaseAssumptions(activeConfig));
+    if(Number.isFinite(x.firstGrossHousing)){
+      const line=document.createElement('p');
+      line.textContent='First month before a possible tax refund, including owner costs: '+OI.formatClosingCash(x.firstGrossHousing)+'.';
+      verdict.appendChild(line);
+    }
+  }
+  if(mode==='mortgage-invest'){
+    const line=document.createElement('p'),base=activeConfig.commonMonthlyInvestment,extra=activeConfig.mortgageInvest.extraMonthly;
+    line.textContent=activeConfig.commonInvestmentSchedule?`Both options use your imported deposits. ${$('scenarioInvestmentHelp').textContent} The extra ${fmt(extra)} a month goes to investments or mortgage repayment.`:
+      `At the start: invest ${fmt(base+extra)} a month, or invest ${fmt(base)} and repay an extra ${fmt(extra)} a month. The regular investment continues for the ${years}-year comparison.`;
+    verdict.appendChild(line);
+  }
   if(!SC.isPurchaseMode(mode)&&scenarioSourceMode===SC.INPUT_SOURCE_MODES.IMPORTED&&['non-main','unconfirmed'].includes($('scenarioImportedHomeProfile').value)){
     const scope=document.createElement('small');
     scope.className='scenario-payoff-note';
@@ -1375,12 +1503,15 @@ function updateEngine(){
   $('scenarioTaxNoteNew').textContent=`Box 3: ${$('scenarioBox3ModeFresh')?.selectedOptions?.[0]?.textContent||'not set'}. Mortgage-interest tax: ${$('scenarioTaxTreatmentFresh')?.selectedOptions?.[0]?.textContent||'not set'}.${midYear?' A first-year 1 January snapshot is required for a mid-year start.':''}${endMonth!==12?' Final partial-year Box 3 remains an unsettled estimate.':''}`;
   breakdown(A,B);sensitivity();
 }
-document.querySelectorAll('input[name="scenarioDataSource"]').forEach(input=>input.addEventListener('change',()=>{scenarioSourceMode=input.value;if(scenarioSourceMode===SC.INPUT_SOURCE_MODES.IMPORTED){clearPersonalScenarioFields();applyPlannerSnapshot();$('scenarioRefreshImport')?.classList.remove('hidden');$('scenarioSourceStatus').innerHTML='<strong>Existing data copied.</strong> Review the imported snapshot below. Changes in other tabs will not alter it unless you refresh.';}else{startFreshScenario();$('scenarioRefreshImport')?.classList.add('hidden');$('scenarioSourceStatus').innerHTML='<strong>Fresh comparison started.</strong> Only values entered in Scenarios will be used.';}syncOwnerMode();updateEngine();}));
-$('scenarioRefreshImport')?.addEventListener('click',()=>{if(scenarioSourceMode!==SC.INPUT_SOURCE_MODES.IMPORTED)return;applyPlannerSnapshot();$('scenarioSourceStatus').innerHTML='<strong>Snapshot refreshed.</strong> Current relevant values were copied from Investing and Mortgage.';updateEngine();});
+document.querySelectorAll('input[name="scenarioDataSource"]').forEach(input=>input.addEventListener('change',()=>{resetReview();scenarioSourceMode=input.value;if(scenarioSourceMode===SC.INPUT_SOURCE_MODES.IMPORTED){clearPersonalScenarioFields();applyPlannerSnapshot();$('scenarioRefreshImport')?.classList.remove('hidden');$('scenarioSourceStatus').innerHTML='<strong>Existing data copied.</strong> Review the imported snapshot below. Changes in other tabs will not alter it unless you refresh.';}else{startFreshScenario();$('scenarioRefreshImport')?.classList.add('hidden');$('scenarioSourceStatus').innerHTML='<strong>Fresh comparison started.</strong> Only values entered in Scenarios will be used.';}syncOwnerMode();updateEngine();}));
+$('scenarioRefreshImport')?.addEventListener('click',()=>{if(scenarioSourceMode!==SC.INPUT_SOURCE_MODES.IMPORTED)return;resetReview();applyPlannerSnapshot();$('scenarioSourceStatus').innerHTML='<strong>Snapshot refreshed.</strong> Current relevant values were copied from Investing and Mortgage.';updateEngine();});
 $('scenarioOwnerItemizedNew')?.addEventListener('change',()=>{syncOwnerMode();updateEngine();});
 startingCard.addEventListener('input',event=>{if(scenarioSourceMode===SC.INPUT_SOURCE_MODES.IMPORTED&&sourceFieldIds.includes(event.target.id)){const tag=document.querySelector(`[data-source-for="${event.target.id}"]`);if(tag)tag.textContent='Edited for this comparison';}});
 startingCard.addEventListener('change',event=>{if(scenarioSourceMode===SC.INPUT_SOURCE_MODES.IMPORTED&&sourceFieldIds.includes(event.target.id)){const tag=document.querySelector(`[data-source-for="${event.target.id}"]`);if(tag)tag.textContent='Edited for this comparison';}});
-function handleScenarioEdit({target}){
+function handleScenarioEdit({target,isTrusted}){
+  if(isTrusted&&target.name!=='scenarioDataSource'){touchedFields.add(target);
+    if(['scenarioUpfrontCashTreatmentNew','scenarioDeductibleFinancingCostsNew'].includes(target.id))editedAssumptions.add(target.id);
+  }
   const copy=purchaseSnapshot();
   if(copy&&copy.manual){
     if(['scenarioBuyPriceNew','scenarioDpPriceNew','scenarioNotaryTransferDateNew','comparisonType'].includes(target.id))copy.taxReviewed=false;

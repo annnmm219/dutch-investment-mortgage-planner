@@ -4,10 +4,11 @@
   const SC=typeof module==='object'&&module.exports?require('./scenario-engine.js'):root.ScenarioCore;
   const NE=typeof module==='object'&&module.exports?require('./next-euro.js'):root.NextEuroCore;
   const Policy2026=typeof module==='object'&&module.exports?require('./policy-2026.js'):root.Policy2026;
-  const api=factory(FC,PR,SC,NE,Policy2026,root);
+  const OI=typeof module==='object'&&module.exports?require('./output-integrity.js'):root.OutputIntegrity;
+  const api=factory(FC,PR,SC,NE,Policy2026,root,OI);
   if(typeof module==='object'&&module.exports)module.exports=api;
   if(root)root.Stage91Remediation=api;
-})(typeof globalThis!=='undefined'?globalThis:this,function(FC,PR,SC,NE,Policy2026,root){
+})(typeof globalThis!=='undefined'?globalThis:this,function(FC,PR,SC,NE,Policy2026,root,OI){
 'use strict';
 if(!FC||!PR||!SC||!Policy2026)throw new Error('Stage 9.1 requires FinanceCore, PurchaseRules, ScenarioCore and Policy2026');
 const BOX3=Policy2026.VALUES.box3;
@@ -20,7 +21,7 @@ const finite=(v,d=0)=>Number.isFinite(Number(v))?Number(v):d;
 const clone=v=>JSON.parse(JSON.stringify(v||{}));
 const isPurchase=mode=>mode==='buy-rent'||mode==='downpayment';
 const isNonMain=rules=>['other-home','other-real-estate'].includes(rules?.transferTaxMode)||rules?.starterMainResidence===false;
-const strategyNames=mode=>mode==='buy-rent'?['Buy home','Rent + invest']:mode==='downpayment'?['Larger down payment','Smaller down payment']:mode==='mortgage-invest'?['Repay mortgage','Invest instead']:mode==='linear-annuity'?['Linear mortgage','Annuity mortgage']:['Keep home','Sell now + rent/invest'];
+const strategyNames=mode=>mode==='buy-rent'?['Buy home','Rent + invest']:mode==='downpayment'?['Down payment A','Down payment B']:mode==='mortgage-invest'?['Repay mortgage','Invest instead']:mode==='linear-annuity'?['Linear mortgage','Annuity mortgage']:['Keep home','Sell now + rent/invest'];
 
 function invalidScenario(reason,mode=''){
   const [a,b]=strategyNames(mode);
@@ -87,7 +88,7 @@ function calculateScenarioPurchase2026(input={}){
   });
   const buyerCashForCosts=totalCosts,totalUses=price+energySpend+totalCosts;
   const totalSources=mortgageProceeds+totalBuyerCash,identityDifference=totalSources-totalUses;
-  if(fundingShortfall>TOL)errors.push({code:'purchase-cash-shortfall',message:`Starting savings are ${fundingShortfall.toFixed(2)} below the complete cash-at-closing requirement.`});
+  if(fundingShortfall>TOL)errors.push({code:'purchase-cash-shortfall',message:`You need ${OI.formatClosingCash(fundingShortfall)} more in starting savings to complete the purchase.`});
   if(Math.abs(identityDifference)>TOL)errors.push({code:'sources-uses-mismatch',message:`Purchase sources and uses differ by ${Math.abs(identityDifference).toFixed(2)}.`});
   const ltv=PR.ltv2026({mortgageAmount:mortgageProceeds,appraisedValue:appraisal});
   ltv.supportedEnergyAboveAppraisal=supportedEnergyAboveAppraisal;ltv.supportedLoanLimit=supportedLtvLoan;ltv.overSupportedLimit=mortgageProceeds>supportedLtvLoan+TOL;
@@ -246,6 +247,10 @@ function installCorePatches(){
       // Only a positive repayment budget can generate money to redirect.
       resolved.stage91MissingDebtFallback=resolved.box3.debtMonthlyRepayment>0&&!fallbackValid;
       resolved.purchaseRules={...(resolved.purchaseRules||{}),qualifyingEnergyExpenditure:nonNegative(n('scenarioQualifyingEnergySpendNew')),hraRemainingMonths:n('scenarioPurchaseHraYearsNew')==null?null:Math.round(nonNegative(n('scenarioPurchaseHraYearsNew'))*12),qualifyingInterestFraction:n('scenarioPurchaseQualifyingDebtPctNew')==null?null:FC.clamp(n('scenarioPurchaseQualifyingDebtPctNew')/100,0,1)};
+      if(isPurchase(resolved.mode)&&($('scenarioPropertyUseNew')?.value==='non-main'||resolved.tax?.enabled===false)){
+        resolved.purchaseRules.hraRemainingMonths=0;
+        resolved.purchaseRules.qualifyingInterestFraction=0;
+      }
     }else{
       if(args.sourceMode==='imported'&&rawSource.commonInvestmentSchedule!=null){
         resolved.commonInvestmentSchedule=clone(rawSource.commonInvestmentSchedule);
@@ -290,7 +295,7 @@ function installCorePatches(){
     const c=clone(config),rules=c.purchaseRules||{};
     if(c.commonInvestmentSchedule!=null&&!validSchedule(c.commonInvestmentSchedule))return invalidScenario('Refresh the imported investment phases or enter a fixed monthly contribution.',c.mode);
     if(c.stage91MissingDebtFallback)return invalidScenario('Choose where the Box 3 debt repayment budget goes after the debt is repaid.',c.mode);
-    if(isPurchase(c.mode)&&!isNonMain(rules)){
+    if(isPurchase(c.mode)&&c.tax?.enabled!==false&&!isNonMain(rules)){
       if(rules.hraRemainingMonths==null||!Number.isFinite(Number(rules.hraRemainingMonths)))return invalidScenario('Comparison unavailable: enter the remaining mortgage-interest deduction years for the planned purchase.',c.mode);
       if(rules.qualifyingInterestFraction==null||!Number.isFinite(Number(rules.qualifyingInterestFraction)))return invalidScenario('Comparison unavailable: enter the percentage of the planned mortgage debt that qualifies for Box 1 mortgage-interest deduction.',c.mode);
     }
@@ -387,6 +392,13 @@ function browserBoot(){
     const end=$('bonusMonth').options[last%12].textContent+' '+(year+Math.floor(last/12));
     return count===1?`One deposit in ${end}. `:`${count} deposits through ${end}. `;
   }
+  function overrideSummary(){
+    const months=Number($('scenarioHorizonNew').value)*12,start=Number($('scenarioStartMonthFresh').value);
+    if(!Number.isInteger(months)||months<1||months>480||!Number.isInteger(start)||start<1||start>12)return '';
+    const bonuses={...importedSchedule,phases:importedSchedule.phases.map(p=>({...p,monthlyInvest:0}))};
+    const total=scheduledContributions(bonuses,start,months).reduce((a,b)=>a+b,0);
+    return ` Your fixed monthly amount replaces the imported schedule for the whole comparison, leaving out ${OI.formatClosingCash(total)} in planned bonuses. Clear this amount to restore your imported investment periods and bonuses.`;
+  }
   function showContributions(){
     const display=$('scenarioInvestmentPhases'),help=$('scenarioInvestmentHelp');
     const fixed=Boolean(common.value.trim());
@@ -414,7 +426,7 @@ function browserBoot(){
     }else{
       const missingSchedule=fixed&&!importedSchedule&&$('scenarioSourceImported').checked;
       help.textContent='Enter what you invest each month in both options, excluding bonuses and any extra money you are comparing. Enter 0 if you invest nothing regularly.'
-        +(importedSchedule?' Clear this amount to restore your imported investment periods and bonuses.':'')
+        +(importedSchedule?overrideSummary():'')
         +(missingSchedule?' This snapshot has no contribution end date. Check your Investment phases and refresh the import to use their end date.':'');
       if(importedSchedule)setTag(common.id,'Fixed amount entered here');
     }
@@ -476,7 +488,8 @@ function browserBoot(){
         ?'Choose where unused monthly repayments go in Scenarios and Next €.'
         :'Optional. This setting has no effect without a monthly repayment.';
     }
-    const mode=$('comparisonType')?.value,purchase=isPurchase(mode),transfer=$('scenarioTransferTaxModeNew')?.value,nonMain=['other-home','other-real-estate'].includes(transfer)||(transfer==='starter'&&$('scenarioStarterMainResidenceNew')?.checked===false),q=$('scenarioPurchaseQualifyingDebtPctNew'),y=$('scenarioPurchaseHraYearsNew'),e=$('scenarioQualifyingEnergySpendNew'),energy=$('scenarioPurchaseNhgModeNew')?.value==='energy';[q,y].forEach(el=>{if(!el)return;el.required=purchase&&!nonMain;el.disabled=!purchase||nonMain;if(nonMain)el.value='0';});if(e){e.required=purchase&&energy;e.disabled=!purchase||!energy;if(!energy)e.value='0';}}
+    const purchase=isPurchase($('comparisonType')?.value),e=$('scenarioQualifyingEnergySpendNew'),energy=$('scenarioPurchaseNhgModeNew')?.value==='energy';
+    if(e){e.required=purchase&&energy;e.disabled=!purchase||!energy;if(!energy)e.value='0';}}
 
   function captureControls(){const values={};document.querySelectorAll('#tab-scenarios input,#tab-scenarios select').forEach(el=>{if(!el.id&&el.name!=='scenarioDataSource')return;const key=el.id||`name:${el.name}:${el.value}`;values[key]=(el.type==='checkbox'||el.type==='radio')?{kind:'checked',value:Boolean(el.checked)}:{kind:'value',value:String(el.value??'')};});const provenance={};document.querySelectorAll('.scenario-source-tag[data-source-for]').forEach(t=>provenance[t.dataset.sourceFor]=t.textContent||'');return{version:2,importedSchedule,sourceMode:document.querySelector('input[name="scenarioDataSource"]:checked')?.value||null,values,provenance,activeConfig:root.__DIMP_ACTIVE_SCENARIO_CONFIG?clone(root.__DIMP_ACTIVE_SCENARIO_CONFIG):null,canonical:root.__DIMP_CANONICAL_COMPARISON?clone(root.__DIMP_CANONICAL_COMPARISON):null,savedAt:new Date().toISOString()};}
   function saveSnapshot(){if(restoring||!document.querySelector('input[name="scenarioDataSource"]:checked'))return;try{localStorage.setItem(SNAPSHOT_KEY,JSON.stringify(captureControls()));}catch(_){}}

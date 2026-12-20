@@ -64,7 +64,7 @@ function formatExportNumber(value){
 
 function formatPercent(value){
   const number=finiteOrNull(value);
-  return number===null?'Unavailable':number.toLocaleString('nl-NL',{maximumFractionDigits:2})+'%';
+  return number===null?'Unavailable':(Math.abs(number)<.005?0:number).toLocaleString('nl-NL',{maximumFractionDigits:2})+'%';
 }
 
 function releaseStampStatus({patched=null,releaseBuild=false}={}){
@@ -119,6 +119,7 @@ function canonicalPlanResult(selectedResult={},beforeBox3Result={},config={}){
   const reportedGain=[opening,externalPayments,deposits,closing].every(Number.isFinite)
     ?closing-opening-deposits-externalPayments:null;
   const results={
+    mortgageCashInvested:finiteOr(displaySource.fallbackInvested),
     openingPortfolio:finiteOrNull(first?.startPortfolio),
     portfolioGainBeforeBox3:finiteOrNull(beforePortfolio-beforeBox3Result.invested),
     openingNetAssets:finiteOrNull(opening),
@@ -310,6 +311,8 @@ function outputModel(canonical){
       ?'Box 3 ignored.'
       :(amounts.length?`Settled tax was funded with ${amounts.join(' + ')}.`:tax===0?'No settled Box 3 tax.':'The funding breakdown is unavailable.')+unsettledSuffix
     :canonical.reason;
+  const lastSettled=canonical.yearBuckets?.findLast(b=>b.settled);
+  const taxPeriod=lastSettled&&!canonical.ignored&&canonical.assumptions.box3Mode==='current'?` Includes ${formatMoney(lastSettled.box3Tax)} for ${lastSettled.year}. This estimate applies the selected 2026 rules to all years.`:'';
   const afterTaxSub=canonical.available
     ?canonical.ignored
       ?'Same as the before-Box-3 projection because tax is switched off.'
@@ -330,9 +333,9 @@ function outputModel(canonical){
     chartSeries:canonical.series,
     beforeTaxLabel:'Portfolio before Box 3',
     beforeTaxValue:formatOptionalMoney(r.portfolioBeforeBox3),
-    beforeTaxSub:'Same plan with Box 3 switched off; this is a separate counterfactual calculation.',
+    beforeTaxSub:'What your investments would be worth without Box 3 tax.',
     taxValue:canonical.available?formatOptionalMoney(tax,'€0'):'Not estimable',
-    taxSub,
+    taxSub:taxSub+taxPeriod,
     afterTaxLabel:canonical.available&&!canonical.ignored?'Portfolio after settled Box 3':'Tax-adjusted portfolio',
     afterTaxValue:canonical.available?formatOptionalMoney(r.portfolioAfterBox3):'Unavailable',
     afterTaxSub,
@@ -420,14 +423,23 @@ function comparisonOutputModel(canonical){
     exportRows:comparisonExportRows(canonical)
   };
   const years=canonical.assumptions.years;
-  const period=years===null?'at the selected horizon':`after ${years.toLocaleString('nl-NL',{maximumFractionDigits:2})} years`;
+  const period=years===null?'at the selected horizon':`after ${years.toLocaleString('nl-NL',{maximumFractionDigits:2})} ${years===1?'year':'years'}`;
   const winner=canonical.strategies[canonical.outcome],other=canonical.strategies[canonical.outcome==='A'?'B':'A'];
   const title=canonical.outcome==='tie'
     ?`Under these assumptions, ${canonical.strategies.A.name} and ${canonical.strategies.B.name} end level ${period}.`
     :`Under these assumptions, ${winner.name} ends ${formatMoney(canonical.absoluteDifference)} higher than ${other.name} ${period}.`;
+  let headline=title;
+  if(canonical.assumptions.comparisonType==='downpayment'){
+    const amount=strategy=>strategy.name.replace(/^Down payment of /,'');
+    if(canonical.outcome==='tie'&&amount(canonical.strategies.A)===amount(canonical.strategies.B)){
+      headline=`Both down payments are ${amount(canonical.strategies.A)}. Both options end with the same estimated wealth ${period}.`;
+    }else if(canonical.outcome!=='tie'){
+      headline=`Putting down ${amount(winner)} leaves you with about ${formatMoney(canonical.absoluteDifference)} more in estimated wealth than putting down ${amount(other)} ${period}.`;
+    }
+  }
   const rate=canonical.assumptions.effectiveAnnualInvestmentReturnPct;
   const detail=rate===null?'Uses the selected tax, mortgage and cash-flow assumptions.':`Uses the entered ${formatPercent(rate)} effective annual investment return and selected tax, mortgage and cash-flow assumptions.`;
-  return{title,detail,outcome:canonical.outcome,strategies:canonical.strategies,exportRows:comparisonExportRows(canonical)};
+  return{title:headline,detail,outcome:canonical.outcome,strategies:canonical.strategies,exportRows:comparisonExportRows(canonical)};
 }
 
 function canonicalNextEuroResult(analysis={}){
@@ -488,7 +500,7 @@ function nextEuroExportRows(canonical){
     ['Next Euro','Break-even effective annual return (%)',formatExportNumber(canonical.breakEvenReturnPct)],
     ['Next Euro','Break-even return crossings (%)',canonical.breakEvenReturns.map(formatExportNumber).join(' / ')],
     ['Next Euro','Higher modeled wealth',outcome],
-    ['Next Euro','Modeled terminal difference (EUR)',formatExportNumber(canonical.absoluteDifference)],
+    ['Next Euro','Absolute difference at the end (EUR)',formatExportNumber(canonical.absoluteDifference)],
     ['Box 1 estimate','Limitation',BOX1_LIMITATION_LINE]
   ];
 }
@@ -650,8 +662,16 @@ function bootBrowser(){
     $('scenarioConstantReturnNotice')?.classList.toggle('hidden',!active.length);
     setText('investmentTotal',formatOptionalMoney(r.totalInvested));
     setText('investmentDeposits',r.openingPortfolio===null||r.totalInvested===null?'':`${formatMoney(r.openingPortfolio)} at the start plus ${formatMoney(r.totalInvested-r.openingPortfolio)} deposited`);
+    const deposits=$('investmentDeposits');
+    if(deposits&&r.mortgageCashInvested>0){
+      const link=document.createElement('a');
+      link.href='#unusedMortgageDestination';
+      link.textContent='Change where unused mortgage payments go';
+      link.onclick=()=>{const field=$('unusedMortgageDestination');for(let p=field;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;field.focus();};
+      deposits.append(' · '+formatMoney(r.mortgageCashInvested)+' redirected from unused mortgage payments. ',link);
+    }
     setText('investmentGainBefore',formatOptionalMoney(r.portfolioGainBeforeBox3));
-    setText('householdGainLabel',canonical.ignored?'Household gain with Box 3 off':'Household gain after Box 3');
+    setText('householdGainLabel',canonical.ignored?'Household gain or loss with Box 3 off':'Household gain or loss after Box 3');
     setText('householdGain',formatOptionalMoney(r.householdFinancialGain));
     setText('investmentBuyingPower',r.openingEuroValue===null?'':`At ${formatPercent(a.inflationPct)} annual inflation, final net financial assets of ${formatMoney(r.netAssetsAfterEstimatedTax)} are worth ${formatMoney(r.openingEuroValue)} in euros at the start of the plan.`);
     $('investmentBuyingPower')?.classList.toggle('hidden',r.openingEuroValue===null);

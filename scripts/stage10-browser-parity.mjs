@@ -61,8 +61,13 @@ async function owned(page,d){
     await set(page,'scenarioPurchaseNhgModeNew',d.nhg);await settle(page);
     if(d.nhg!=='none')await set(page,'scenarioNhgNonEnergyCostStackNew',d.nhgStack);
     await set(page,'scenarioQualifyingEnergySpendNew',d.energySpend);
-    await set(page,'scenarioPurchaseQualifyingDebtPctNew',d.purchaseQual,{allowHidden:d.propertyUse==='non-main'});
-    await set(page,'scenarioPurchaseHraYearsNew',d.purchaseHra,{allowHidden:d.propertyUse==='non-main'});
+    if(d.propertyUse==='non-main'){
+      assert.ok(await page.locator('#scenarioPurchaseQualifyingDebtPctNew').isDisabled());
+      assert.ok(await page.locator('#scenarioPurchaseHraYearsNew').isDisabled());
+    }else{
+      await set(page,'scenarioPurchaseQualifyingDebtPctNew',d.purchaseQual);
+      await set(page,'scenarioPurchaseHraYearsNew',d.purchaseHra);
+    }
     if(d.propertyUse==='non-main'){
       await set(page,'scenarioPropertyUsePatternNew','own-holiday');
       await set(page,'scenarioDaysLetNew',Math.max(0,365-d.privateUseDays));

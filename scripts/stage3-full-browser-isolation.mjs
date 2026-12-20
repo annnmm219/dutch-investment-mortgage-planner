@@ -27,7 +27,7 @@ try{
   const after=await snapshot();
   for(const key of ['verdict','a','b','funding','rule'])if(after[key]!==before[key])throw new Error(`Mortgage-tab mutation changed ${key}\nBEFORE: ${before[key]}\nAFTER: ${after[key]}`);
   await set('comparisonType','downpayment');await set('scenarioDpPriceNew',470000);await set('scenarioDownANew',70000);await set('scenarioDownBNew',30000);await set('scenarioDpCostsNew',5000);await set('scenarioPurchaseAppraisedValueNew',470000);await set('scenarioPurchaseNhgModeNew','standard');await new Promise(resolve=>setTimeout(resolve,500));
-  const down=await snapshot();if(!down.funding.includes('Larger down payment')||!down.funding.includes('Smaller down payment'))throw new Error(`Down-payment identities missing: ${down.funding}`);
+  const down=await snapshot();if(!down.funding.includes('Down payment of €70.000')||!down.funding.includes('Down payment of €30.000'))throw new Error(`Down-payment identities missing: ${down.funding}`);
   if(errors.length)throw new Error(errors.join('\n\n'));
   console.log(JSON.stringify({stage:'R6.6 Stage 3',browserPurchaseIsolation:true,before,after,down,pageErrors:0},null,2));
   console.log('R6.6 Stage 3 full purchase-rule browser isolation passed.');

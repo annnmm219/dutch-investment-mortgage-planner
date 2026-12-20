@@ -80,3 +80,9 @@ details.fold{background:var(--surface);border:.5px solid var(--border);border-ra
 .inline.field-error {color:#b32428;font-size:.88rem;margin:6px 0 0}
 @media(prefers-color-scheme:dark){.inline.field-error {color:#ffaaa6}}
 #monthlySplit span {display:block;margin-top:5px}
+
+.scenario-result-action {position:sticky;bottom:max(8px,env(safe-area-inset-bottom));z-index:3;display:block;margin:12px auto;padding:10px 18px;background:var(--surface);color:var(--accent);border:1px solid currentColor;border-radius:var(--small)}
+.scenario-result-action[hidden],.awaiting-purchase-review #purchaseDecisionReview ~ * {display:none!important}
+#purchaseDecisionReview {margin:12px 0;padding:12px;border:1px solid var(--border);border-radius:var(--small)}
+#purchaseDecisionReview p {margin:6px 0}
+#purchaseDecisionReview button {padding:6px 10px}

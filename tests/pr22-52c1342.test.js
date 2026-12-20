@@ -103,3 +103,14 @@ test('the stamp procedure is committed in RELEASING.md',()=>{
   assert.match(doc,/release-stamp-guard/);
   assert.match(doc,/last commit/);
 });
+
+test('starter history matters only when it can affect the buyer’s tax',()=>{
+  const {needsStarterHistory}=require('../purchase-rules.js');
+  const purchase={transferTaxMode:'starter',housePrice:500000,acquisitionYear:2026};
+  assert.equal(needsStarterHistory(purchase,34,true),true);
+  assert.equal(needsStarterHistory(purchase,35,true),false);
+  assert.equal(needsStarterHistory(purchase,32,false),false);
+  assert.equal(needsStarterHistory({...purchase,transferTaxMode:'main'},32,true),false);
+  assert.equal(needsStarterHistory({...purchase,yearlyCanon:4000,groundRentPerpetual:'yes'},32,true),false);
+  assert.equal(needsStarterHistory({...purchase,yearlyCanon:4000,groundRentBoughtOff:true},32,true),true);
+});

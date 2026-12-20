@@ -79,7 +79,7 @@ function validateControl(control,{optionalIds=OPTIONAL_IDS}={}){
   const label=controlLabel(control);
   const errors=[];
   if(!parsed.valid){
-    if(!(optional&&parsed.code==='required'))errors.push({control,id:control.id||null,label,code:parsed.code,message:parsed.code==='required'?`${label} is required.`:`${label} must be a finite number.`});
+    if(!(optional&&parsed.code==='required'))errors.push({control,id:control.id||null,label,code:parsed.code,message:parsed.code==='required'?`${label} is required.`:`${label}: enter a number such as 5000 without the € sign.`});
   }else{
     const min=bound(control,'Min'),max=bound(control,'Max');
     if(control.dataset?.rateTerm){
@@ -122,11 +122,12 @@ function validateControls(controls,options={}){
   const results=uniqueControls(controls).map(control=>validateControl(control,options));
   const errors=results.flatMap(result=>result.errors);
   results.forEach(result=>{
-    const invalid=result.errors.length>0,control=result.control;
+    const control=result.control,show=options.showError?.(control)??true;
+    const invalid=show&&result.errors.length>0;
     if(!control?.setAttribute)return;
     if(invalid)control.setAttribute('aria-invalid','true');else control.removeAttribute('aria-invalid');
     control.classList?.toggle('input-invalid',invalid);
-    showFieldError(control,result.errors[0]);
+    showFieldError(control,show?result.errors[0]:null);
   });
   return{valid:errors.length===0,errors,values:Object.fromEntries(results.filter(result=>!result.skipped&&result.valid&&result.control?.id).map(result=>[result.control.id,result.value]))};
 }
