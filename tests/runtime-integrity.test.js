@@ -126,7 +126,8 @@ test('R6.6 browser assets use the frozen release for cache-busting',()=>{
     const version=file==='vendor/chart.umd.js'?'R6.6-stage9':buildId;
     assert.ok(html.includes('src="'+file+'?v='+version+'"'),file+' must have the current cache key');
   }
-  assert.ok(html.includes('href="styles.css?v='+buildId+'"'));
+  const styleHash=require('node:crypto').createHash('sha256').update(read('styles.css')).digest('hex').slice(0,12);
+  assert.ok(html.includes('href="styles.css?v='+buildId+'-'+styleHash+'"'));
 });
 
 test('chart library is served from this site and remote font hosts are absent',()=>{

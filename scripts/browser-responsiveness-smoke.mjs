@@ -241,6 +241,18 @@ try{
   await exerciseHeaderInfo('desktop');
   await page.setViewportSize({width:390,height:844});
   await assertHeaderVisible('mobile');
+  for(const width of [320,390,440]){
+    await page.setViewportSize({width,height:844});
+    const nav=await page.locator('.plan-actions').evaluate(el=>({
+      height:el.getBoundingClientRect().height,
+      buttons:[...el.querySelectorAll('button')].map(button=>({
+        height:button.offsetHeight,overflow:button.scrollHeight-button.clientHeight
+      }))
+    }));
+    if(nav.height>124||nav.buttons.length!==4||nav.buttons.some(b=>b.height<44||b.height>58||b.overflow>1))
+      throw new Error('Mobile planning buttons overflow at '+width+'px: '+JSON.stringify(nav));
+  }
+  await page.setViewportSize({width:390,height:844});
   await exerciseHeaderInfo('mobile');
   await page.setViewportSize({width:1280,height:800});
   const initial=await responsivePing('initial load');
