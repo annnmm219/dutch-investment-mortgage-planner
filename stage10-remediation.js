@@ -150,7 +150,7 @@ function calculateScenarioPurchase2026(input={}){
   if(fundingShortfall>TOL)errors.push({code:'purchase-cash-shortfall',message:`You need ${OI.formatClosingCash(fundingShortfall)} more in starting savings to complete the purchase.`});
   if(Math.abs(identityDifference)>TOL)errors.push({code:'sources-uses-mismatch',message:`Purchase sources and uses differ by ${Math.abs(identityDifference).toFixed(2)}.`});
   const ltv=PR.ltv2026({mortgageAmount:mortgageProceeds,appraisedValue:appraisal});ltv.supportedEnergyAboveAppraisal=supportedEnergyAboveAppraisal;ltv.supportedLoanLimit=supportedLtvLoan;ltv.overSupportedLimit=mortgageProceeds>supportedLtvLoan+TOL;
-  const jointLine=(input.buyingWith==='one'||input.buyingWith==='three'||input.jointManual)?PR.JOINT_UNAVAILABLE:'';
+  const jointLine=(input.buyingWith==='one'||input.buyingWith==='three'||input.jointManual)?(input.manualTransferTax!=null?'Confirm the transfer tax used in this comparison with your notary.':PR.JOINT_UNAVAILABLE):'';
   const warnings=[...new Set([transferTax.warning,transferTax.erfpachtNote,transferTax.proposalNote,jointLine,nhg.fallbackLine,nhg.limitsLine,nhg.warning,ltv.overStandardLimit&&!ltv.overSupportedLimit?'Mortgage exceeds 100% of appraisal only through the entered qualifying energy-finance allowance.':ltv.warning].filter(Boolean))];
   return{source:'scenario-local-2026-rules-stage10',purchaseType,valid:errors.length===0,propertyPrice:price,appraisedValue:appraisal,availableSavings:cash,baseCosts:base,transferTaxBase,transferTax,nhg,nhgFee,nhgNonEnergyCostStack:nhg.nonEnergyCostStack,qualifyingEnergyExpenditure:energySpend,transactionCosts:totalCosts,totalCosts,buyerCashTowardPrice:down,buyerCashForCosts,totalBuyerCash,mortgageProceeds,totalUses,totalSources,identityDifference,remainingSavings,fundingShortfall,shortfall:fundingShortfall,funded:fundingShortfall<=TOL,appraisalGap,minimumBuyerCashForAppraisalGap:appraisalGap,ltv,warnings,errors};
 }
@@ -183,7 +183,7 @@ function additionalDeductibleCostsByYear(config={},months=0,mortgageCallIndex=0)
     const firstYear=String(finite(config.startYear,2026));
     const share=clamp(rules?.qualifyingInterestFraction??config.tax?.qualifyingInterestFraction??1,0,1);
     // A fee paid in Mortgage is already included in the explicit deduction.
-    out[firstYear]=(out[firstYear]||0)+nonNegative(rules?.deductibleFinancingCosts)+nonNegative(funding?.nhgFee)*share;
+    out[firstYear]=(out[firstYear]||0)+nonNegative(rules?.deductibleFinancingCosts)+(rules.deductNhgFee===false?0:nonNegative(funding?.nhgFee)*share);
   }
   return out;
 }

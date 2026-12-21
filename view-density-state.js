@@ -98,7 +98,7 @@ function bootBrowser(){
       <summary>Advanced Next € assumptions</summary>
       <div class="inner-fold-body">
         <div id="nextEuroTaxTreatmentControls" class="grid2 advanced-grid">
-          <div class="field"><label for="nextEuroHraTreatment">Mortgage-interest relief</label><select id="nextEuroHraTreatment"><option value="planner" selected>Use planner setting</option><option value="on">Include HRA</option><option value="off">Ignore HRA</option></select><p class="inline">Changes this break-even calculation only.</p></div>
+          <div class="field"><label for="nextEuroHraTreatment">Mortgage-interest relief</label><select id="nextEuroHraTreatment"><option value="planner" selected>Use planner setting</option><option value="on">Include mortgage interest relief</option><option value="off">Exclude mortgage interest relief</option></select><p class="inline">Changes this break-even calculation only.</p></div>
           <div class="field"><label for="nextEuroBox3Treatment">Box 3 treatment</label><select id="nextEuroBox3Treatment"><option value="planner" selected>Use planner setting</option><option value="current">Use 2026 current rules</option><option value="none">Ignore Box 3</option></select><p class="inline">Changes this break-even calculation only.</p></div>
         </div>
       </div>`;

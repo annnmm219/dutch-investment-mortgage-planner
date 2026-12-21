@@ -105,3 +105,5 @@ details.fold{background:var(--surface);border:.5px solid var(--border);border-ra
 #purchaseDecisionReview {margin:12px 0;padding:12px;border:1px solid var(--border);border-radius:var(--small)}
 #purchaseDecisionReview p {margin:6px 0}
 #purchaseDecisionReview button {padding:6px 10px}
+
+#scheduleBody td:first-child{white-space:nowrap;overflow-wrap:normal;word-break:normal}

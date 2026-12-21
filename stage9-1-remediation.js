@@ -160,9 +160,9 @@ function findAllBreakEvenReturns(baseConfig={},options={}){
   const crossings=[];
   function addCross(low,high,rate,outcome){if(crossings.some(c=>Math.abs(c.rate-rate)<=Math.max(rateTolerance,1e-6)))return;crossings.push({low,high,rate,outcome});}
   for(let i=0;i<points.length;i++){
-    const p=points[i];if(Math.abs(p.d)<=wealthTolerance)addCross(p.r,p.r,p.r,p.x);
-    if(i===0)continue;const q=points[i-1];if(Math.abs(q.d)<=wealthTolerance||Math.abs(p.d)<=wealthTolerance||Math.sign(q.d)===Math.sign(p.d))continue;
-    let low=q.r,high=p.r,a=q.x,b=p.x;for(let k=0;k<80&&high-low>rateTolerance;k++){const mid=(low+high)/2,m=at(mid);if(!Number.isFinite(m.difference))break;if(Math.abs(m.difference)<=wealthTolerance){low=high=mid;a=b=m;break;}if(Math.sign(m.difference)===Math.sign(a.difference)){low=mid;a=m}else{high=mid;b=m}}
+    const p=points[i];if(p.d===0)addCross(p.r,p.r,p.r,p.x);
+    if(i===0)continue;const q=points[i-1];if(q.d===0||p.d===0||Math.sign(q.d)===Math.sign(p.d))continue;
+    let low=q.r,high=p.r,a=q.x,b=p.x;for(let k=0;k<80&&high-low>rateTolerance;k++){const mid=(low+high)/2,m=at(mid);if(!Number.isFinite(m.difference))break;if(m.difference===0){low=high=mid;a=b=m;break;}if(Math.sign(m.difference)===Math.sign(a.difference)){low=mid;a=m}else{high=mid;b=m}}
     const rate=(low+high)/2;addCross(q.r,p.r,rate,at(rate));
   }
   crossings.sort((a,b)=>a.rate-b.rate);

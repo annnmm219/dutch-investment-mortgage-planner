@@ -66,6 +66,10 @@ function formatExportNumber(value){
   return number===null?'':number.toFixed(2).replace(/^-0\.00$/,'0.00');
 }
 
+function formatExportRate(value){
+  const n=finiteOrNull(value);
+  return n===null?'':Number(n.toFixed(2))===n?formatExportNumber(n):String(n);
+}
 function formatPercent(value){
   const number=finiteOrNull(value);
   return number===null?'Unavailable':(Math.abs(number)<.005?0:number).toLocaleString('en-GB',{maximumFractionDigits:2})+'%';
@@ -280,11 +284,11 @@ function planExportRows(canonical){
     ['Results','Loss carryforward (EUR)',formatExportNumber(r.lossCarry)],
     ['Results','Mortgage remaining (EUR)',formatExportNumber(r.mortgageRemaining)],
     ['Results','Total invested (EUR)',formatExportNumber(r.totalInvested)],
-    ['Investment','Base annual return (%)',formatExportNumber(canonical.assumptions.effectiveAnnualInvestmentReturnPct)],
-    ['Investment','Annual fund fee (%)',formatExportNumber(canonical.assumptions.investmentFeePct)],
-    ['Investment','Inflation per year (%)',formatExportNumber(canonical.assumptions.inflationPct)],
+    ['Investment','Base annual return (%)',formatExportRate(canonical.assumptions.effectiveAnnualInvestmentReturnPct)],
+    ['Investment','Annual fund fee (%)',formatExportRate(canonical.assumptions.investmentFeePct)],
+    ['Investment','Inflation per year (%)',formatExportRate(canonical.assumptions.inflationPct)],
     ['Investment','Replacement plan year (0 off)',canonical.assumptions.shockYear??''],
-    ['Investment','Replacement annual return (%)',formatExportNumber(canonical.assumptions.shockReturnPct)],
+    ['Investment','Replacement annual return (%)',formatExportRate(canonical.assumptions.shockReturnPct)],
     ['Investment','Opening portfolio (EUR)',formatExportNumber(r.openingPortfolio)],
     ['Investment','Portfolio gain before Box 3 (EUR)',formatExportNumber(r.portfolioGainBeforeBox3)],
     ['Investment','Fund fees included in returns (EUR)',formatExportNumber(r.portfolioFees)],
@@ -428,7 +432,7 @@ function comparisonExportRows(canonical){
     ['Decision comparison','Difference A minus B (EUR)',formatExportNumber(canonical.difference)],
     ['Decision comparison','Higher modeled wealth',outcome],
     ['Decision comparison','Horizon (years)',formatExportNumber(canonical.assumptions.years)],
-    ['Decision comparison','Effective annual investment return (%)',formatExportNumber(canonical.assumptions.effectiveAnnualInvestmentReturnPct)]
+    ['Decision comparison','Effective annual investment return (%)',formatExportRate(canonical.assumptions.effectiveAnnualInvestmentReturnPct)]
   ];
 }
 
@@ -521,7 +525,7 @@ function nextEuroExportRows(canonical){
     ['Next Euro','Reason',canonical.valid?'':canonical.reason],
     ['Next Euro','Monthly amount (EUR)',formatExportNumber(canonical.amount)],
     ['Next Euro','Horizon (years)',formatExportNumber(canonical.years)],
-    ['Next Euro','Entered effective annual return (%)',formatExportNumber(canonical.assumedReturnPct)],
+    ['Next Euro','Entered effective annual return (%)',formatExportRate(canonical.assumedReturnPct)],
     ['Next Euro','Break-even status',canonical.breakEvenStatus],
     ['Next Euro','Break-even effective annual return (%)',formatExportNumber(canonical.breakEvenReturnPct)],
     ['Next Euro','Break-even return crossings (%)',canonical.breakEvenReturns.map(formatExportNumber).join(' / ')],
@@ -556,7 +560,7 @@ function nextEuroOutputModel(canonical){
     breakEvenValue,
     breakEvenSub,
     choiceValue:choice,
-    choiceSub:canonical.valid?`Under the entered ${formatPercent(canonical.assumedReturnPct)} effective annual return.`:canonical.reason,
+    choiceSub:canonical.valid?`At the entered annual return of ${formatPercent(canonical.assumedReturnPct)}.${canonical.outcome==='tie'&&canonical.absoluteDifference>0?' The estimated difference is less than €1.':''}`:canonical.reason,
     differenceValue:canonical.valid?formatMoney(canonical.absoluteDifference):'Unavailable',
     exportRows:nextEuroExportRows(canonical)
   };
@@ -762,8 +766,8 @@ function bootBrowser(){
     const taxBenefit=$('mTaxBenefit')?.closest('.summary-item');
     const label=taxBenefit?.querySelector('.k');
     const sub=taxBenefit?.querySelector('.s');
-    if(label)label.textContent='Modeled own-home Box 1 effect';
-    if(sub)sub.textContent='2026 progressive Box 1 bridge, not a tax return';
+    if(label)label.textContent='Estimated mortgage tax relief';
+    if(sub)sub.textContent=$('mortTaxEnabled')?.checked?'Estimated mortgage interest relief under the 2026 rules.':BOX1_EXCLUDED;
 
     const boxCard=$('box3Mode')?.closest('.card');
     if(boxCard&&!$('r641ThirtyPercentBox3Warning')){
@@ -791,7 +795,7 @@ function bootBrowser(){
     const savingsLabel=document.querySelector('label[for="box3SavingsReturn"]');
     if(savingsLabel)savingsLabel.textContent='Expected annual interest on savings (%)';
     const debtLabel=document.querySelector('label[for="box3DebtInterest"]');
-    if(debtLabel)debtLabel.textContent='Contractual nominal annual Box 3 debt interest %';
+    if(debtLabel)debtLabel.textContent='Yearly interest on your Box 3 debts (%)';
   }
 
   function apply(){

@@ -17,7 +17,7 @@ test('the static footer matches the JavaScript release label',()=>{
   assert.equal(read('index.html').includes('<actual merge/deploy date>'),false);
 });
 
-const EXAMPLE_NOTE='Three example yearly returns you can change, to see how much the result depends on the return. They are not forecasts, and none is more likely than the others. Real returns vary and can be lower than all three, including negative.';
+const EXAMPLE_NOTE='Three example yearly returns you can change, to see how much the result depends on the return. The planner does not estimate how likely each return is. Real returns vary and can be lower than all three, including negative.';
 
 test('example returns use Femke\'s label, note and field labels',()=>{
   const html=read('index.html');

@@ -173,7 +173,7 @@ test('Next Euro output labels the higher modeled result without calling it a win
   });
   const model=OI.nextEuroOutputModel(canonical);
   assert.equal(model.choiceValue,'Invest');
-  assert.match(model.choiceSub,/Under the entered 5/);
+  assert.match(model.choiceSub,/At the entered annual return of 5%/);
   assert.doesNotMatch(`${model.choiceValue} ${model.choiceSub}`,/winner/i);
   assert.deepEqual(model.exportRows.find(row=>row[1]==='Break-even status'),['Next Euro','Break-even status','found']);
   assert.deepEqual(canonical.quick[0],{

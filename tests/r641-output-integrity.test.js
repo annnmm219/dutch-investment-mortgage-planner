@@ -150,12 +150,12 @@ test('browser renderer and consumers include all release-blocking output surface
 
 test('R6.6 interpretation warnings remain visible without expanding the engine',()=>{
   const source=read('output-integrity.js');
-  assert.match(source,/Modeled own-home Box 1 effect/);
-  assert.match(source,/2026 progressive Box 1 bridge/);
+  assert.match(source,/Estimated mortgage tax relief/);
+  assert.match(source,/Estimated mortgage interest relief under the 2026 rules/);
   assert.match(source,/constant-rules scenario/);
   assert.match(source,/Owner-cost assumption/);
   assert.match(source,/effective annual owner-cost growth rate/);
   assert.match(source,/30% ruling and Box 3/);
   assert.match(source,/Expected annual interest on savings/);
-  assert.match(source,/Contractual nominal annual Box 3 debt interest/);
+  assert.match(source,/Yearly interest on your Box 3 debts/);
 });

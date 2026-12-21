@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Dutch Investment & Mortgage Planner</title>
-<link rel="stylesheet" href="styles.css?v=R6.6-4bd6ce8a41fa-9f95eff82358">
+<link rel="stylesheet" href="styles.css?v=R6.6-670c096f9fa7-8255313c38e2">
 </head>
 <body><div class="container">
 <header>
@@ -47,7 +47,7 @@
 </section>
 <section class="panel" id="tab-scenarios" role="tabpanel" aria-labelledby="planner-tab-scenarios">
   <div class="section-divider"><h2>Scenarios</h2><p>Decision comparisons and sensitivity analysis.</p></div>
-  <div class="card"><div class="section-head"><div><p class="section-label" id="exampleReturns" tabindex="-1">Example returns</p><p class="section-note" id="exampleReturnsNote">Three example yearly returns you can change, to see how much the result depends on the return. They are not forecasts, and none is more likely than the others. Real returns vary and can be lower than all three, including negative. To test your current comparison, open “What if investment returns are different?”.</p></div></div><div class="grid3 scenario-inputs" id="exampleReturnsFields" role="group" aria-labelledby="exampleReturns"><div class="field"><label for="scenarioRate1">Example 1 return %</label><input id="scenarioRate1" type="number" min="-30" max="30" step="0.5" value="4"></div><div class="field"><label for="scenarioRate2">Example 2 return %</label><input id="scenarioRate2" type="number" min="-30" max="30" step="0.5" value="7"></div><div class="field"><label for="scenarioRate3">Example 3 return %</label><input id="scenarioRate3" type="number" min="-30" max="30" step="0.5" value="10"></div></div><div id="scenarioCards" class="scenarios" role="group" aria-label="Example return results"></div></div>
+  <div class="card"><div class="section-head"><div><p class="section-label" id="exampleReturns" tabindex="-1">Example returns</p><p class="section-note" id="exampleReturnsNote">Three example yearly returns you can change, to see how much the result depends on the return. The planner does not estimate how likely each return is. Real returns vary and can be lower than all three, including negative. To test your current comparison, open “What if investment returns are different?”.</p></div></div><div class="grid3 scenario-inputs" id="exampleReturnsFields" role="group" aria-labelledby="exampleReturns"><div class="field"><label for="scenarioRate1">Example 1 return %</label><input id="scenarioRate1" type="number" min="-30" max="30" step="0.5" value="4"></div><div class="field"><label for="scenarioRate2">Example 2 return %</label><input id="scenarioRate2" type="number" min="-30" max="30" step="0.5" value="7"></div><div class="field"><label for="scenarioRate3">Example 3 return %</label><input id="scenarioRate3" type="number" min="-30" max="30" step="0.5" value="10"></div></div><div id="scenarioCards" class="scenarios" role="group" aria-label="Example return results"></div></div>
   <div class="card"><div class="section-head"><div><p class="section-label">Combined timeline</p><p class="section-note">Main Investment + Mortgage plan.</p></div></div><div class="chart-wrap"><canvas id="mainChart" role="img" aria-label="Investment portfolio and mortgage balance over time"></canvas></div><div class="legend"><span><i class="line" style="background:#2a78d6"></i>Portfolio after settled Box 3</span><span><i class="line" style="background:#1baf7a"></i>Mortgage balance</span><span><i class="line dashed"></i>Total invested</span></div><div id="validation" class="validation"></div></div>
   <details class="fold"><summary>Final results summary</summary><div class="fold-body"><p class="subsection-copy">Hidden by default for privacy. These are the headline results from the main Investment + Mortgage plan.</p><div class="stats result-stats"><div class="stat accent"><p class="stat-label">Portfolio after settled Box 3</p><p class="stat-value" id="sPortfolio">—</p><p class="stat-sub" id="sPortfolioSub">—</p></div><div class="stat"><p class="stat-label">Total invested</p><p class="stat-value" id="sInvested">—</p><p class="stat-sub" id="sInvestedSub">—</p></div><div class="stat green"><p class="stat-label">Mortgage remaining</p><p class="stat-value" id="sMortgage">—</p><p class="stat-sub" id="sMortgageSub">—</p></div></div></div></details>
   <details class="fold"><summary>Model status and sources</summary><div class="fold-body"><p><strong>What this tool is.</strong> This planner is a general calculation model. It shows estimates under assumptions you choose (returns, interest rates, prices, rent, costs). Results are not forecasts and not guarantees.</p><p><strong>What it is not.</strong> It is not personalised financial, investment, tax or mortgage advice. It is not a recommendation to buy, sell, rent, borrow, repay or invest, or to choose any financial product. The makers are not a financial service provider licensed by the Netherlands Authority for the Financial Markets (AFM) and do not advise on or arrange (bemiddelen) financial products within the meaning of the Wet op het financieel toezicht (Wft). Nothing here is a credit assessment, an underwriting decision or a Nibud/LTI borrowing-capacity calculation.</p><p><strong>Rules are simplified and dated.</strong> Tax and housing rules are modelled in simplified form for the supported profile (non-AOW, employment income, no complex partner allocation or pre-2013 debt). Figures are 2026 values as published by the Belastingdienst, NHG and Rijksoverheid, checked on 14 Nov 2026. Provisional figures (Box 3 savings and debt percentages) may change. For 2027, only two confirmed changes are included: the €615,000 starter exemption limit (for notary transfers from 1 Jan 2027) and the NHG limits of €500,000, or €530,000 with energy-saving measures (for binding offers from 1 Jan 2027). For all other modelled tax figures in later years, the plan uses the 2026 parameters as a sensitivity. The Hillen deduction follows its planned yearly reduction.</p><p><strong>Before you decide.</strong> Your situation may differ in ways this model does not capture. For a mortgage, get advice from an AFM-licensed mortgage adviser. You can check a licence in the AFM register (<a href="https://www.afm.nl/nl-nl/sector/registers">https://www.afm.nl/nl-nl/sector/registers</a>). For tax, check with the Belastingdienst or a tax adviser.</p><p><strong>Your data.</strong> See "Data handling" below.</p><div class="source-list"><a href="https://whathemortgage.com/" target="_blank" rel="noopener">whathemortgage.com</a> · <a href="https://www.belastingdienst.nl/wps/wcm/connect/nl/koopwoning/content/tariefsaanpassing-eigen-woning" target="_blank" rel="noopener">Belastingdienst mortgage deduction</a> · <a href="https://www.belastingdienst.nl/wps/wcm/connect/nl/box-3/content/berekening-box-3-inkomen-2026" target="_blank" rel="noopener">Belastingdienst Box 3 2026</a> · <a href="https://www.eerstekamer.nl/wetsvoorstel/36748_wet_werkelijk_rendement_box" target="_blank" rel="noopener">Eerste Kamer Wet werkelijk rendement box 3</a> · <a href="https://www.eerstekamer.nl/wetsvoorstel/37053_novelle_uitbreiding" target="_blank" rel="noopener">Eerste Kamer Novelle box 3</a> · <a href="https://www.eerstekamer.nl/wetsvoorstel/37022_belastingplan_2027" target="_blank" rel="noopener">Eerste Kamer Belastingplan 2027</a></div></div></details>
@@ -56,26 +56,26 @@
 <footer class="model-footer"><p id="modelVersion">Calculation build R6.6 · released 4 Nov 2026 · patched 18 Dec 2026 · 2026 rules verified 14 Nov 2026</p><p id="copyrightNotice">© 2026 An Tu. All rights reserved. Provided as is, without warranty. Planning estimates only, not financial, tax or mortgage advice.</p></footer>
 </div>
 <script src="vendor/chart.umd.js?v=R6.6-stage9"></script>
-<script src="model-contract.js?v=R6.6-4bd6ce8a41fa"></script>
-<script src="policy-2026.js?v=R6.6-4bd6ce8a41fa"></script>
-<script src="finance-core.js?v=R6.6-4bd6ce8a41fa"></script>
-<script src="box1-2026.js?v=R6.6-4bd6ce8a41fa"></script>
-<script src="logic-integrity-ui.js?v=R6.6-4bd6ce8a41fa"></script>
-<script src="box3-household.js?v=R6.6-4bd6ce8a41fa"></script>
-<script src="policy-ui.js?v=R6.6-4bd6ce8a41fa"></script>
-<script src="purchase-rules.js?v=R6.6-4bd6ce8a41fa"></script>
-<script src="output-integrity.js?v=R6.6-4bd6ce8a41fa"></script>
-<script src="input-integrity.js?v=R6.6-4bd6ce8a41fa"></script>
-<script src="app.js?v=R6.6-4bd6ce8a41fa"></script>
-<script src="purchase-costs.js?v=R6.6-4bd6ce8a41fa"></script>
-<script src="scenario-engine.js?v=R6.6-4bd6ce8a41fa"></script>
-<script src="box1-2026-ui.js?v=R6.6-4bd6ce8a41fa"></script>
-<script src="next-euro.js?v=R6.6-4bd6ce8a41fa"></script>
-<script src="app-state.js?v=R6.6-4bd6ce8a41fa"></script>
-<script src="view-density.js?v=R6.6-4bd6ce8a41fa"></script>
-<script src="view-density-state.js?v=R6.6-4bd6ce8a41fa"></script>
-<script src="stage9-1-remediation.js?v=R6.6-4bd6ce8a41fa"></script>
-<script src="stage9-1-quality.js?v=R6.6-4bd6ce8a41fa"></script>
-<script src="release-identity.js?v=R6.6-4bd6ce8a41fa"></script>
-<script src="stage10-remediation.js?v=R6.6-4bd6ce8a41fa"></script>
+<script src="model-contract.js?v=R6.6-670c096f9fa7"></script>
+<script src="policy-2026.js?v=R6.6-670c096f9fa7"></script>
+<script src="finance-core.js?v=R6.6-670c096f9fa7"></script>
+<script src="box1-2026.js?v=R6.6-670c096f9fa7"></script>
+<script src="logic-integrity-ui.js?v=R6.6-670c096f9fa7"></script>
+<script src="box3-household.js?v=R6.6-670c096f9fa7"></script>
+<script src="policy-ui.js?v=R6.6-670c096f9fa7"></script>
+<script src="purchase-rules.js?v=R6.6-670c096f9fa7"></script>
+<script src="output-integrity.js?v=R6.6-670c096f9fa7"></script>
+<script src="input-integrity.js?v=R6.6-670c096f9fa7"></script>
+<script src="app.js?v=R6.6-670c096f9fa7"></script>
+<script src="purchase-costs.js?v=R6.6-670c096f9fa7"></script>
+<script src="scenario-engine.js?v=R6.6-670c096f9fa7"></script>
+<script src="box1-2026-ui.js?v=R6.6-670c096f9fa7"></script>
+<script src="next-euro.js?v=R6.6-670c096f9fa7"></script>
+<script src="app-state.js?v=R6.6-670c096f9fa7"></script>
+<script src="view-density.js?v=R6.6-670c096f9fa7"></script>
+<script src="view-density-state.js?v=R6.6-670c096f9fa7"></script>
+<script src="stage9-1-remediation.js?v=R6.6-670c096f9fa7"></script>
+<script src="stage9-1-quality.js?v=R6.6-670c096f9fa7"></script>
+<script src="release-identity.js?v=R6.6-670c096f9fa7"></script>
+<script src="stage10-remediation.js?v=R6.6-670c096f9fa7"></script>
 </body></html>

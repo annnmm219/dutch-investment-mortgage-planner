@@ -45,16 +45,15 @@ function findBreakEvenReturn(baseConfig={},options={}){
   let low=finiteOr(options.minRate??options.minReturnPct,-10),high=finiteOr(options.maxRate??options.maxReturnPct,20);
   if(high<low)[low,high]=[high,low];
   const tolerance=Math.max(.000001,Math.abs(finiteOr(options.tolerance??options.rateTolerance,.0001)));
-  const wealthTolerance=Math.max(.01,Math.abs(finiteOr(options.wealthTolerance,1)));
   const at=r=>evaluate(baseConfig,{extraMonthly:amount,years,returnPct:r});
   let a=at(low),b=at(high);
   if(!Number.isFinite(a.difference)||!Number.isFinite(b.difference))return{valid:false,breakEven:null,reason:'invalid-scenario'};
-  if(Math.abs(a.difference)<=wealthTolerance)return{valid:true,breakEven:low,outcome:a,range:[low,high]};
-  if(Math.abs(b.difference)<=wealthTolerance)return{valid:true,breakEven:high,outcome:b,range:[low,high]};
+  if(a.difference===0)return{valid:true,breakEven:low,outcome:a,range:[low,high]};
+  if(b.difference===0)return{valid:true,breakEven:high,outcome:b,range:[low,high]};
   if(Math.sign(a.difference)===Math.sign(b.difference))return{valid:true,breakEven:null,range:[low,high],leader:a.difference>0?'invest':'repay',low:a,high:b};
   for(let i=0;i<80&&high-low>tolerance;i++){
     const mid=(low+high)/2,m=at(mid);
-    if(Math.abs(m.difference)<=wealthTolerance){low=high=mid;a=b=m;break;}
+    if(m.difference===0){low=high=mid;a=b=m;break;}
     if(Math.sign(m.difference)===Math.sign(a.difference)){low=mid;a=m}else{high=mid;b=m}
   }
   const breakEven=(low+high)/2;
@@ -151,10 +150,15 @@ function render(){
   const config=window.__DIMP_ACTIVE_SCENARIO_CONFIG;
   const comparison=window.__DIMP_CANONICAL_COMPARISON;
   const report=II.validateIds(['nextEuroAmount','nextEuroYears','nextEuroReturn']);
+  const forceRelief=$('nextEuroHraTreatment')?.value==='on'&&!config?.tax?.enabled;
+  const needsTaxInputs=forceRelief&&(
+    ['scenarioIncomeFresh','scenarioWozFresh','scenarioHraYearsFresh','scenarioQualifyingDebtFresh'].some(id=>!$(id)?.value.trim())||
+    !(config?.tax?.box1IncomeBeforeOwnHome>0&&config.tax.wozValue>0)||
+    ['unconfirmed','invalid','mixed','non-main'].includes($('scenarioImportedHomeProfile')?.value));
   let analysis;
-  if(!report.valid||!config||!comparison?.valid||comparison.assumptions.comparisonType!=='mortgage-invest'){
+  if(!report.valid||!config||!comparison?.valid||needsTaxInputs||comparison.assumptions.comparisonType!=='mortgage-invest'){
     lastAnalysisKey=null;
-    const reason=!report.valid?II.summary(report):!comparison?.valid&&comparison?.reason
+    const reason=needsTaxInputs?'To include mortgage interest relief, review your tax profile, income, WOZ value, qualifying debt share and remaining relief years in the main comparison.':!report.valid?II.summary(report):!comparison?.valid&&comparison?.reason
       ?comparison.reason:'Complete and review the Scenario inputs first.';
     analysis={main:{valid:false,reason}};
   }else{

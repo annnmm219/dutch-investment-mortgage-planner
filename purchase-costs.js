@@ -31,7 +31,7 @@ field.querySelector('.inline')?.remove();
 
 const display=document.createElement('div');
 display.className='callout';
-display.innerHTML='<strong id="purchaseCostsDisplay">€15,000</strong><br><span id="purchaseCostsHelp">Calculated from the 2026 rule settings and editable cost breakdown.</span>';
+display.innerHTML='<strong id="purchaseCostsDisplay">€15,000</strong><br><span id="purchaseCostsHelp">Based on your purchase details and the costs entered below.</span>';
 field.appendChild(display);
 
 const details=document.createElement('details');
@@ -51,7 +51,7 @@ details.innerHTML=`
       <div class="field"><label for="purchaseGroundRentBoughtOff">Has the ground rent been paid in advance?</label><select id="purchaseGroundRentBoughtOff"><option value="no" selected>no</option><option value="yes">yes</option></select></div>
       <div class="field"><label for="purchaseGroundRentPerpetual">Does the lease run forever, regardless of who owns it?</label><select id="purchaseGroundRentPerpetual"><option value="dont-know" selected>don't know</option><option value="yes">yes</option><option value="no">no</option></select></div>
       <div class="field"><label for="purchaseGroundRentNotary">Land lease value calculated by your notary (€)</label><input id="purchaseGroundRentNotary" type="number" min="0" step="100" value="" data-optional="true"></div>
-      <div class="field"><label for="purchaseNotaryTransferDate">Expected date of ownership transfer (levering)</label><input id="purchaseNotaryTransferDate" type="date"></div>
+      <div class="field"><label for="purchaseNotaryTransferDate">Expected date of ownership transfer (levering)</label><input id="purchaseNotaryTransferDate" type="date" aria-describedby="purchaseScheduleDateHelp"><p class="inline" id="purchaseScheduleDateHelp"></p></div>
       <div class="field"><label for="purchaseBuyingWith">Buying alone or with someone?</label><select id="purchaseBuyingWith"><option value="alone" selected>Buying alone</option><option value="one">With one other person</option><option value="three">Three or more buyers</option></select><p class="inline">Buying with someone else? Each buyer is checked on their own. The starter exemption only covers the part of the home that a starter buys. The price limit is for the whole home, not for each part.</p></div>
       <div id="purchaseJointBuyers" class="grid3 hidden" aria-label="Details for each buyer">
         <div class="field" id="purchaseJointTaxProfileField">
@@ -120,7 +120,7 @@ document.getElementById('purchaseSavingsAfterCosts').closest('.summary-item').in
 
 const costGrid=document.getElementById('purchaseCostGrid');
 const autoRows=[
-  ['purchaseTransferTax','Transfer tax',7000,'Calculated from the selected 2026 transfer-tax treatment.'],
+  ['purchaseTransferTax','Transfer tax',7000,'Based on the ownership transfer date and the transfer tax option you selected.'],
   ['purchaseNhgFee','Paid NHG fee, €',0,'Select an NHG option for a main home to enter the actual fee. Leave at zero if none was paid.']
 ];
 autoRows.forEach(([id,label,value,help])=>{
@@ -224,6 +224,10 @@ function sync(){
   const appraisalSource=marketValue===null?'unknown':appraisalMode;
   const planYear=Number(document.getElementById('startYear')?.value);
   const transferDate=document.getElementById('purchaseNotaryTransferDate')?.value||'';
+  const planMonth=String(document.getElementById('startMonth')?.value||1).padStart(2,'0');
+  const scheduleConflict=transferDate&&transferDate.slice(0,7)!==planYear+'-'+planMonth
+    ?'The combined plan assumes the mortgage starts in the transfer month. To see the schedule and projected totals, match the plan start month and year under Invest savings to the ownership transfer, or correct the transfer date.':'';
+  document.getElementById('purchaseScheduleDateHelp').textContent=scheduleConflict||'The purchase mortgage starts in the transfer month. If you leave this date blank, it starts with the plan.';
   const acquisitionYear=transferDate?Number(transferDate.slice(0,4)):(Number.isFinite(planYear)?planYear:undefined);
   const notaryCanon=document.getElementById('purchaseGroundRentNotary')?.value;
   const buying=document.getElementById('purchaseBuyingWith')?.value||'alone';
@@ -355,7 +359,7 @@ function sync(){
   const groundLeaseAnnual=inputs.groundRentBoughtOff?0:Math.max(0,Number(inputs.yearlyCanon)||0);
   const deductibleFinancingCosts=deductionsEligible&&requiredLoan>0&&deductFees.checked?
     cents(['purchaseNotaryMortgage','purchaseValuation','purchaseMortgageAdvice'].reduce((sum,id)=>sum+Number(document.getElementById(id).value),0)):0;
-  summary={valid,reason,occupancy,nonMain,box1Reason,box1Blocked:Boolean(box1Reason),transferTax:valid?transferAmount:null,
+  summary={valid,reason,scheduleConflict,occupancy,nonMain,box1Reason,box1Blocked:Boolean(box1Reason),transferTax:valid?transferAmount:null,
     price,savings,costs:totalCosts,baseCosts:result.baseCosts,savingsAfterCosts,shortfall:closing?.fundingShortfall??null,nhgPending:!nhgInput.disabled&&nhgFee===0,requiredLoan,
     downPayment,cashNeeded,remainingSavings,nhgFee,deductibleFinancingCosts,deductionsEligible,groundLeaseAnnual,fiscalPartners,
     appraisal:marketValue,ltv:ltv?.percentage??null,ltvResult:ltv,cashGap:ltv?.cashGap??null,appraisalSource,
@@ -368,7 +372,7 @@ function sync(){
   document.getElementById('purchaseCostsDisplay').textContent=valid?fmt(totalCosts):'Unavailable';
   document.getElementById('purchaseCostsBreakdownTotal').textContent=valid?fmt(totalCosts):'Unavailable';
   const transferNotice=reason||(result.transferTax.residenceAdjusted?result.transferTax.warning:'');
-  document.getElementById('purchaseCostsHelp').textContent=transferNotice||'Calculated from the 2026 rule settings and editable cost breakdown.';
+  document.getElementById('purchaseCostsHelp').textContent=transferNotice||'Based on your purchase details and the costs entered below.';
   display.classList.toggle('warn',Boolean(transferNotice));
 
   const status=document.getElementById('purchaseRuleStatus');

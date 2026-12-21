@@ -463,7 +463,7 @@ function runScenario(config={}){
   if(!isPurchaseMode(S.mode)&&S.mortgage.balance>0&&S.mortgage.years>30&&S.tax.enabled){
     return invalidComparison('This remaining term exceeds the 30-year Box 1 model. Select Exclude mortgage tax for a gross comparison.');
   }
-  let A,B,note='',cashA=[],cashB=[],sourcesAndUses=null,firstGrossHousing=null,budgetFloor=0;
+  let A,B,note='',cashA=[],cashB=[],sourcesAndUses=null,firstGrossHousing=null,downPaymentGross=null,budgetFloor=0;
 
   if(S.mode==='buy-rent'){
     const d=S.buyRent,price=d.price;
@@ -499,6 +499,7 @@ function runScenario(config={}){
     const purchaseTax={wozValue:d.wozValue||price,hraRemainingMonths:Math.min(Math.round(d.mortgageYears*12),360),qualifyingInterestFraction:1};
     const ma=mortgage(S,fundingA.mortgageProceeds,d.mortgageRatePct,d.mortgageYears,d.mortgageType,0,purchaseTax),mb=mortgage(S,fundingB.mortgageProceeds,d.mortgageRatePct,d.mortgageYears,d.mortgageType,0,purchaseTax);
     cashA=ma.rows.map((r,i)=>r.cash+owner.monthly[i]);cashB=mb.rows.map((r,i)=>r.cash+owner.monthly[i]);
+    downPaymentGross=[ma.firstScheduled+owner.monthly[0],mb.firstScheduled+owner.monthly[0]];
     const remainingA=allocateRemainingCash(S,fundingA.remainingSavings),remainingB=allocateRemainingCash(S,fundingB.remainingSavings);
     const eq=FC.equalizeCashFlows(cashA,cashB);
     const ia=investment(S,{initialPortfolio:S.startPortfolio+remainingA.portfolioAdd,startingSavings:remainingA.startingSavings,flows:eq.a,openingAssessment:true,prePortfolio:S.startPortfolio,preSavings:d.cash,preDebt:S.box3.debt});
@@ -550,7 +551,7 @@ function runScenario(config={}){
     B=result('Sell now + rent/invest',{net:ib.wealth,...financialResult(ib),equity:0,rent:sum(cashB),selling:sellingNow});
     note='Net sale proceeds are invested at the start of Strategy B; the household savings and Box 3 debt ledgers continue alongside the investment portfolio.';
   }
-  return finalize(A,B,note,cashA,cashB,{sourcesAndUses,firstGrossHousing,budgetFloor});
+  return finalize(A,B,note,cashA,cashB,{sourcesAndUses,firstGrossHousing,firstOwnerCost:owner.monthly[0],downPaymentGross,budgetFloor});
 }
 
 return{runScenario,normalize,upfrontAllocation,purchaseSourcesAndUses,scenarioPurchaseFunding,INPUT_SOURCE_MODES,isPurchaseMode,scenarioInputData,resolveScenarioInputSource};
@@ -620,7 +621,7 @@ engine.innerHTML=`
 const sourceCard=document.createElement('div');
 sourceCard.className='card scenario-source-card';
 sourceCard.id='scenarioSourceCard';
-sourceCard.innerHTML=`<input type="hidden" id="scenarioImportedHomeProfile"><input type="hidden" id="scenarioPurchaseSnapshot"><div class="section-head"><div><p class="section-label">1 · Choose your starting figures</p><p class="section-note">Copy your current plan or enter new figures just for this comparison.</p></div></div><div class="scenario-source-grid"><label class="scenario-source-option"><input id="scenarioSourceImported" type="radio" name="scenarioDataSource" value="imported"><span><strong>Use my existing planner data</strong><small>Copy relevant values from Investing and Mortgage for review.</small></span></label><label class="scenario-source-option"><input id="scenarioSourceFresh" type="radio" name="scenarioDataSource" value="fresh"><span><strong>Start blank.</strong><small>Enter new values here.</small></span></label></div><div id="scenarioSourceStatus" class="callout"><strong>Choose a starting-data option.</strong> Results stay locked until you choose and review the required inputs.</div><button type="button" id="scenarioRefreshImport" class="secondary hidden">Update from my plan</button>`;
+sourceCard.innerHTML=`<input type="hidden" id="scenarioImportedHomeProfile"><input type="hidden" id="scenarioPurchaseSnapshot"><div class="section-head"><div><p class="section-label">1 · Choose your starting figures</p><p class="section-note">Copy your current plan or enter new figures just for this comparison.</p></div></div><div class="scenario-source-grid"><label class="scenario-source-option"><input id="scenarioSourceImported" type="radio" name="scenarioDataSource" value="imported"><span><strong>Use my existing planner data</strong><small>Copy relevant values from Invest savings and your mortgage section for review.</small></span></label><label class="scenario-source-option"><input id="scenarioSourceFresh" type="radio" name="scenarioDataSource" value="fresh"><span><strong>Start blank.</strong><small>Enter new values here.</small></span></label></div><div id="scenarioSourceStatus" class="callout"><strong>Choose a starting-data option.</strong> Results stay locked until you choose and review the required inputs.</div><button type="button" id="scenarioRefreshImport" class="secondary hidden">Update from my plan</button>`;
 engine.prepend(sourceCard);
 
 const startingCard=document.createElement('div');
@@ -768,7 +769,7 @@ function scenarioTaxConfig(mode){
   const hraMonths=purchaseMode?Math.min(360,Math.round(purchaseTerm*12)):Math.min(360,Math.round(Math.max(0,num('scenarioHraYearsFresh',0))*12));
   const qualifying=purchaseMode?1:clamp(num('scenarioQualifyingDebtFresh',0),0,100)/100;
   const manual=treatment==='manual',enabled=treatment!=='none';
-  return{enabled,calculationMode:manual||!enabled?'manual-rate':'box1-2026',deductionRate:enabled?FC.appliedOwnHomeDeductionRate({mode:manual?'manual':'auto',manualRatePct:num('scenarioManualDeductionFresh',DEDUCTION_CAP_PCT),grossIncome:income}):0,box1IncomeBeforeOwnHome:income,wozValue:Math.max(0,num('scenarioWozFresh',0)),hraRemainingMonths:hraMonths,qualifyingInterestFraction:qualifying};
+  return{enabled,calculationMode:manual?'manual-rate':'box1-2026',deductionRate:enabled?FC.appliedOwnHomeDeductionRate({mode:manual?'manual':'auto',manualRatePct:num('scenarioManualDeductionFresh',DEDUCTION_CAP_PCT),grossIncome:income}):0,box1IncomeBeforeOwnHome:income,wozValue:Math.max(0,num('scenarioWozFresh',0)),hraRemainingMonths:hraMonths,qualifyingInterestFraction:qualifying};
 }
 
 function scenarioStartingData(mode){return{startYear:clamp(num('scenarioStartYearFresh',2026),2020,2100),startMonth:clamp(num('scenarioStartMonthFresh',1),1,12),investmentReturnPct:clamp(num('scenarioReturnNew',5),-30,30),startPortfolio:Math.max(0,num('scenarioStartPortfolioFresh',0)),mortgageType:$('scenarioMortgageMethodFresh')?.value==='linear'?'linear':'annuity',mortgage:{...II.mortgageRateChange('scenario'),balance:Math.max(0,num('scenarioMortgageBalanceFresh',0)),ratePct:clamp(num('scenarioMortgageRateFresh',0),0,20),years:clamp(num('scenarioMortgageYearsFresh',30),1,40)},tax:scenarioTaxConfig(mode),box3:scenarioBox3()}}
@@ -804,9 +805,10 @@ function financingCostSummary(config,ledgers){
   const share=rules.qualifyingInterestFraction??config.tax.qualifyingInterestFraction??1;
   function describe(ledger){
     const fee=paid||ledger?.nhgFee||0;
-    const total=base+(paid?0:fee*share);
+    const total=base+(paid||rules.deductNhgFee===false?0:fee*share);
     const amount=OI.formatClosingCash(total);
     const explanation='We use '+amount+' of mortgage costs to estimate your first-year tax relief';
+    if(rules.deductNhgFee===false&&fee)return explanation+'. The NHG fee is excluded from the tax estimate.';
     if(!fee)return explanation+'.';
     return explanation+' ('+OI.formatClosingCash(fee)+
       (paid?' NHG fee already entered in purchase costs':' NHG fee calculated for this loan')+').';
@@ -830,12 +832,13 @@ function reviewPurchase(config,verdict,ledgers){
     edit.onclick=()=>focusAnswer($(id));
     const snapshot=purchaseSnapshot(),imported=scenarioSourceMode==='imported';
     const original=id===cashId?(snapshot?'savings':'invest'):(snapshot?.deductible??0);
-    const changed=id===cashId?config.upfrontCashTreatment!==original:config.purchaseRules.deductibleFinancingCosts!==original;
+    const changed=id===cashId?config.upfrontCashTreatment!==original:snapshot?.manualDeduction||config.purchaseRules.deductibleFinancingCosts!==original;
     let source=editedAssumptions.has(id)||changed?'Edited here':'Starting assumption';
     if(imported&&!editedAssumptions.has(id)&&!changed){
       source=id===costId&&snapshot?.deductible!=null?'Copied from purchase costs at import':'Comparison default';
     }
     if(imported&&snapshot&&id===costId&&snapshot.deductible==null&&!editedAssumptions.has(id))source='Saved comparison value';
+    if(id===costId&&snapshot?.manualDeduction)source='Amount entered here. Confirm it for the current qualifying share';
     if(id===costId&&source==='Copied from purchase costs at import'&&[ledgers?.A,ledgers?.B].some(ledger=>ledger?.nhgFee>0)){
       source='Base costs copied at import, NHG fee calculated here';
     }
@@ -862,6 +865,10 @@ function purchaseSnapshot(){
 }
 // Repayment and sale start from the imported purchase, never from one
 // of the two hypothetical down-payment strategies. Rebuild on restore too.
+function legacyDeductionUnknown(copy){
+  return copy&&typeof copy.deductFees!=='boolean'&&
+    (copy.initialFee>0||copy.nhgMode&&copy.nhgMode!=='none'||num('scenarioDeductibleFinancingCostsNew')>0);
+}
 function importedClosing(copy){
   const unresolved='Check the loan, purchase costs, appraisal, NHG and tax eligibility in Buy vs Rent or update the comparison from your plan.';
   const selected=$('scenarioPurchaseNhgModeNew').value;
@@ -870,6 +877,8 @@ function importedClosing(copy){
     return {reason:'Keep the paid NHG fee in other costs and turn off the additional NHG calculation in Buy vs Rent.'};
   if(copy.nhgMode&&copy.nhgMode!=='none'&&selected==='none')return {reason:unresolved};
   if(!$('scenarioDeductibleFinancingCostsNew'))return {reason:unresolved};
+  if(legacyDeductionUnknown(copy)&&$('scenarioTaxTreatmentFresh').value!=='none')
+    return {reason:'Update from your plan to confirm which mortgage costs qualify for tax relief.'};
   const purchase=config('buy-rent');
   const rules=purchase.purchaseRules;
   const required=['scenarioBuyPriceNew','scenarioBuyCostsNew','scenarioDownPaymentNew','scenarioPurchaseAppraisedValueNew'];
@@ -957,7 +966,9 @@ function copyPurchase(p,x){
   if(p.fiscalPartners&&x.box3.taxPartners!==2)setScenarioValue('scenarioTaxPartnersFresh','');
   const costs=p.baseCosts+initialFee;
   const debtShare=x.tax.qualifyingInterestFraction;
-  const deductible=$('purchaseDeductFees').checked?(p.deductibleFinancingCosts+initialFee)*debtShare:0;
+  const deductFees=$('purchaseDeductFees').checked&&p.deductionsEligible;
+  const eligibleBeforeShare=p.deductibleFinancingCosts+initialFee;
+  const deductible=deductFees?eligibleBeforeShare*debtShare:0;
   const data={
     scenarioBuyPriceNew:p.price,scenarioDpPriceNew:p.price,scenarioDownPaymentNew:p.downPayment,scenarioDownANew:p.downPayment,
     scenarioBuyCostsNew:costs,scenarioDpCostsNew:costs,scenarioDeductibleFinancingCostsNew:deductible,
@@ -990,7 +1001,7 @@ function copyPurchase(p,x){
   for(const id of ['scenarioMaintenanceNew','scenarioOwnerTaxesNew','scenarioInsuranceNew'])setScenarioValue(id,0);
   syncOwnerMode();
   $('scenarioPurchaseSnapshot').value=JSON.stringify({
-    before:String(p.savings),active:null,nhgMode,deductible,
+    before:String(p.savings),active:null,nhgMode,deductible,deductFees,eligibleBeforeShare,
     occupancy:p.occupancy,fiscalPartners:p.fiscalPartners,initialFee,
     manual,tax:p.transferTax,price:p.price,transferDate:data.scenarioNotaryTransferDateNew
   });
@@ -1069,6 +1080,7 @@ for(const event of ['input','change'])valuation.addEventListener(event,()=>{esti
 function purchaseRuleConfig(){
   return{
     enabled:true,
+    deductNhgFee:purchaseSnapshot()?.deductFees!==false,
     transferTaxMode:$('scenarioTransferTaxModeNew')?.value||'main',
     manualTransferTax:Math.max(0,num('scenarioManualTransferTaxNew',0)),
     appraisedValue:optional('scenarioPurchaseAppraisedValueNew'),
@@ -1120,6 +1132,10 @@ function visibility(){
   $('scenarioManualTransferTaxFieldNew')?.classList.toggle('hidden',joint||transferMode!=='manual');
   $('scenarioBuyerAgeFieldNew')?.classList.toggle('hidden',transferMode!=='starter');
   $('scenarioBindingOfferDateField')?.classList.toggle('hidden',['none','unknown'].includes($('scenarioPurchaseNhgModeNew')?.value||'none'));
+  const jointField=$('scenarioJointManualField'),taxCopy=purchaseSnapshot();
+  const copiedTax=taxCopy?.manual&&!taxCopy.taxReviewed&&taxCopy.price===num(mode==='downpayment'?'scenarioDpPriceNew':'scenarioBuyPriceNew')&&taxCopy.transferDate===$('scenarioNotaryTransferDateNew').value&&Number($('scenarioJointTransferTaxNew').value)===taxCopy.tax;
+  jointField.querySelector('label').textContent=copiedTax?'Transfer tax copied from Buy a home (€)':'Transfer tax from your notary, €';
+  jointField.querySelector('.inline').textContent=copiedTax?'Confirm this amount with your notary.':'Enter the transfer tax your notary confirmed for this purchase.';
   $('scenarioJointManualField')?.classList.toggle('hidden',($('scenarioBuyingWithNew')?.value||'alone')==='alone');
   $('scenarioStarterConditionsNew')?.classList.toggle('hidden',transferMode!=='starter');
   $('scenarioStartingDataCard')?.classList.toggle('hidden',!scenarioSourceMode);
@@ -1246,7 +1262,7 @@ function budgetStatus(x){
     return 0;
   }
   const hasLimit=Boolean(input?.value.trim());
-  if(!hasLimit&&!Number.isFinite(x.firstGrossHousing)){
+  if(!hasLimit&&!Number.isFinite(x.firstGrossHousing)&&!x.downPaymentGross){
     show('optional','Optional comfortable housing limit not entered.');
     return 0;
   }
@@ -1255,10 +1271,19 @@ function budgetStatus(x){
     return 0;
   }
   const budget=Math.max(0,num('scenarioMonthlyBudgetNew',0));
+  if(x.downPaymentGross){
+    const [a,b]=x.downPaymentGross.map(cost=>Math.round(cost*100));
+    const gap=hasLimit?(Math.max(a,b)-Math.round(budget*100))/100:0;
+    const money=OI.formatClosingCash;
+    show(!hasLimit?'optional':gap>0?'over':'passed',
+      `First month before any tax refund, including owner costs: ${x.A.name}, ${money(a/100)}; ${x.B.name}, ${money(b/100)}. `+
+      (!hasLimit?'':gap>0?`The higher cost is ${money(gap)} above your monthly limit.`:'Both costs fit your monthly limit.'));
+    return gap;
+  }
   if(Number.isFinite(x.firstGrossHousing)){
     const money=new Intl.NumberFormat('en-GB',{style:'currency',currency:'EUR'});
-    const gross=x.firstGrossHousing,gap=hasLimit?Math.max(gross,x.cashB[0])-budget:0;
-    show(!hasLimit?'optional':gap>.01?'over':'passed',`First month including owner costs, before a possible refund ${money.format(gross)}, after estimated tax ${money.format(x.cashA[0])}. Rent ${money.format(x.cashB[0])}. ${!hasLimit?'':gap>.01?'The higher gross cost exceeds your limit by '+money.format(gap)+'.':'Both gross costs fit your limit.'}`);
+    const gross=x.firstGrossHousing,gap=hasLimit?(Math.max(Math.round(gross*100),Math.round(x.cashB[0]*100))-Math.round(budget*100))/100:0;
+    show(!hasLimit?'optional':gap>0?'over':'passed',`First month including owner costs, before a possible refund ${money.format(gross)}, after estimated tax ${money.format(x.cashA[0])}. Rent ${money.format(x.cashB[0])}. ${!hasLimit?'':gap>0?'The higher gross cost exceeds your limit by '+money.format(gap)+'.':'Both gross costs fit your limit.'}`);
     return gap;
   }
   const gap=x.firstRequirement-budget;
@@ -1365,7 +1390,7 @@ function scenarioInputReport(mode){
   $('scenarioPartnerHelp').classList.toggle('hidden',!needsCount);
   if(needsCount){
     report.valid=false;
-    report.errors.unshift({control:partners,id:partners.id,code:'box3-taxpayers',message:'Choose one taxpayer or two fiscal partners for Box 3 in Starting position.'});
+    report.errors.unshift({control:partners,id:partners.id,code:'box3-taxpayers',message:'Choose one taxpayer or two fiscal partners for Box 3 in section 3, Your financial situation.'});
   }
   if(imported&&profile==='invalid')reason='Correct the portfolio, savings or purchase inputs and update the comparison from your latest plan, or choose Start blank.';
   if(linkedRules){
@@ -1383,6 +1408,8 @@ function scenarioInputReport(mode){
     if(['mixed','unknown'].includes(copy.occupancy)&&(usesBox1||$('scenarioBox3ModeFresh').value!=='none')){
       reason='This purchase has mixed or unknown occupancy. Exclude mortgage tax and Box 3 for a gross comparison.';
     }
+    if(usesBox1&&legacyDeductionUnknown(copy))
+      reason='Update from your plan to confirm which mortgage costs qualify for tax relief.';
     const price=num(mode==='buy-rent'?'scenarioBuyPriceNew':'scenarioDpPriceNew');
     const changed=copy.price!==price||copy.transferDate!==$('scenarioNotaryTransferDateNew').value;
     const joint=$('scenarioBuyingWithNew').value!=='alone';
@@ -1395,6 +1422,10 @@ function scenarioInputReport(mode){
       reason=`Other purchase costs must include the paid NHG fee of ${fmt(copy.initialFee)}. Start blank for a different purchase.`;
     }
   }
+  const transfer=$('scenarioNotaryTransferDateNew').value;
+  const startMonth=String(num('scenarioStartMonthFresh',1)).padStart(2,'0');
+  if(purchase&&transfer&&transfer.slice(0,7)!==num('scenarioStartYearFresh',2026)+'-'+startMonth)
+    reason='Match the comparison start month and year to the ownership transfer before comparing purchase costs and payments.';
   if(purchase&&$('scenarioPurchaseNhgModeNew').value==='unknown')
     reason='Check NHG with your lender or select No NHG to compare without it.';
   const history=$('scenarioStarterUnusedNew');
@@ -1426,7 +1457,7 @@ function syncOwnerMode(){
 function renderReview(mode){
   const target=$('scenarioReviewSummary');if(!target)return;
   const source=scenarioSourceMode===SC.INPUT_SOURCE_MODES.IMPORTED?'Copied from your plan':'Entered for this comparison';
-  const items=[['Starting figures',source],['Compare after',`${num('scenarioHorizonNew',0)} years`],['Investment return',`${num('scenarioReturnNew',0)}%`],['Starting portfolio',fmt(num('scenarioStartPortfolioFresh',0))],['Savings and cash',fmt(num('scenarioStartSavingsFresh',0))],['Box 3 debt',fmt(num('scenarioStartDebtFresh',0))],['Owner costs at start',fmt($('scenarioOwnerItemizedNew')?.checked?ownerMonthlyTotal():num('scenarioOwnerTotalNew',0))+'/mo'],['Mortgage tax',$('scenarioTaxTreatmentFresh')?.selectedOptions?.[0]?.textContent||'Not set']];
+  const items=[['Starting figures',source],['Compare after',`${num('scenarioHorizonNew',0)} ${num('scenarioHorizonNew',0)===1?'year':'years'}`],['Investment return',`${num('scenarioReturnNew',0)}%`],['Starting portfolio',fmt(num('scenarioStartPortfolioFresh',0))],['Savings and cash',fmt(num('scenarioStartSavingsFresh',0))],['Box 3 debt',fmt(num('scenarioStartDebtFresh',0))],['Owner costs at start',fmt($('scenarioOwnerItemizedNew')?.checked?ownerMonthlyTotal():num('scenarioOwnerTotalNew',0))+'/mo'],['Mortgage tax',$('scenarioTaxTreatmentFresh')?.selectedOptions?.[0]?.textContent||'Not set']];
   if(!SC.isPurchaseMode(mode))items.push(['Mortgage balance',fmt(num('scenarioMortgageBalanceFresh',0))],['Mortgage rate',`${num('scenarioMortgageRateFresh',0)}%`],['Remaining term',`${num('scenarioMortgageYearsFresh',0)} years`]);
   const rateScope=SC.isPurchaseMode(mode)?mode:'scenario';
   const {fixedRateMonths,resetRatePct}=II.mortgageRateChange(rateScope);
@@ -1470,6 +1501,14 @@ function renderInvalidInputs(mode,report){
   if(scenarioSourceMode==='fresh'&&!showMissing&&!touchedFields.size&&report.errors.some(e=>e.code==='required'))verdict.textContent='Enter your details to compare.';
   else verdict.innerHTML=`<strong>${model.title}</strong><span> ${model.detail}</span>`;
   $('scenarioBreakdownBodyNew').innerHTML='';$('sensitivityBodyNew').innerHTML='';$('sensitivitySummaryNew').innerHTML='<strong>Sensitivity unavailable.</strong> Complete the required inputs.';
+  const taxpayerError=report.errors.find(error=>error.code==='box3-taxpayers');
+  if(taxpayerError){
+    const link=document.createElement('a');
+    link.href='#'+taxpayerError.control.id;
+    link.textContent='Enter the number of taxpayers';
+    link.onclick=event=>{event.preventDefault();focusAnswer(taxpayerError.control);};
+    verdict.append(' ',link);
+  }
   renderFunding(canonical);
 }
 function purchaseAssumptions(config,ledgers){
@@ -1488,16 +1527,18 @@ function purchaseAssumptions(config,ledgers){
   line.textContent=items.join(' ');
   return line;
 }
-function firstMonthSummary(x){
+function firstMonthSummary(x,includeRelief){
   const money=OI.formatClosingCash,hasLimit=$('scenarioMonthlyBudgetNew').value.trim()!=='';
   const limit=num('scenarioMonthlyBudgetNew',0),buying=x.firstGrossHousing,rent=x.cashB[0];
-  let text=`Buying would cost ${money(buying)} in the first month, including owner costs, before any tax refund.`;
+  let text=`Buying would cost ${money(buying)} in the first month, before any tax refund, including ${money(x.firstOwnerCost)} in owner costs.`;
   if(hasLimit){
-    const difference=buying-limit;
+    const difference=(Math.round(buying*100)-Math.round(limit*100))/100;
     text+=Math.abs(difference)<.005?` That matches the ${money(limit)} monthly limit you entered.`:
       ` That’s ${money(Math.abs(difference))} ${difference>0?'above':'below'} the ${money(limit)} monthly limit you entered.`;
-    if(rent-limit>.01)text+=` Renting would cost ${money(rent)} in the first month, ${money(rent-limit)} above your limit.`;
+    const rentGap=(Math.round(rent*100)-Math.round(limit*100))/100;
+    if(rentGap>0)text+=` Renting would cost ${money(rent)} in the first month, ${money(rentGap)} above your limit.`;
   }
+  if(includeRelief)text+=` After estimated tax relief, buying would cost ${money(x.cashA[0])}. Refund timing can vary.`;
   return text;
 }
 function updateEngine(){
@@ -1517,7 +1558,7 @@ function updateEngine(){
   $('scenarioTaxNoteNew').textContent='';
   if(!canonical.valid){card($('strategyAResultNew'),A,false,false);card($('strategyBResultNew'),B,false,false);verdict.classList.add('invalid');verdict.innerHTML=`<strong>${model.title}</strong><span> ${model.detail}</span>`;$('scenarioBreakdownBodyNew').innerHTML='';$('sensitivityBodyNew').innerHTML='';$('sensitivitySummaryNew').innerHTML='<strong>Sensitivity unavailable.</strong> Resolve the comparison inputs first.';return;}
   verdict.classList.remove('invalid');card($('strategyAResultNew'),A,canonical.outcome==='A',true);card($('strategyBResultNew'),B,canonical.outcome==='B',true);
-  verdict.innerHTML=`<strong>${model.title}</strong>${Number.isFinite(x.firstGrossHousing)?`<p>${firstMonthSummary(x)}</p>`:''}<span> ${model.detail}</span>${canonical.note?`<small class="${mode==='mortgage-invest'?'scenario-payoff-note':''}">${canonical.note}</small>`:''}${gap>.01&&!Number.isFinite(x.firstGrossHousing)?`<small class="scenario-budget-warning">The more expensive option starts above your monthly limit by ${fmt(gap)}.</small>`:''}`;
+  verdict.innerHTML=`<strong>${model.title}</strong>${Number.isFinite(x.firstGrossHousing)?`<p>${firstMonthSummary(x,activeConfig.tax.enabled)}</p>`:''}<span> ${model.detail}</span>${canonical.note?`<small class="${mode==='mortgage-invest'?'scenario-payoff-note':''}">${canonical.note}</small>`:''}${gap>0&&!Number.isFinite(x.firstGrossHousing)?`<small class="scenario-budget-warning">The higher first-month cost exceeds your monthly limit by ${OI.formatClosingCash(gap)}.</small>`:''}`;
   if(SC.isPurchaseMode(mode)){
     verdict.appendChild(purchaseAssumptions(activeConfig,canonical.sourcesAndUses));
 
@@ -1544,7 +1585,7 @@ function updateEngine(){
   breakdown(A,B);sensitivity();
 }
 document.querySelectorAll('input[name="scenarioDataSource"]').forEach(input=>input.addEventListener('change',()=>{resetReview();scenarioSourceMode=input.value;if(scenarioSourceMode===SC.INPUT_SOURCE_MODES.IMPORTED){clearPersonalScenarioFields();applyPlannerSnapshot();$('scenarioRefreshImport')?.classList.remove('hidden');$('scenarioSourceStatus').innerHTML='<strong>Figures copied from your plan.</strong> If you change your plan, update this comparison to use the new figures.';}else{startFreshScenario();$('scenarioRefreshImport')?.classList.add('hidden');$('scenarioSourceStatus').innerHTML='<strong>Fresh comparison started.</strong> Only values entered in Scenarios will be used.';}syncOwnerMode();updateEngine();}));
-$('scenarioRefreshImport')?.addEventListener('click',()=>{if(scenarioSourceMode!==SC.INPUT_SOURCE_MODES.IMPORTED)return;resetReview();applyPlannerSnapshot();$('scenarioSourceStatus').innerHTML='<strong>Figures updated.</strong> This comparison now uses the latest figures from Investing and Mortgage.';updateEngine();});
+$('scenarioRefreshImport')?.addEventListener('click',()=>{if(scenarioSourceMode!==SC.INPUT_SOURCE_MODES.IMPORTED)return;resetReview();applyPlannerSnapshot();$('scenarioSourceStatus').innerHTML='<strong>Figures updated.</strong> This comparison now uses the latest figures from Invest savings and your mortgage section.';updateEngine();});
 $('scenarioOwnerItemizedNew')?.addEventListener('change',()=>{syncOwnerMode();updateEngine();});
 startingCard.addEventListener('input',event=>{if(scenarioSourceMode===SC.INPUT_SOURCE_MODES.IMPORTED&&sourceFieldIds.includes(event.target.id)){const tag=document.querySelector(`[data-source-for="${event.target.id}"]`);if(tag)tag.textContent='Edited for this comparison';}});
 startingCard.addEventListener('change',event=>{if(scenarioSourceMode===SC.INPUT_SOURCE_MODES.IMPORTED&&sourceFieldIds.includes(event.target.id)){const tag=document.querySelector(`[data-source-for="${event.target.id}"]`);if(tag)tag.textContent='Edited for this comparison';}});
@@ -1556,6 +1597,19 @@ function handleScenarioEdit({target,isTrusted}){
     }
   }
   const copy=purchaseSnapshot();
+  if(copy?.manualDeduction&&target.id==='scenarioPurchaseQualifyingDebtPctNew')confirmedAssumptions=null;
+  if(copy&&isTrusted&&target.id==='scenarioDeductibleFinancingCostsNew'){
+    copy.manualDeduction=true;
+    $('scenarioPurchaseSnapshot').value=JSON.stringify(copy);
+  }
+  if(copy&&target.id==='scenarioPurchaseQualifyingDebtPctNew'&&copy.deductFees&&
+     Number.isFinite(copy.eligibleBeforeShare)&&!copy.manualDeduction){
+    const share=clamp(num(target.id,0),0,100)/100;
+    copy.deductible=Math.round(copy.eligibleBeforeShare*share*100)/100;
+    setScenarioValue('scenarioDeductibleFinancingCostsNew',copy.deductible);
+    confirmedAssumptions=null;
+    $('scenarioPurchaseSnapshot').value=JSON.stringify(copy);
+  }
   if(copy&&copy.manual){
     if(['scenarioBuyPriceNew','scenarioDpPriceNew','scenarioNotaryTransferDateNew','comparisonType'].includes(target.id))copy.taxReviewed=false;
     if(['scenarioJointTransferTaxNew','scenarioManualTransferTaxNew'].includes(target.id))copy.taxReviewed=target.value.trim()!=='';
