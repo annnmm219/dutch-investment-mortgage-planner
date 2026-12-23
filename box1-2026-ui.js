@@ -138,7 +138,7 @@ function addCreditPanel(card){
   panel.id='creditEstimate2026';
   panel.innerHTML=`
     <div class="field">
-      <label for="creditProfile2026">2026 income-related tax discount (algemene heffingskorting)</label>
+      <label for="creditProfile2026">2026 general tax credit (algemene heffingskorting)</label>
       <select id="creditProfile2026" aria-describedby="creditConditions2026">
         <option value="off">Skip this estimate</option>
         <option value="single-owner">I meet the conditions and own this home</option>
@@ -152,7 +152,7 @@ function addCreditPanel(card){
         <input id="creditBox2Income2026" type="text" inputmode="numeric" maxlength="20" placeholder="Enter 0 if none">
       </div>
       <p id="creditResult2026" class="callout" role="status"></p>
-      <p class="inline">This separate estimate uses employment income from Mortgage and taxable Box 3 income from Investment. Check that the balances at 1 January and the full year’s returns are yours. It leaves the base forecasts, comparisons and exports unchanged. Other credits are excluded. <a href="${Policy2026.SOURCES.generalCreditPreAow.sourceUrl}" target="_blank" rel="noopener noreferrer">Belastingdienst 2026 table</a></p>
+      <p class="inline">This separate estimate uses employment income from Mortgage and taxable Box 3 income from Investment. Check that the balances at 1 January and the full year’s returns are yours. It leaves the base forecasts, comparisons and exports unchanged. The credit is based on your combined income from Box 1, 2 and 3. Other credits, such as the employment credit (arbeidskorting), are excluded. <a href="${Policy2026.SOURCES.generalCreditPreAow.sourceUrl}" target="_blank" rel="noopener noreferrer">Belastingdienst 2026 table</a></p>
     </div>`;
   card.appendChild(panel);
 }

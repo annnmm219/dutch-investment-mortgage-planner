@@ -257,8 +257,8 @@ function bootBrowser(){
     document.addEventListener('input',clear);
     document.addEventListener('change',clear);
   }
-  addTableExport('scheduleBody','exportMortgageCsv','Export full term by month (CSV)','HuisMath-mortgage',()=>mortgageRows(root.PlannerState?.fullMortgageReport?.()));
-  addTableExport('box3YearBody','exportBox3Csv','Export Box 3 by year (CSV)','HuisMath-box3',()=>box3Rows(root.__DIMP_CANONICAL_RESULT));
+  addTableExport('scheduleBody','exportMortgageCsv','Export full term by month (CSV)','dutch-investment-mortgage-plan-mortgage',()=>mortgageRows(root.PlannerState?.fullMortgageReport?.()));
+  addTableExport('box3YearBody','exportBox3Csv','Export Box 3 by year (CSV)','dutch-investment-mortgage-plan-box3',()=>box3Rows(root.__DIMP_CANONICAL_RESULT));
 
   function ensureChartTable(){
     const canvas=$('mainChart'),wrap=canvas?.closest('.chart-wrap');if(!canvas||!wrap||$('stage91ChartTable'))return;
