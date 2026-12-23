@@ -69,3 +69,18 @@ test('R6 phase controls receive stable storage keys without needing HTML ids',()
   assert.equal(State.controlKey(el),'phase:2:bonusDest');
   assert.equal(State.isPersistable(el),true);
 });
+
+test('old implicit starter defaults are cleared once, preserving positive history and other savings',()=>{
+  const answers=['singleStarterUsed','purchaseBuyerAUsed','purchaseBuyerBUsed','scenarioStarterUnusedNew'];
+  const saved=State.captureControls([...answers.map(id=>control({tagName:'SELECT',id,value:'no'})),control({id:'startPortfolio',value:'7000'})]);
+  const legacy={...saved,explicitStarterHistory:undefined};
+  legacy.controls['id:purchaseBuyerBUsed']={kind:'checked',value:true};
+  legacy.controls['id:scenarioStarterUnusedNew']={kind:'checked',value:true};
+  const migrated=State.normalizePayload(legacy);
+  assert.equal(migrated.controls['id:startPortfolio'].value,'7000');
+  assert.equal(migrated.controls['id:purchaseBuyerBUsed'].value,'yes');
+  for(const id of ['singleStarterUsed','purchaseBuyerAUsed','scenarioStarterUnusedNew']){
+    assert.equal(migrated.controls['id:'+id].value,'');
+  }
+  assert.equal(State.normalizePayload(saved).controls['id:purchaseBuyerAUsed'].value,'no');
+});

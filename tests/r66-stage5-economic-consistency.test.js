@@ -76,7 +76,7 @@ test('actual household rates are independent from statutory deemed percentages',
 test('browser scenario exposes owner-cost growth and the principal-equity rule',()=>{
   const source=fs.readFileSync(path.join(ROOT,'scenario-engine.js'),'utf8');
   assert.match(source,/scenarioOwnerCostGrowthNew/);
-  assert.match(source,/Mortgage principal becomes home equity\. It is not treated as an economic expense/);
+  assert.match(source,/Paying off your mortgage builds home equity rather than being a lost cost/);
   assert.match(source,/Terminal value of dated external outflows/);
   assert.match(source,/Investment returns are uncertain and sequence-dependent/);
   assert.match(source,/does not assign liquidity a euro value/);

@@ -21,12 +21,17 @@ test('Stage 8 publishes one synchronized R6.6 release identity',()=>{
   assert.equal(Gate.MODEL_META.releaseName,'Decision Integrity');
   assert.equal(OI.RELEASE_META.updated,'2026-11-04');
   assert.equal(Gate.MODEL_META.updated,'2026-11-04');
-  assert.equal(Policy.LAST_VERIFIED_AT,'2026-10-27');
+  assert.equal(Policy.LAST_VERIFIED_AT,'2026-11-14');
   assert.notEqual(OI.RELEASE_META.updated,Policy.LAST_VERIFIED_AT);
-  assert.equal(OI.releaseLabel(),'Calculation build R6.6 · released 4 Nov 2026 · 2026 rules, verified 27 Oct 2026');
-  assert.ok(read('index.html').includes(OI.releaseLabel()));
+  const derived=OI.releaseLabel(OI.RELEASE_META);
+  assert.equal(OI.releaseLabel(),derived);
+  assert.equal(derived.includes('not yet deployed'),OI.RELEASE_META.patched==null);
+  assert.ok(read('index.html').includes(derived));
+  const csvPatch=OI.RELEASE_META.patched||'not yet deployed';
+  assert.equal(csvPatch,OI.RELEASE_META.patched==null?'not yet deployed':String(OI.RELEASE_META.patched));
+  assert.match(read('stage10-remediation.js'),/Patch date',root\?\.OutputIntegrity\?\.RELEASE_META\?\.patched\|\|'not yet deployed'/);
   assert.match(read('release-identity.js'),/calculationSourceSha/);
-  assert.match(read('stage10-remediation.js'),/Calculation source commit/);
+  assert.match(read('stage10-remediation.js'),/Calculation manifest \(SHA-256 of 12 files; not a Git commit\)/);
 });
 
 test('Stage 8 retains the verified final and provisional 2026 policy classifications',()=>{
@@ -82,13 +87,20 @@ test('Stage 8 adjudicates the Hillen example using the statutory qualifying-cost
   assert.match(read('audits/r6.6/stage8-final-audit.md'),/Belastingdienst example remains inconsistent/i);
 });
 
-test('Stage 8 keeps future Box 3 explicitly proposed and aligned with the passed Tweede Kamer text',()=>{
-  const gain=FC.box3TaxForYear({regime:'future',marketGain:10000,futureTaxRate:.36,futureExempt:1800,futureLossThreshold:500});
-  const loss=FC.box3TaxForYear({regime:'future',marketGain:-1000,futureTaxRate:.36,futureExempt:1800,futureLossThreshold:500});
-  close(gain.tax,2952);
-  close(loss.lossCarry,500);
-  assert.match(Policy.SOURCES.futureBox3ProposalStatus.sourceUrl,/eerstekamer\.nl/);
-  assert.match(read('app.js'),/Proposed regime, not law \(status as of 10 Nov 2026\)\./);
+test('future Box 3 is registered as adopted and awaiting commencement',()=>{
+  const policy=Policy.VALUES.futureBox3Proposal;
+  assert.equal(policy.status,'adopted-uncommenced');
+  assert.equal(policy.lastVerifiedAt,'2026-12-17');
+  assert.match(policy.notes,/Eerste Kamer adopted.*36\.748.*37\.053.*37\.022.*15 Dec 2026/);
+  assert.match(policy.notes,/17 Dec 2026 all three await Royal Assent and Staatsblad publication/);
+  assert.match(policy.notes,/36\.748 and article I of 37\.053.*commencement decree.*1 Jan 2029/);
+  assert.match(policy.notes,/classified asset ledger/);
+  assert.match(policy.notes,/article II\(C\) of 37\.053 requires a separate commencement decree and remains disabled/);
+  assert.match(Policy.SOURCES[policy.sourceKey].sourceUrl,/eerstekamer\.nl\/wetsvoorstel\/36748/);
+  const sources=policy.additionalSourceKeys.map(key=>Policy.SOURCES[key].sourceUrl);
+  assert.ok(sources.some(url=>/eerstekamer\.nl\/wetsvoorstel\/37053/.test(url)));
+  assert.ok(sources.some(url=>/eerstekamer\.nl\/wetsvoorstel\/37022/.test(url)));
+  assert.ok(sources.some(url=>/eerstekamer\.nl\/behandeling\/20261112\/gewijzigd_voorstel_van_wet/.test(url)));
 });
 
 test('Stage 8 release evidence retains all five deterministic comparison modes',()=>{
@@ -102,5 +114,5 @@ test('Stage 8 release documentation preserves decision-grade boundaries',()=>{
   const readme=read('README.md');
   assert.match(readme,/not mortgage underwriting, a tax return, or personal financial advice/i);
   assert.match(readme,/does not calculate official Nibud\/LTI borrowing capacity/i);
-  assert.match(readme,/proposed future regime is a legislative scenario, not enacted law/i);
+  assert.match(readme,/Box 3 calculations for 2029 and later are unavailable until a classified asset ledger is built/i);
 });

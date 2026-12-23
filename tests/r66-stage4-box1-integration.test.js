@@ -180,7 +180,7 @@ test('browser order applies Box 1 before calculations and before Next Euro',()=>
 test('browser disclosure names the bounded profile and annual audit bridge',()=>{
   const source=fs.readFileSync(path.resolve(__dirname,'..','box1-2026-ui.js'),'utf8');
   assert.match(source,/Bounded automatic Box 1 scope/);
-  assert.match(source,/Year-by-year Box 1 own-home tax bridge/);
+  assert.match(source,/How your mortgage tax relief is calculated each year/);
   assert.match(source,/2026 non-AOW employment profile/);
   assert.match(source,/Projection years after 2026/);
   assert.match(source,/Tax credits, Box 1 losses/);

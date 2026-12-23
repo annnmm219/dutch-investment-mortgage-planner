@@ -75,13 +75,13 @@ test('public page exposes R6.6, mixed-asset Box 3, and conservative static defau
 
 test('R2 labels monthly mortgage tax values as allocations from the annual calculation',()=>{
   const html=read('index.html');
-  assert.match(html,/annual HRA\/EWF\/Hillen estimate is authoritative/i);
-  assert.match(html,/Allocated tax benefit/);
+  assert.match(html,/spread the estimated annual tax relief across the months/i);
+  assert.match(html,/Estimated tax relief for this period/);
 });
 
 test('household balance UI exposes dynamic balances and defaults browser tax payment to savings',()=>{
   const household=read('box3-household.js');
-  assert.match(household,/Starting savings \/ bank deposits/);
+  assert.match(household,/How much do you have in savings/);
   assert.match(household,/Monthly Box 3 debt repayment/);
   assert.match(household,/Ending savings \/ cash/);
   assert.match(household,/Net financial assets/);
@@ -94,7 +94,7 @@ test('R5 loads Next Euro after ScenarioCore and the Box 1 scenario bridge',()=>{
   assert.ok(html.indexOf('scenario-engine.js')<html.indexOf('box1-2026-ui.js'));
   assert.ok(html.indexOf('box1-2026-ui.js')<html.indexOf('next-euro.js'));
   assert.match(next,/R5 · Next €/);
-  assert.match(next,/Break-even effective annual return/);
+  assert.match(next,/Annual return at which both options end equal/);
   assert.match(next,/not a risk-adjusted/i);
 });
 
@@ -119,16 +119,15 @@ test('R6 persistence, Stage 9.1 and Stage 10 layers load in deterministic order'
   assert.match(late,/scenarioBuyWozNew/);
 });
 
-test('R6.6 browser assets use explicit stage cache-busting',()=>{
+test('R6.6 browser assets use the frozen release for cache-busting',()=>{
   const html=read('index.html');
-  const local=[...html.matchAll(/<script\s+src="((?!https?:\/\/)[^"]+)"/g)].map(m=>m[1]);
-  assert.equal(local.length,EXPECTED_LOCAL_SCRIPTS.length);
-  local.forEach(src=>{
-    if(src.startsWith('stage9-1-remediation'))assert.match(src,/\?v=R6\.6-stage9\.1$/);
-    else if(src.startsWith('stage9-1-quality')||src.startsWith('release-identity')||src.startsWith('stage10-remediation'))assert.match(src,/\?v=R6\.6-stage10$/);
-    else assert.match(src,/\?v=R6\.6-stage9$/);
-  });
-  assert.match(html,/styles\.css\?v=R6\.6-stage9\.1/);
+  const {buildId}=require('../release-identity.js');
+  for(const file of EXPECTED_LOCAL_SCRIPTS){
+    const version=file==='vendor/chart.umd.js'?'R6.6-stage9':buildId;
+    assert.ok(html.includes('src="'+file+'?v='+version+'"'),file+' must have the current cache key');
+  }
+  const styleHash=require('node:crypto').createHash('sha256').update(read('styles.css')).digest('hex').slice(0,12);
+  assert.ok(html.includes('href="styles.css?v='+buildId+'-'+styleHash+'"'));
 });
 
 test('chart library is served from this site and remote font hosts are absent',()=>{
@@ -152,6 +151,6 @@ test('Stage 10 browser layer exposes independent property classification and rel
   assert.match(stage10,/scenarioNhgNonEnergyCostStackNew/);
   assert.match(stage10,/scenarioPropertyRentalIncomeNew/);
   assert.match(stage10,/scenarioPropertyPrivateUseDaysNew/);
-  assert.match(stage10,/Calculation source commit/);
+  assert.match(stage10,/Calculation manifest \(SHA-256 of 12 files; not a Git commit\)/);
   assert.match(identity,/calculationSourceSha/);
 });

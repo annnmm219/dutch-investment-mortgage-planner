@@ -1,17 +1,20 @@
+import {setJanuaryBalances} from './box3-browser-inputs.mjs';
 import http from 'node:http';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import {readFile,stat} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
-import {chromium} from 'playwright';
+import {chromium, webkit, devices} from 'playwright';
+const browserEngine=process.env.DIMP_BROWSER==='webkit'?webkit:chromium;
+const deviceProfile=process.env.DIMP_DEVICE&&devices[process.env.DIMP_DEVICE]?devices[process.env.DIMP_DEVICE]:null;
 
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const TYPES={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8'};
 const D={startYear:2026,startMonth:1,horizon:4,ret:3.05,portfolio:31500,monthly:250,savings:225000,debt:0,partners:1,pay:'portfolio',fallback:'savings',saveRate:1.75,debtRate:3.55,debtPay:0,debtSource:'savings',mort:{balance:195000,rate:2.78,years:25,type:'linear'},income:66500,woz:352000,hra:21,qual:80,owner:345,ownerGrowth:1.75,homeGrowth:1.8,rentGrowth:2.15,sellCost:1.75,extra:290};
 const server=http.createServer(async(req,res)=>{try{const p=decodeURIComponent(new URL(req.url,'http://127.0.0.1').pathname),rel=p==='/'?'index.html':p.replace(/^\/+/,''),file=path.resolve(ROOT,rel);if(!file.startsWith(ROOT+path.sep))throw 0;const s=await stat(file);if(!s.isFile())throw 0;res.writeHead(200,{'content-type':TYPES[path.extname(file)]||'application/octet-stream','cache-control':'no-store'});res.end(await readFile(file));}catch{res.writeHead(404);res.end('Not found');}});
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
-const browser=await chromium.launch({headless:true}),page=await browser.newPage({viewport:{width:1280,height:900}}),errors=[];
-page.on('pageerror',e=>errors.push(String(e?.stack||e)));await page.route(/^https:\/\//,r=>r.abort());page.setDefaultTimeout(15000);
+const browser=await browserEngine.launch({headless:true}),page=await browser.newPage({viewport:{width:1280,height:900}}),errors=[];
+page.on('pageerror',e=>errors.push(String(e?.stack||e)));await page.route(/^https:\/\//,r=>r.abort());page.setDefaultTimeout(45000);
 const settle=()=>page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
 async function activate(id){await page.waitForFunction(x=>!!document.getElementById(x),id);await page.evaluate(x=>{const el=document.getElementById(x),panel=el.closest('.panel');if(panel&&!panel.classList.contains('active'))document.querySelector(`.tab[data-tab="${panel.id.slice(4)}"]`)?.click();for(let n=el.parentElement;n;n=n.parentElement)if(n.tagName==='DETAILS')n.open=true;},id);}
 async function set(id,value){await activate(id);const el=page.locator(`#${id}`),tag=await el.evaluate(e=>e.tagName.toLowerCase()),type=await el.getAttribute('type');if(await el.isDisabled())throw new Error(`${id} unexpectedly disabled`);if(type==='checkbox'||type==='radio'){value?await el.check():await el.uncheck();}else if(tag==='select')await el.selectOption(String(value));else await el.fill(String(value));await settle();}
@@ -23,8 +26,12 @@ async function printClickTrace(){const trace=await page.evaluate(()=>window.__st
 async function snapshot(){return page.evaluate(()=>{const clean=x=>JSON.parse(JSON.stringify(x)),cfg=clean(window.__DIMP_ACTIVE_SCENARIO_CONFIG||{});delete cfg.inputSource;const run=window.ScenarioCore.runScenario(clean(window.__DIMP_ACTIVE_SCENARIO_CONFIG||{}));return{cfg,canonical:clean(window.__DIMP_CANONICAL_COMPARISON||{}),ledgers:clean(run.stage91Ledgers||[]),method:document.getElementById('scenarioMortgageMethodFresh')?.value||null,stable:localStorage.getItem(window.Stage91Quality.MORTGAGE_TYPE_KEY)};});}
 async function enterPlanner(){
   await set('phaseCount',1);await set('startMonth',D.startMonth);await set('startYear',D.startYear);await set('startPortfolio',D.portfolio);await set('annualReturn',D.ret);await phase('years',D.horizon);await phase('monthlyInvest',D.monthly);await phase('mortgageExtra',0);await phase('annualBonus',0);
-  await set('box3Mode','current');await set('taxPartners',D.partners);await set('box3PaySource',D.pay);await set('box3Savings',D.savings);await set('box3Debt',D.debt);await set('box3SavingsReturn',D.saveRate);await set('box3DebtInterest',D.debtRate);await set('box3DebtMonthlyRepayment',D.debtPay);await set('box3DebtRepaymentSource',D.debtSource);await set('box3DebtFallbackDestination',D.fallback);await set('firstJan1Portfolio',D.portfolio);await set('firstJan1Savings',D.savings);await set('firstJan1Debt',D.debt);
-  await set('mortgageMode','existing');await set('mortBalance',D.mort.balance);await set('mortRate',D.mort.rate);await set('mortYears',D.mort.years);
+  await set('box3Mode','current');await set('taxPartners',D.partners);await set('box3PaySource',D.pay);await set('box3Savings',D.savings);await set('box3Debt',D.debt);await set('box3SavingsReturn',D.saveRate);await set('box3DebtInterest',D.debtRate);await set('box3DebtMonthlyRepayment',D.debtPay);await set('box3DebtRepaymentSource',D.debtSource);await set('box3DebtFallbackDestination',D.fallback);
+  await set('startMonth',4);
+  await setJanuaryBalances(page,{...D,startMonth:4,portfolio:D.portfolio+1000});
+  await set('startMonth',D.startMonth);
+  await setJanuaryBalances(page,D);
+  await page.locator('#planner-tab-mortgage').click();await set('mortBalance',D.mort.balance);await set('mortRate',D.mort.rate);await set('mortYears',D.mort.years);
   await methodState('focused-before-linear-click');await installClickTrace();await page.locator('#linearCompare').click();await settle();await printClickTrace();await methodState('focused-immediate-after-linear-click');
   await set('grossAnnualIncome',D.income);await methodState('focused-after-income');
   await set('wozValue',D.woz);await methodState('focused-after-woz');
@@ -35,11 +42,19 @@ async function enterPlanner(){
   await set('qualifyingBox1DebtPct',D.qual);await methodState('focused-after-qualifying-share');
 }
 async function enterOwned(){await set('comparisonType','mortgage-invest');await set('scenarioHorizonNew',D.horizon);await set('scenarioReturnNew',D.ret);await set('scenarioOwnerItemizedNew',false);await set('scenarioOwnerTotalNew',D.owner);if(await page.locator('#scenarioOwnerCostGrowthNew').isVisible())await set('scenarioOwnerCostGrowthNew',D.ownerGrowth);if(await page.locator('#scenarioHomeGrowthNew').isVisible())await set('scenarioHomeGrowthNew',D.homeGrowth);if(await page.locator('#scenarioRentGrowthNew').isVisible())await set('scenarioRentGrowthNew',D.rentGrowth);if(await page.locator('#scenarioSellingCostNew').isVisible())await set('scenarioSellingCostNew',D.sellCost);await set('scenarioExtraMonthlyNew',D.extra);}
-async function enterFresh(){await set('scenarioStartMonthFresh',D.startMonth);await set('scenarioStartYearFresh',D.startYear);await set('scenarioStartPortfolioFresh',D.portfolio);await set('scenarioStartSavingsFresh',D.savings);await set('scenarioStartDebtFresh',D.debt);await set('scenarioCommonMonthlyInvestmentFresh',D.monthly);await set('scenarioDebtFallbackFresh',D.fallback);await set('scenarioBox3ModeFresh','current');await set('scenarioTaxPartnersFresh',D.partners);await set('scenarioBox3PaySourceFresh',D.pay);await set('scenarioSavingsReturnFresh',D.saveRate);await set('scenarioDebtInterestFresh',D.debtRate);await set('scenarioDebtRepaymentFresh',D.debtPay);await set('scenarioDebtRepaymentSourceFresh',D.debtSource);await set('scenarioFirstJan1PortfolioFresh',D.portfolio);await set('scenarioFirstJan1SavingsFresh',D.savings);await set('scenarioFirstJan1DebtFresh',D.debt);await set('scenarioMortgageBalanceFresh',D.mort.balance);await set('scenarioMortgageRateFresh',D.mort.rate);await set('scenarioMortgageYearsFresh',D.mort.years);await set('scenarioMortgageMethodFresh',D.mort.type);await set('scenarioTaxTreatmentFresh','auto');await set('scenarioIncomeFresh',D.income);await set('scenarioWozFresh',D.woz);await set('scenarioHraYearsFresh',D.hra);await set('scenarioQualifyingDebtFresh',D.qual);}
+async function enterFresh(){await set('scenarioStartMonthFresh',D.startMonth);await set('scenarioStartYearFresh',D.startYear);await set('scenarioStartPortfolioFresh',D.portfolio);await set('scenarioStartSavingsFresh',D.savings);await set('scenarioStartDebtFresh',D.debt);await set('scenarioCommonMonthlyInvestmentFresh',D.monthly);await set('scenarioDebtFallbackFresh',D.fallback);await set('scenarioBox3ModeFresh','current');await set('scenarioTaxPartnersFresh',D.partners);await set('scenarioBox3PaySourceFresh',D.pay);await set('scenarioSavingsReturnFresh',D.saveRate);await set('scenarioDebtInterestFresh',D.debtRate);await set('scenarioDebtRepaymentFresh',D.debtPay);await set('scenarioDebtRepaymentSourceFresh',D.debtSource);
+  await setJanuaryBalances(page,D,'mortgage-invest');
+  await set('scenarioMortgageBalanceFresh',D.mort.balance);await set('scenarioMortgageRateFresh',D.mort.rate);await set('scenarioMortgageYearsFresh',D.mort.years);await set('scenarioMortgageMethodFresh',D.mort.type);await set('scenarioTaxTreatmentFresh','auto');await set('scenarioIncomeFresh',D.income);await set('scenarioWozFresh',D.woz);await set('scenarioHraYearsFresh',D.hra);await set('scenarioQualifyingDebtFresh',D.qual);}
 try{
   await page.goto(`http://127.0.0.1:${server.address().port}/`,{waitUntil:'domcontentloaded'});await page.evaluate(()=>localStorage.clear());await page.reload({waitUntil:'domcontentloaded'});await page.waitForFunction(()=>window.Stage91Quality&&document.getElementById('scenarioSourceImported'));
   await methodState('focused-after-reload-before-planner');await enterPlanner();await page.locator('.tab[data-tab="scenarios"]').click();await set('comparisonType','mortgage-invest');await methodState('focused-before-import');await page.locator('#scenarioSourceImported').check();await settle();await methodState('focused-after-import');await enterOwned();await methodState('focused-after-owned');let imported=await snapshot();assert.equal(imported.canonical.valid,true,`Imported invalid: ${imported.canonical.reason||''}`);assert.equal(imported.method,'linear');assert.equal(imported.cfg.mortgageType,'linear');
   await page.reload({waitUntil:'domcontentloaded'});await page.waitForFunction(()=>window.__DIMP_CANONICAL_COMPARISON?.valid===true);await settle();await page.locator('.tab[data-tab="scenarios"]').click();await page.locator('#scenarioRefreshImport').click();await settle();await enterOwned();imported=await snapshot();assert.equal(imported.method,'linear');assert.equal(imported.cfg.mortgageType,'linear');
+  assert.deepEqual(imported.cfg.commonInvestmentSchedule?.phases.map(p=>[p.months,p.monthlyInvest,p.annualBonus]),[[D.horizon*12,D.monthly,0]],`Focused: import must retain the deposit schedule`);
+  const scheduled=imported;
+  await set('scenarioCommonMonthlyInvestmentFresh',D.monthly);
+  imported=await snapshot();
+  assert.deepEqual(imported.canonical,scheduled.canonical,'Fixed override must match an equal-length phase');
+  assert.deepEqual(imported.ledgers,scheduled.ledgers,'Fixed override changed the ledger');
   const importedValues=await activeValues();
   await page.locator('#scenarioSourceFresh').check();await settle();await enterFresh();await enterOwned();const fresh=await snapshot();const freshValues=await activeValues();
   assert.equal(fresh.canonical.valid,true,`Fresh invalid: ${fresh.canonical.reason||''}`);assert.deepEqual(fresh.cfg,imported.cfg,'Focused config parity failed');assert.deepEqual(fresh.canonical,imported.canonical,'Focused canonical parity failed');assert.deepEqual(fresh.ledgers,imported.ledgers,'Focused ledger parity failed');

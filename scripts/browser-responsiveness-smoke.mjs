@@ -2,7 +2,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { readFile, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright';
+import { chromium, webkit, devices } from 'playwright';
 
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const TYPES={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json; charset=utf-8'};
@@ -28,8 +28,12 @@ const server=http.createServer(async(req,res)=>{
 
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const {port}=server.address();
-const browser=await chromium.launch({headless:true});
-const context=await browser.newContext();
+const browserName=process.env.DIMP_BROWSER==='webkit'?'webkit':'chromium';
+const engine=browserName==='webkit'?webkit:chromium;
+const deviceName=process.env.DIMP_DEVICE||'';
+const device=deviceName&&devices[deviceName]?devices[deviceName]:{};
+const browser=await engine.launch({headless:true});
+const context=await browser.newContext({...device});
 
 await context.addInitScript(()=>{
   const NativeMutationObserver=window.MutationObserver;
@@ -86,8 +90,8 @@ async function responsivePing(label){
 }
 
 const HEADER_LINE='Planning estimates only, not financial, tax or mortgage advice. Your financial inputs are calculated and saved locally in your browser.';
-const HEADER_DETAILS='Rules simplified, as of 27 Oct 2026. Your inputs are stored in this browser\'s localStorage and are not sent to us or to any third party. Our web host sees standard request logs (e.g. IP address). "Start fresh" deletes everything this planner saved in this browser.';
-const FOOTER_RULES='2026 rules, verified 27 Oct 2026';
+const HEADER_DETAILS='Rules simplified, as of 14 Nov 2026. Your inputs are stored only in this browser (localStorage). They are not sent to us or to anyone else. The downloaded file can run offline. On GitHub Pages, GitHub records the IP address of every visitor for security. See the GitHub Privacy Statement. Other hosts and preview services may log your IP address and page requests under their own privacy policies. "Clear saved plan" deletes everything this planner saved in this browser.';
+const FOOTER_RULES='2026 rules verified 14 Nov 2026';
 
 async function assertHeaderVisible(label){
   const result=await page.evaluate(({line,details,footer})=>{
@@ -109,14 +113,14 @@ async function assertHeaderVisible(label){
     const statusText=(status.textContent||'').replace(/\s+/g,' ').trim();
     const sameLine=button.parentElement?.id==='headerNotAdvice'&&buttonBox.bottom>trustBox.top&&buttonBox.top<trustBox.bottom+buttonBox.height;
     return{
-      ok:shown(trust,trustBox)&&trustText===line&&shown(button,buttonBox)&&buttonBox.width>=24&&buttonBox.height>=24&&sameLine&&panelText===details&&panel.getAttribute('aria-hidden')!=='true'&&getComputedStyle(panel).display!=='none'&&button.getAttribute('aria-expanded')==='false'&&!button.hasAttribute('title')&&!panel.hasAttribute('title')&&(rules.textContent||'').includes(footer)&&shown(rules,rulesBox)&&statusText==='Example values'&&!/saved/i.test(statusText),
+      ok:shown(trust,trustBox)&&trustText===line&&shown(button,buttonBox)&&buttonBox.width>=24&&buttonBox.height>=24&&sameLine&&panelText===details&&panel.getAttribute('aria-hidden')!=='true'&&getComputedStyle(panel).display!=='none'&&button.getAttribute('aria-expanded')==='false'&&!button.hasAttribute('title')&&!panel.hasAttribute('title')&&(rules.textContent||'').includes(footer)&&shown(rules,rulesBox)&&statusText==='New plan'&&!/saved/i.test(statusText),
       trustText,panelText,buttonBox:{width:buttonBox.width,height:buttonBox.height},expanded:button.getAttribute('aria-expanded'),status:statusText,footer:(rules.textContent||'').trim(),rulesBox:{width:rulesBox.width,height:rulesBox.height}
     };
   },{line:HEADER_LINE,details:HEADER_DETAILS,footer:FOOTER_RULES});
   if(!result.ok)throw new Error(`${label}: header is not visible as approved: ${JSON.stringify(result)}`);
   const snapshot=await page.locator('header').ariaSnapshot();
-  if(!snapshot.includes('Rules simplified, as of 27 Oct 2026.'))throw new Error(`${label}: info text is missing from the accessibility tree: ${snapshot}`);
-  if(!snapshot.includes('not sent to us or to any third party'))throw new Error(`${label}: privacy detail is missing from the accessibility tree: ${snapshot}`);
+  if(!snapshot.includes('Rules simplified, as of 14 Nov 2026.'))throw new Error(`${label}: info text is missing from the accessibility tree: ${snapshot}`);
+  if(!snapshot.includes('not sent to us or to anyone else'))throw new Error(`${label}: privacy detail is missing from the accessibility tree: ${snapshot}`);
 }
 
 async function exerciseHeaderInfo(label){
@@ -194,11 +198,11 @@ async function assertErfpachtAndRulingInputs(){
   await page.locator('.tab[data-tab="scenarios"]').click();
   await page.locator('#scenarioOwnerItemizedNew').check();
   const labels={
-    scenarioGroundLeaseNew:'Yearly ground rent (canon), €',
-    scenarioGroundRentBoughtOffNew:'Ground rent bought off?',
-    scenarioGroundRentPerpetualNew:"Perpetual and not tied to anyone's lifetime?",
-    scenarioGroundRentNotaryNew:'Capitalised ground rent from your notary, €',
-    scenarioNotaryTransferDateNew:'Expected notary transfer date (levering)'
+    scenarioGroundLeaseNew:'Annual land lease payment (erfpacht, €)',
+    scenarioGroundRentBoughtOffNew:'Has the ground rent been paid in advance?',
+    scenarioGroundRentPerpetualNew:"Does the lease run forever, regardless of who owns it?",
+    scenarioGroundRentNotaryNew:'Land lease value calculated by your notary (€)',
+    scenarioNotaryTransferDateNew:'Expected date of ownership transfer (levering)'
   };
   for(const [id,expected] of Object.entries(labels)){
     const actual=await assertControlVisible(id);
@@ -237,6 +241,18 @@ try{
   await exerciseHeaderInfo('desktop');
   await page.setViewportSize({width:390,height:844});
   await assertHeaderVisible('mobile');
+  for(const width of [320,390,440]){
+    await page.setViewportSize({width,height:844});
+    const nav=await page.locator('.plan-actions').evaluate(el=>({
+      height:el.getBoundingClientRect().height,
+      buttons:[...el.querySelectorAll('button')].map(button=>({
+        height:button.offsetHeight,overflow:button.scrollHeight-button.clientHeight
+      }))
+    }));
+    if(nav.height>124||nav.buttons.length!==4||nav.buttons.some(b=>b.height<44||b.height>58||b.overflow>1))
+      throw new Error('Mobile planning buttons overflow at '+width+'px: '+JSON.stringify(nav));
+  }
+  await page.setViewportSize({width:390,height:844});
   await exerciseHeaderInfo('mobile');
   await page.setViewportSize({width:1280,height:800});
   const initial=await responsivePing('initial load');
@@ -260,7 +276,7 @@ try{
   await page.locator('#scenarioSourceImported').check();
   await page.waitForFunction(()=>document.getElementById('scenarioReturnNew')?.value==='7');
   const imported=await responsivePing('explicit planner snapshot');
-  if(imported.sourceMode!=='imported'||!/Existing data copied/i.test(imported.sourceStatus))throw new Error(`scenario import was not explicit: ${JSON.stringify(imported)}`);
+  if(imported.sourceMode!=='imported'||!/Figures copied from your plan/i.test(imported.sourceStatus))throw new Error(`scenario import was not explicit: ${JSON.stringify(imported)}`);
   await page.selectOption('#comparisonType','mortgage-invest');
   await page.locator('#scenarioExtraMonthlyNew').fill('500');
   await page.locator('#scenarioOwnerTotalNew').fill('491.33');
@@ -276,6 +292,33 @@ try{
   await page.locator('#r65MortgageAdvanced > summary').click();
   await delay(300);
   const mortgage=await responsivePing('mortgage assumptions fold');
+
+  for(const [goal,heading,field] of [
+    ['purchase','Home purchase plan','housePrice'],
+    ['mortgage','Existing mortgage plan','mortBalance'],
+    ['purchase','Home purchase plan','housePrice']
+  ]){
+    await page.locator('#planner-tab-'+goal).click();
+    await page.locator('#'+field).waitFor({state:'visible'});
+    if(await page.locator('#mortgageMode').isVisible() ||
+       await page.locator('#mortgagePlanHeading').innerText()!==heading)
+      throw new Error('Unexpected mortgage controls or heading for '+goal);
+  }
+  await page.locator('#housePrice').fill('580000');
+  await page.locator('#housePrice').dispatchEvent('change');
+  await page.locator('#purchaseCostDetails').evaluate(el=>{el.open=true;});
+  await page.locator('#purchaseTransferTaxMode').selectOption('starter');
+  await page.locator('#purchaseNotaryTransferDate').fill('2026-06-15');
+  await page.locator('#purchaseNotaryTransferDate').dispatchEvent('input');
+  await page.locator('#purchaseNotaryTransferDate').dispatchEvent('change');
+  await page.waitForFunction(()=>Number(document.getElementById('purchaseTransferTax')?.value)>=11600);
+  const beforeTax=await page.locator('#purchaseTransferTax').inputValue();
+  await page.locator('#purchaseNotaryTransferDate').fill('2027-01-15');
+  await page.locator('#purchaseNotaryTransferDate').dispatchEvent('input');
+  await page.locator('#purchaseNotaryTransferDate').dispatchEvent('change');
+  await page.waitForFunction(()=>Number(document.getElementById('purchaseTransferTax')?.value)===0);
+  const afterTax=await page.locator('#purchaseTransferTax').inputValue();
+  if(Number(beforeTax)<11600||Number(afterTax)!==0)throw new Error(`starter transfer-date refresh failed: ${beforeTax} -> ${afterTax}`);
 
   if(pageErrors.length)throw new Error(`Browser page errors:\n${pageErrors.join('\n\n')}`);
   if(externalRequests.length)throw new Error(`Third-party requests:\n${externalRequests.join('\n')}`);

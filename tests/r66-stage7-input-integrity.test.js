@@ -49,5 +49,6 @@ test('Stage 7 wiring loads validation before calculation surfaces',()=>{
   assert.ok(html.indexOf('input-integrity.js')<html.indexOf('app.js'));
   assert.match(app,/unavailablePlanResult/);
   assert.match(scenario,/scenarioInputReport/);
-  assert.match(next,/II\.validateControls/);
+  assert.match(next,/II\.validateIds\(\['nextEuroAmount','nextEuroYears','nextEuroReturn'\]\)/);
+  assert.match(next,/if\(!report\.valid\|\|!config\|\|!comparison\?\.valid/);
 });

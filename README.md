@@ -40,7 +40,7 @@ Set:
 - one expected effective annual investment return;
 - Box 3 on or off and the fiscal-partner count.
 
-Detailed Box 3 regimes, payment source, January 1 snapshots, debt, actual savings and debt rates, statutory parameters, and proposed-regime assumptions remain available in **Advanced Box 3 assumptions**.
+Payment source, January 1 snapshots, debt, actual savings and debt rates, and the 2026 statutory parameters are available in **Box 3 assumptions and advanced settings**.
 
 ### Mortgage
 
@@ -103,7 +103,7 @@ The application restores the previous plan from browser `localStorage`. A restor
 - Dynamic household savings and Box 3 debt balances
 - Box 3 tax paid from savings, investment portfolio, or external cash flow
 - Nullable January 1 snapshot gate for mid-year plans
-- Current-law incomplete-year and proposed-regime availability handling
+- Incomplete-year handling for the 2026 rules
 - 2026 transfer-tax, NHG, and LTV planning checks
 - Fair-cash-flow equalisation between strategies, including dated external-cash opportunity costs
 - Return sensitivity analysis
@@ -149,9 +149,11 @@ It also includes the debt threshold, tax-free wealth allowance, and the lower of
 
 A plan starting after January requires a complete historical January 1 snapshot or an explicit assumption that plan-start balances equal January 1 balances. Blank and zero are different states.
 
-A final incomplete current-law year can remain unsettled. An incomplete proposed actual-return year is treated as not estimable rather than as zero tax.
+A final incomplete year can remain unsettled under the 2026 rules. For multi-year sensitivity estimates, the planner can hold the 2026 parameters constant across the plan.
 
-The proposed future regime is a legislative scenario, not enacted law or a future tax-return engine.
+On 15 Dec 2026 the Eerste Kamer adopted Wet werkelijk rendement box 3 (36.748), Novelle uitbreiding vermogenswinstbelasting box 3 (37.053), and Belastingplan 2027 (37.022). As of 17 Dec 2026 all three await Royal Assent and Staatsblad publication. Bill 36.748 and article I of 37.053 also await a commencement decree, with 1 Jan 2029 as the target date. Eerste Kamer dossiers [36.748](https://www.eerstekamer.nl/wetsvoorstel/36748_wet_werkelijk_rendement_box), [37.053](https://www.eerstekamer.nl/wetsvoorstel/37053_novelle_uitbreiding), and [37.022](https://www.eerstekamer.nl/wetsvoorstel/37022_belastingplan_2027).
+
+Box 3 calculations for 2029 and later are unavailable until a classified asset ledger is built. The property-cost deduction in article II(C) of 37.053 requires a separate commencement decree. [Adopted text, article VII](https://www.eerstekamer.nl/behandeling/20261112/gewijzigd_voorstel_van_wet)
 
 ### Strategy comparisons
 

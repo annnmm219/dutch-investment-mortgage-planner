@@ -20,6 +20,36 @@ function csvEscape(value){
   return /[",\n\r]/.test(text)?`"${text.replace(/"/g,'""')}"`:text;
 }
 function rowsToCsv(rows=[]){return rows.map(row=>Array.from(row||[],csvEscape).join(',')).join('\r\n');}
+// Preserve sub-cent precision so sums can be rounded once, as in the planner.
+function csvAmount(n){return Number.isFinite(n)?Number(n.toFixed(8)):null;}
+function mortgageRows(report){
+  if(!report?.selected?.rows?.length||!(report.selected.initialBalance>0))return [];
+  const {selected,withhold,gate,tax,type,setup}=report;
+  const rows=[['Month','Method','Opening loan EUR','Gross scheduled EUR','Scheduled principal EUR','Interest EUR','Extra principal EUR','Closing loan EUR','Box 1 treatment','Allocated tax benefit EUR','Net scheduled EUR','Unused extra EUR','Nominal annual rate %','Total bank payment EUR']];
+  let opening=selected.initialBalance;
+  for(const r of selected.rows){
+    const bucket=selected.annualTaxBuckets?.[r.year];
+    const withheld=withhold||bucket?.withheld;
+    const status=withheld?'Unavailable':gate.nonMain?'Non-main home':!tax.enabled?'Excluded':bucket?.box1Trace?'Automatic 2026':'Manual rate';
+    const annualRate=setup.fixedRateMonths!=null&&r.monthIndex>=setup.fixedRateMonths?setup.resetRatePct:setup.ratePct;
+    rows.push([`${r.year}-${String(r.month).padStart(2,'0')}`,type,csvAmount(opening),csvAmount(r.gross),csvAmount(r.principal),
+      csvAmount(r.interest),csvAmount(r.extra),csvAmount(r.balance),status,withheld?null:csvAmount(r.taxReturn),withheld?null:csvAmount(r.net),
+      csvAmount(r.unusedExtra),opening>0?annualRate:null,csvAmount(r.gross+r.extra)]);
+    opening=r.balance;
+  }
+  return rows;
+}
+function box3Rows(plan){
+  if(!plan?.available||!plan.yearBuckets?.length)return [];
+  const rows=[['Year','Rules','Method','1 Jan investments EUR','1 Jan savings EUR','1 Jan debt EUR','Portfolio before tax EUR','Settled Box 3 EUR','Unsettled estimate EUR','Paid from savings EUR','Paid from investments EUR','Paid externally EUR','Portfolio after settlement EUR','Closing savings EUR','Closing debt EUR']];
+  for(const b of plan.yearBuckets){
+    rows.push([b.year,b.regime==='current'?'2026 rules':'Box 3 excluded',b.method,csvAmount(b.jan1Portfolio),csvAmount(b.jan1Savings),
+      csvAmount(b.jan1Debt),csvAmount(b.endBeforeTax),csvAmount(b.box3Tax),csvAmount(b.unsettledTax),
+      csvAmount(b.taxPaidFromSavings),csvAmount(b.taxPaidFromPortfolio),csvAmount(b.externalTax),
+      csvAmount(b.endAfterTax),csvAmount(b.endSavings),csvAmount(b.endDebt)]);
+  }
+  return rows;
+}
 function normalizeMortgageType(value){return value==='linear'?'linear':value==='annuity'?'annuity':null;}
 function manualRateActive(treatment){return treatment==='manual';}
 function mortgageAuthority(explicitStage91,visibleSelection,legacyPlanner){
@@ -30,11 +60,9 @@ function authoritativeImportedMortgageType(sourceMode,mode,persisted,resolvedTyp
   return normalizeMortgageType(persisted)||normalizeMortgageType(resolvedType);
 }
 function readPersistedMortgageType(){
-  if(typeof localStorage==='undefined')return null;
   try{return normalizeMortgageType(localStorage.getItem(MORTGAGE_TYPE_KEY));}catch(_error){return null;}
 }
 function readLegacyPlannerMortgageType(){
-  if(typeof localStorage==='undefined')return null;
   try{const planner=JSON.parse(localStorage.getItem(PLANNER_STATE_KEY)||'null');return normalizeMortgageType(planner?.meta?.mortgageType);}catch(_error){return null;}
 }
 function visibleMortgageType(){
@@ -60,7 +88,7 @@ function installScenarioSourceAuthority(){
   const original=SC.resolveScenarioInputSource.bind(SC);
   SC.resolveScenarioInputSource=function(args={}){
     const resolved=original(args),type=authoritativeImportedMortgageType(args.sourceMode,resolved.mode,readMortgageAuthority(),resolved.mortgageType);
-    if(type&&args.sourceMode==='imported'&&resolved.mode!=='buy-rent'&&resolved.mode!=='downpayment')resolved.mortgageType=type;
+    if(!resolved.importedClosing&&type&&args.sourceMode==='imported'&&resolved.mode!=='buy-rent'&&resolved.mode!=='downpayment')resolved.mortgageType=type;
     return resolved;
   };
   Object.defineProperty(SC,'__stage91MortgageSourceAuthority',{value:true,enumerable:false});
@@ -87,7 +115,7 @@ function installMortgageTypePersistence(){
   };
   const imported=()=>document.querySelector('input[name="scenarioDataSource"]:checked')?.value==='imported';
   const enforceImported=()=>{
-    if(!imported())return null;
+    if(!imported()||document.getElementById('scenarioPurchaseSnapshot')?.value)return null;
     const type=restore()||readMortgageAuthority();if(!type)return null;
     const field=document.getElementById('scenarioMortgageMethodFresh');
     if(field&&field.value!==type){field.value=type;field.dispatchEvent(new Event('change',{bubbles:true}));}
@@ -145,22 +173,92 @@ function bootBrowser(){
   function exportRows(){
     const rows=[['Model','Version',root.MODEL_META?.version||'R6.6'],['Model','Rule year',root.MODEL_META?.ruleYear||2026],['Model','Generated',new Date().toISOString()]],seen=new Set();
     document.querySelectorAll('input,select').forEach(el=>{
-      if(el.type==='hidden'||el.disabled)return;
+      if(el.type==='hidden'||el.disabled||el.hasAttribute('data-inactive-historical-snapshot'))return;
       const key=el.id||`${el.dataset?.i||''}:${el.dataset?.field||''}:${el.name||''}`;
       if(!key||seen.has(key))return;seen.add(key);
       const value=(el.type==='checkbox'||el.type==='radio')?(el.checked?'Yes':'No'):(el.selectedOptions?.[0]?.textContent||el.value);
       rows.push([el.closest('.panel')?.id?.replace('tab-','')||'Planner',labelFor(el),value]);
     });
+    const plan=root.__DIMP_CANONICAL_RESULT;
+    if(plan?.available&&!plan.ignored&&plan.yearBuckets?.length){
+      const first=plan.yearBuckets[0];
+      const opening=plan.assumptions.startMonth===1||$('assumePlanStartAsJan1')?.checked;
+      rows.push(['Investment','1 January balance source',opening?'Plan-start balances':'Historical balances'],
+        ['Investment','1 January investments used (EUR)',csvAmount(first.jan1Portfolio)],
+        ['Investment','1 January savings used (EUR)',csvAmount(first.jan1Savings)],
+        ['Investment','1 January debt used (EUR)',csvAmount(first.jan1Debt)],
+        ['Investment','Box 3 settled through',root.OutputIntegrity.settlementPeriod(plan)]);
+    }
+    const gate=root.PurchaseCosts?.getBox1Gate?.();
+    if(gate?.blocked||gate?.nonMain)rows.push(['Mortgage','Box 1 treatment',gate.blocked?gate.reason:'Non-main home. No mortgage relief or eigenwoningforfait.']);
+    if($('mortgageMode')?.value==='purchase'){
+      const p=root.PurchaseCosts?.getSummary();
+      if(p){
+        rows.push(['Mortgage','Occupancy',p.occupancy]);
+        if(p.nhgPending)rows.push(['Mortgage','Closing cash basis','Excludes pending NHG fee']);
+        for(const [label,key] of [['Transfer tax','transferTax'],['Required loan','requiredLoan'],['Cash required at 100% LTV','totalCashRequired'],['Total cash shortfall','totalCashShortfall'],
+          ['Down payment','downPayment'],['Cash needed at closing','cashNeeded'],['Remaining savings','remainingSavings'],
+          ['Deductible financing costs','deductibleFinancingCosts'],['Annual ground rent','groundLeaseAnnual'],['NHG fee','nhgFee']]){
+          rows.push(['Mortgage',label,p.valid&&Number.isFinite(p[key])?p[key].toFixed(2):'']);
+        }
+      }
+    }
+    for(const [id,title] of [['purchaseMonthlyCheck','Monthly budget check'],['creditResult2026','2026 general tax credit sensitivity'],['purchasePartnerResult','2026 partner allocation sensitivity']]){
+      const el=$(id);
+      if(el?.textContent.trim()&&!el.closest('[hidden],.hidden')&&!(id!=='creditResult2026'&&$('mortgageMode').value!=='purchase')){
+        rows.push(['Mortgage',title,el.textContent.trim()]);
+      }
+    }
+    rows.push(...(root.Stage91Remediation?.contributionRows?.()||[]));
+    const purchaseAssumptions=$('scenarioPurchaseAssumptions')?.textContent.trim();
+    if(purchaseAssumptions)rows.push(['Scenarios','Purchase assumptions',purchaseAssumptions]);
+    const importedProfile=$('scenarioImportedHomeProfile')?.value;
+    if($('scenarioSourceImported')?.checked&&importedProfile&&!root.ScenarioCore.isPurchaseMode($('comparisonType').value)){
+      const closing=root.__DIMP_ACTIVE_SCENARIO_CONFIG?.importedClosing;
+      const linked=Boolean($('scenarioPurchaseSnapshot')?.value);
+      const profile=linked&&!closing?'Unavailable':closing?.rules.propertyUse==='non-main'?'non-main':importedProfile;
+      rows.push(['Scenarios','Imported mortgage profile',profile]);
+      if(closing)rows.push(['Scenarios','NHG fee at closing',csvAmount(closing.fee)],
+        ['Scenarios','Total cash required at closing',csvAmount(closing.ledger.totalBuyerCash)],
+        ['Scenarios','Savings after closing',csvAmount(closing.ledger.remainingSavings)]);
+    }
     const canonical=root.OutputIntegrity?.canonicalExportRows?.({plan:root.__DIMP_CANONICAL_RESULT,comparison:root.__DIMP_CANONICAL_COMPARISON,nextEuro:root.__DIMP_CANONICAL_NEXT_EURO})||[];
     canonical.forEach(row=>rows.push(row));
     return rows;
   }
+  function downloadCsv(name,rows){
+    const csv='\uFEFF'+rowsToCsv(rows),blob=new Blob([csv],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),link=document.createElement('a');
+    link.href=url;link.download=`${name}-${root.MODEL_META?.version||'R6.6'}-${new Date().toISOString().slice(0,10)}.csv`;
+    document.body.appendChild(link);link.click();link.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }
   document.addEventListener('click',event=>{
     const button=event.target?.closest?.('#exportAssumptionsCsv');if(!button)return;
     event.preventDefault();event.stopImmediatePropagation();
-    const csv='\uFEFF'+rowsToCsv(exportRows()),blob=new Blob([csv],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),link=document.createElement('a');
-    link.href=url;link.download=`dutch-investment-mortgage-plan-${root.MODEL_META?.version||'R6.6'}-${new Date().toISOString().slice(0,10)}.csv`;document.body.appendChild(link);link.click();link.remove();URL.revokeObjectURL(url);
+    downloadCsv('dutch-investment-mortgage-plan',exportRows());
   },true);
+
+  function addTableExport(bodyId,id,label,filename,getRows){
+    const wrap=$(bodyId)?.closest('.table-wrap');if(!wrap||$(id))return;
+    const button=document.createElement('button');
+    button.id=id;button.type='button';button.className='table-export';button.textContent=label;
+    const status=document.createElement('p');status.className='table-export-status';status.setAttribute('role','status');
+    wrap.before(button,status);
+    button.addEventListener('click',()=>{
+      const rows=getRows();
+      if(!rows.length){
+        status.textContent='Export unavailable. '+(bodyId==='scheduleBody'?'Check the loan and complete the required inputs.':'Complete the plan and resolve the Box 3 warnings.');
+        return;
+      }
+      downloadCsv(filename,rows);
+      status.textContent=`CSV prepared with ${rows.length-1} ${bodyId==='scheduleBody'?'monthly':'annual'} rows.`;
+    });
+    const clear=()=>{if(status.textContent)status.textContent='';};
+    document.addEventListener('input',clear);
+    document.addEventListener('change',clear);
+  }
+  addTableExport('scheduleBody','exportMortgageCsv','Export full term by month (CSV)','dutch-investment-mortgage-plan-mortgage',()=>mortgageRows(root.PlannerState?.fullMortgageReport?.()));
+  addTableExport('box3YearBody','exportBox3Csv','Export Box 3 by year (CSV)','dutch-investment-mortgage-plan-box3',()=>box3Rows(root.__DIMP_CANONICAL_RESULT));
 
   function ensureChartTable(){
     const canvas=$('mainChart'),wrap=canvas?.closest('.chart-wrap');if(!canvas||!wrap||$('stage91ChartTable'))return;
@@ -168,7 +266,7 @@ function bootBrowser(){
     details.innerHTML='<summary>Table alternative for investment and mortgage chart</summary><div class="inner-fold-body"><p class="subsection-copy">The same modeled timeline shown in the chart, available as text.</p><div class="table-wrap"><table><thead><tr><th>Date</th><th>Investment portfolio</th><th>Mortgage balance</th><th>Total invested</th></tr></thead><tbody id="stage91ChartTableBody"></tbody></table></div></div>';
     wrap.insertAdjacentElement('afterend',details);canvas.setAttribute('aria-describedby','stage91ChartTable');
   }
-  function money(value){const n=Number(value);return Number.isFinite(n)?'€'+Math.round(n).toLocaleString('nl-NL'):'—';}
+  function money(value){const n=Number(value);return Number.isFinite(n)?Math.round(n).toLocaleString('en-GB',{style:'currency',currency:'EUR',maximumFractionDigits:0}):'—';}
   function renderChartTable(){
     ensureChartTable();const body=$('stage91ChartTableBody');if(!body)return;body.innerHTML='';const series=root.__DIMP_CANONICAL_RESULT?.series||[];
     if(!series.length){const tr=document.createElement('tr');tr.innerHTML='<td colspan="4">Timeline unavailable until the plan inputs are valid.</td>';body.appendChild(tr);return;}
@@ -176,6 +274,17 @@ function bootBrowser(){
   }
   let queued=false;function queue(){if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;renderChartTable();});}
   ensureChartTable();renderChartTable();document.addEventListener('input',queue);document.addEventListener('change',queue);window.addEventListener('load',queue,{once:true});
+  const tableNames={
+    scheduleBody:'Mortgage payment schedule',box3YearBody:'Annual Box 3 amounts',box1BridgeBody:'Annual Box 1 calculation',
+    stage91ChartTableBody:'Investment and mortgage timeline',scenarioBreakdownBodyNew:'Strategy comparison',
+    scenarioFundingBodyNew:'Purchase funding',sensitivityBodyNew:'Investment return sensitivity',nextEuroQuickBody:'Extra payment comparisons'
+  };
+  for(const [id,title] of Object.entries(tableNames)){
+    const wrap=$(id)?.closest('.table-wrap');if(!wrap)continue;
+    wrap.tabIndex=0;wrap.setAttribute('role','region');wrap.setAttribute('aria-label',title);
+    const hint=document.createElement('p');hint.className='table-pan-hint';
+    hint.textContent='Scroll sideways for more columns.';wrap.before(hint);
+  }
 }
 
 if(typeof document!=='undefined'){if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bootBrowser,{once:true});else bootBrowser();}else patchOutputIntegrity();

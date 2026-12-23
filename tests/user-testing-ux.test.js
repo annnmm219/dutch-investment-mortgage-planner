@@ -66,7 +66,7 @@ test('mortgage reporting horizon supports investment end, mortgage end and a spe
   assert.equal(State.mortgageReportingMonths({mode:'year',startYear:2026,startMonth:5,specificYear:2030,mortgageTermMonths:300}),56);
   assert.equal(State.mortgageReportingMonths({mode:'year',startYear:2026,startMonth:5,specificYear:2090,mortgageTermMonths:300}),300);
   const js=read('app-state.js');
-  assert.match(js,/Mortgage totals: report until/);
+  assert.match(js,/How far ahead do you want to see your mortgage results\?/);
   assert.match(js,/End of investment plan/);
   assert.match(js,/End of mortgage term/);
   assert.match(js,/A specific year/);
@@ -89,7 +89,7 @@ test('scenario assumptions hide fields that are irrelevant to the selected decis
 
 test('linear vs annuity result explains why a higher remaining mortgage can still show higher modeled wealth',()=>{
   const js=read('app-state.js');
-  assert.match(js,/Net position excluding the home/);
+  assert.match(read('scenario-engine.js'),/Net position excluding the home/);
   assert.match(js,/Why can Annuity show higher modeled wealth with a larger mortgage balance\?/);
   assert.match(js,/larger investment portfolio can outweigh the extra mortgage debt/);
 });

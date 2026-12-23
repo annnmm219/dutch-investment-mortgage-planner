@@ -1,16 +1,18 @@
 (function(root,factory){
   const Policy2026=typeof module==='object'&&module.exports?require('./policy-2026.js'):root.Policy2026;
-  const api=factory(Policy2026);
+  const FinanceCore=typeof module==='object'&&module.exports?require('./finance-core.js'):root.FinanceCore;
+  const api=factory(Policy2026,FinanceCore);
   if(typeof module==='object'&&module.exports)module.exports=api;
   if(root){
     root.LogicIntegrityUI=api;
     root.MODEL_META=api.MODEL_META;
   }
-})(typeof globalThis!=='undefined'?globalThis:this,function(Policy2026){
+})(typeof globalThis!=='undefined'?globalThis:this,function(Policy2026,FinanceCore){
 'use strict';
 if(!Policy2026)throw new Error('Policy2026 is required by LogicIntegrityUI');
 const POLICY=Policy2026.VALUES;
 const MAX_HRA_YEARS=POLICY.ownHome.maximumQualifyingMortgageMonths/12;
+const HISTORICAL_BALANCES=['Portfolio','Savings','Debt'];
 
 const MODEL_META=Object.freeze({
   version:'R6.6',
@@ -27,7 +29,7 @@ function readNumber(id,fallback=0){
 }
 
 function optionalNumber(value){
-  if(value===null||value===undefined||value==='')return null;
+  if(value===null||value===undefined||String(value).trim()==='')return null;
   const parsed=Number(value);
   return Number.isFinite(parsed)?Math.max(0,parsed):null;
 }
@@ -49,13 +51,6 @@ function monthCountFromPlan(config={}){
   return 0;
 }
 
-function regimeForYear(mode,year,futureStart=2028){
-  if(mode==='future')return'future';
-  if(mode==='transition')return Number(year)>=Number(futureStart||2028)?'future':'current';
-  if(mode==='current')return'current';
-  return'none';
-}
-
 function periodInfo(config={}){
   const startYear=Number(config.startYear)||2026;
   const startMonth=Math.max(1,Math.min(12,Number(config.startMonth)||1));
@@ -73,17 +68,14 @@ function domOptional(id){
 
 function box3Config(config={}){
   const nested=config.box3||{};
-  const browser=typeof document!=='undefined';
-  const domPortfolio=browser?domOptional('firstJan1Portfolio'):undefined;
-  const domSavings=browser?domOptional('firstJan1Savings'):undefined;
-  const domDebt=browser?domOptional('firstJan1Debt'):undefined;
+  const plannerForm=typeof document!=='undefined'&&!config.box3;
+  const plannerValue=(id,snapshotValue)=>plannerForm&&document.getElementById(id)?domOptional(id):snapshotValue;
   return{
     mode:config.box3Mode??nested.mode??'none',
-    futureStart:config.futureStart??nested.futureStart??2028,
-    firstJan1Portfolio:browser&&document.getElementById('firstJan1Portfolio')?domPortfolio:(config.firstJan1Portfolio??nested.firstJan1Portfolio),
-    firstJan1Savings:browser&&document.getElementById('firstJan1Savings')?domSavings:(config.firstJan1Savings??nested.firstJan1Savings),
-    firstJan1Debt:browser&&document.getElementById('firstJan1Debt')?domDebt:(config.firstJan1Debt??nested.firstJan1Debt),
-    assumePlanStartAsJan1:Boolean(config.assumePlanStartAsJan1??nested.assumePlanStartAsJan1??(browser&&document.getElementById('assumePlanStartAsJan1')?.checked)),
+    firstJan1Portfolio:plannerValue('firstJan1Portfolio',config.firstJan1Portfolio??nested.firstJan1Portfolio),
+    firstJan1Savings:plannerValue('firstJan1Savings',config.firstJan1Savings??nested.firstJan1Savings),
+    firstJan1Debt:plannerValue('firstJan1Debt',config.firstJan1Debt??nested.firstJan1Debt),
+    assumePlanStartAsJan1:Boolean(config.assumePlanStartAsJan1??nested.assumePlanStartAsJan1??(plannerForm&&document.getElementById('assumePlanStartAsJan1')?.checked)),
     startPortfolio:config.startPortfolio??config.initialPortfolio??0,
     startSavings:config.box3Savings??nested.savings??nested.box3Savings??0,
     startDebt:config.box3Debt??nested.debt??nested.box3Debt??0
@@ -93,7 +85,7 @@ function box3Config(config={}){
 function resolveJan1Snapshot(config={}){
   const period=periodInfo(config);
   const box=box3Config(config);
-  const required=period.startMonth>1&&box.mode!=='none';
+  const required=period.startMonth>1&&box.mode==='current';
   if(!required)return{required:false,valid:true,source:'not-required',snapshot:null,missing:[]};
 
   if(box.assumePlanStartAsJan1){
@@ -137,22 +129,6 @@ function applySnapshot(config={},resolution){
   return copy;
 }
 
-function proposedPartialYearStatus(config={}){
-  const period=periodInfo(config);
-  const box=box3Config(config);
-  if(box.mode==='none'||box.mode==='current'||period.months<=0)return{notEstimable:false};
-  const firstPartial=period.startMonth>1&&regimeForYear(box.mode,period.startYear,box.futureStart)==='future';
-  const finalPartial=period.endMonth<12&&regimeForYear(box.mode,period.endYear,box.futureStart)==='future';
-  return{
-    notEstimable:firstPartial||finalPartial,
-    firstPartial,
-    finalPartial,
-    startYear:period.startYear,
-    endYear:period.endYear,
-    endMonth:period.endMonth
-  };
-}
-
 function blockedFinanceResult(original,config,reason,status){
   const noTax={...config,box3Mode:'none'};
   if(config.box3)noTax.box3={...config.box3,mode:'none'};
@@ -180,6 +156,7 @@ function decorateFinanceCore(FC){
   const originalFlows=FC.simulateInvestmentFlows.bind(FC);
 
   function wrap(original,config={}){
+    if(!FC.isBox3ModeSupported(config.box3Mode??config.box3?.mode??'none'))return original(config);
     const snapshot=resolveJan1Snapshot(config);
     if(!snapshot.valid){
       return blockedFinanceResult(
@@ -190,25 +167,6 @@ function decorateFinanceCore(FC){
       );
     }
     const prepared=applySnapshot(config,snapshot);
-    const proposed=proposedPartialYearStatus(prepared);
-    if(proposed.notEstimable){
-      const result=original(prepared);
-      return{
-        ...result,
-        taxStatus:'not-estimable',
-        box3Status:'not-estimable',
-        taxAdjustedComparableAvailable:false,
-        taxNotEstimable:true,
-        taxBlockReason:'The proposed actual-return regime cannot be estimated from incomplete calendar-year data.',
-        box3Tax:null,
-        totalTax:null,
-        currentTax:null,
-        futureTax:null,
-        unsettledTaxEstimate:null,
-        comparableWealth:null,
-        householdComparableWealth:null
-      };
-    }
     const result=original(prepared);
     const hasUnsettled=Object.values(result.yearBuckets||{}).some(bucket=>bucket?.settled===false);
     return{
@@ -263,6 +221,7 @@ function decorateScenarioCore(SC){
   if(!SC||SC.__r64PublicBetaGate)return SC;
   const original=SC.runScenario.bind(SC);
   SC.runScenario=function(config={}){
+    if(!FinanceCore.isBox3ModeSupported(config.box3?.mode??config.box3Mode??'none'))return original(config);
     const names=scenarioNames(config.mode);
     const purchaseTerm=purchaseTermFromConfig(config);
     if(purchaseTerm>MAX_HRA_YEARS&&config.tax?.enabled!==false){
@@ -283,15 +242,6 @@ function decorateScenarioCore(SC){
     }
 
     const prepared=applySnapshot(config,snapshot);
-    const proposed=proposedPartialYearStatus(prepared);
-    if(proposed.notEstimable){
-      return invalidScenario(
-        'Tax-adjusted comparison unavailable: the proposed actual-return regime cannot be estimated from the supplied partial calendar-year data.',
-        names,
-        'box3-not-estimable'
-      );
-    }
-
     const result=original(prepared);
     if(result?.A&&result?.B&&(!Number.isFinite(Number(result.A.net))||!Number.isFinite(Number(result.B.net)))){
       return invalidScenario('Tax-adjusted comparison is unavailable for the selected inputs.',names,'tax-adjusted-unavailable');
@@ -319,20 +269,22 @@ function ensureSnapshotControls(){
   const portfolio=document.getElementById('firstJan1Portfolio');
   if(!portfolio)return;
   portfolio.placeholder='Required for a mid-year Box 3 plan';
-  try{
-    if(portfolio.value==='0'&&!localStorage.getItem('dimp-r64-jan1-confirmed'))portfolio.value='';
-  }catch(_error){if(portfolio.value==='0')portfolio.value='';}
+  if(!portfolio.dataset.r64SnapshotBound){
+    try{
+      if(portfolio.value==='0'&&!localStorage.getItem('dimp-r64-jan1-confirmed'))portfolio.value='';
+    }catch(_error){if(portfolio.value==='0')portfolio.value='';}
+  }
 
   if(!document.getElementById('jan1SnapshotGate')){
     const host=portfolio.closest('.field')?.parentElement||portfolio.closest('.field');
     const gate=document.createElement('div');
     gate.id='jan1SnapshotGate';
     gate.className='callout';
-    gate.innerHTML=`<strong>1 January Box 3 snapshot</strong><br><span id="jan1SnapshotGateText">For a plan starting after January, enter the historical 1 January values above. Zero is valid when entered explicitly.</span><div class="toggle" style="margin-top:8px"><input id="assumePlanStartAsJan1" type="checkbox"><label for="assumePlanStartAsJan1">Use my plan-start balances as my 1 January balances</label></div><p class="inline">This is an explicit simplifying assumption. Do not select it if your investments, savings or debt changed before the plan start.</p>`;
+    gate.innerHTML=`<strong>1 January Box 3 snapshot</strong><br><span id="jan1SnapshotGateText">For a plan starting after January, enter the historical 1 January values above. Zero is valid when entered explicitly.</span><div class="toggle" data-snapshot-assumption style="margin-top:8px"><input id="assumePlanStartAsJan1" type="checkbox"><label for="assumePlanStartAsJan1">Use my plan-start balances as my 1 January balances</label></div><p class="inline" data-snapshot-assumption>This is an explicit simplifying assumption. Do not select it if your investments, savings or debt changed before the plan start.</p>`;
     host?.insertAdjacentElement('afterend',gate);
   }
 
-  ['firstJan1Portfolio','firstJan1Savings','firstJan1Debt'].forEach(id=>{
+  HISTORICAL_BALANCES.map(asset=>`firstJan1${asset}`).forEach(id=>{
     const el=document.getElementById(id);
     if(!el||el.dataset.r64SnapshotBound==='1')return;
     el.dataset.r64SnapshotBound='1';
@@ -343,6 +295,38 @@ function ensureSnapshotControls(){
       }catch(_error){}
     });
   });
+}
+
+function setHistoricalSnapshotVisibility(ids,applicable){
+  ids.forEach(id=>{
+    const field=document.getElementById(id);
+    if(!field)return;
+    field.closest('.field')?.classList.toggle('hidden',!applicable);
+    field.readOnly=!applicable;
+    field.toggleAttribute('data-inactive-historical-snapshot',!applicable);
+  });
+}
+
+function syncHistoricalSnapshots(){
+  const get=id=>document.getElementById(id);
+  const useHistory=get('box3Mode')?.value==='current'&&readNumber('startMonth',1)>1;
+  const override=get('assumePlanStartAsJan1');
+  // Keep the manual draft for a later switch back, but exclude it from validation and export.
+  setHistoricalSnapshotVisibility(HISTORICAL_BALANCES.map(asset=>`firstJan1${asset}`),useHistory&&!override?.checked);
+  override?.toggleAttribute('data-inactive-historical-snapshot',!useHistory);
+  const scenarioMode=get('comparisonType')?.value;
+  const currentRules=get('scenarioBox3ModeFresh')?.value==='current';
+  const hasPurchase=scenarioMode==='buy-rent'||scenarioMode==='downpayment';
+  const linked=get('scenarioSourceImported')?.checked&&Boolean(get('scenarioPurchaseSnapshot')?.value);
+  const scenarioUsesHistory=currentRules&&(hasPurchase||linked||readNumber('scenarioStartMonthFresh',1)>1);
+  setHistoricalSnapshotVisibility(HISTORICAL_BALANCES.map(asset=>`scenarioFirstJan1${asset}Fresh`),scenarioUsesHistory);
+  const note=get('scenarioPeildatumLine');
+  if(note){
+    note.classList.toggle('hidden',!currentRules);
+    note.textContent=scenarioUsesHistory
+      ?'For Box 3, use the portfolio, savings and debt you held on 1 January before any purchase or sale in the comparison.'
+      :'Box 3 uses your starting portfolio, savings and Box 3 debt as the 1 January balances when the comparison starts in January.';
+  }
 }
 
 function inject(){
@@ -363,7 +347,7 @@ function inject(){
     const details=document.createElement('details');
     details.className='inner-fold';
     details.id='hraEligibilityDetails';
-    details.innerHTML=`<summary>Mortgage-interest deduction eligibility</summary><div class="inner-fold-body"><p class="subsection-copy">EWF continues while the home is owner-occupied, even after the mortgage is repaid. Mortgage interest is deductible only during the remaining eligible period and only for the qualifying Box 1 share.</p><div class="grid3 advanced-grid"><div class="field"><label for="hraRemainingYears">Remaining HRA eligibility, years</label><input id="hraRemainingYears" type="number" min="0" max="30" step="1" value="25"><p class="inline">For a new qualifying mortgage, the usual maximum is 30 years. For an existing mortgage, enter the remaining eligible period.</p></div><div class="field"><label for="hraRemainingMonths">Additional months</label><input id="hraRemainingMonths" type="number" min="0" max="11" step="1" value="0"></div><div class="field"><label for="qualifyingBox1DebtPct">Mortgage share qualifying for HRA %</label><input id="qualifyingBox1DebtPct" type="number" min="0" max="100" step="1" value="100"><p class="inline">Use less than 100% when part of the loan is not qualifying owner-occupied-home debt.</p></div></div><div class="callout"><strong>Hillen changes over time.</strong><br><span>The model uses 71.867% relief in 2026, reduces it by 4.8 percentage points each year, and applies no Hillen relief from 2041.</span></div></div>`;
+    details.innerHTML=`<summary>Mortgage-interest deduction eligibility</summary><div class="inner-fold-body"><p class="subsection-copy">EWF continues while the home is owner-occupied, even after the mortgage is repaid. Mortgage interest is deductible only during the remaining eligible period and only for the qualifying Box 1 share.</p><div class="grid3 advanced-grid"><div class="field"><label for="hraRemainingYears">How many years of mortgage tax relief do you have left?</label><input id="hraRemainingYears" type="number" min="0" max="30" step="1" value="25"><p class="inline">Enter years, from 0 to 30. If you have used 5 of 30 eligible years, enter 25.</p></div><div class="field"><label for="hraRemainingMonths">Additional months</label><input id="hraRemainingMonths" type="number" min="0" max="11" step="1" value="0"></div><div class="field"><label for="qualifyingBox1DebtPct">What percentage of your mortgage qualifies for tax relief?</label><input id="qualifyingBox1DebtPct" type="number" min="0" max="100" step="1" value="100"><p class="inline">If €240,000 of a €300,000 mortgage qualifies, enter 80. Enter 100 only if the whole loan qualifies.</p></div></div><div class="callout"><strong>Hillen changes over time.</strong><br><span>The model uses 71.867% relief in 2026, reduces it by 4.8 percentage points each year, and applies no Hillen relief from 2041.</span></div></div>`;
     wozImpact.insertAdjacentElement('afterend',details);
   }
 
@@ -372,7 +356,7 @@ function inject(){
     const note=document.createElement('div');
     note.id='box3CalendarPolicy';
     note.className='callout';
-    note.innerHTML='<strong>Calendar-year policy:</strong> a mid-year current-law plan uses the deemed method only after a complete 1 January snapshot is supplied. A proposed actual-return year cannot show a euro estimate from incomplete calendar-year data.';
+    note.innerHTML='<strong>Calendar-year policy:</strong> a mid-year current-law plan uses the deemed method only after a complete 1 January snapshot is supplied.';
     regime.insertAdjacentElement('afterend',note);
   }
 
@@ -411,7 +395,6 @@ function browserBox3Config(){
   const readOptional=id=>optionalNumber(document.getElementById(id)?.value);
   return{
     box3Mode:document.getElementById('box3Mode')?.value||'none',
-    futureStart:readNumber('futureStart',2028),
     startYear:readNumber('startYear',2026),
     startMonth:readNumber('startMonth',1),
     firstJan1Portfolio:readOptional('firstJan1Portfolio'),
@@ -444,26 +427,26 @@ function refreshPublicBetaGate(){
   if(typeof document==='undefined')return;
   setModelMeta();
   ensureSnapshotControls();
+  syncHistoricalSnapshots();
   enforcePurchaseHra();
 
   const config=browserBox3Config();
   const snapshot=resolveJan1Snapshot(config);
   const snapshotGate=document.getElementById('jan1SnapshotGate');
   const snapshotText=document.getElementById('jan1SnapshotGateText');
-  snapshotGate?.classList.toggle('hidden',!snapshot.required);
-  if(snapshotText&&snapshot.required){
-    snapshotText.textContent=snapshot.valid
-      ?(snapshot.source==='plan-start-assumption'?'Plan-start balances are being used as an explicit 1 January assumption.':'The complete historical 1 January snapshot is available.')
+  const january=config.box3Mode==='current'&&config.startMonth===1;
+  snapshotGate?.classList.toggle('hidden',!snapshot.required&&!january);
+  snapshotGate?.querySelectorAll('[data-snapshot-assumption]').forEach(element=>element.classList.toggle('hidden',!snapshot.required));
+  if(snapshotText){
+    if(january)snapshotText.textContent='Box 3 uses your starting portfolio, savings and Box 3 debt as the 1 January balances when the plan starts in January.';
+    else if(snapshot.required)snapshotText.textContent=snapshot.valid
+      ?(snapshot.source==='plan-start-assumption'?'Using the plan-start balances for 1 January. Clear the checkbox to review or edit the historical amounts.':'The complete historical 1 January snapshot is available.')
       :`Box 3 is paused until these 1 January values are supplied: ${snapshot.missing.join(', ')}.`;
   }
   snapshotGate?.classList.toggle('warn',snapshot.required&&!snapshot.valid);
 
-  const proposed=proposedPartialYearStatus(config);
-  const blocked=!snapshot.valid||proposed.notEstimable;
-  if(blocked){
-    const reason=!snapshot.valid
-      ?'Enter or explicitly confirm the complete 1 January Box 3 snapshot.'
-      :'The proposed actual-return regime is not estimable from incomplete calendar-year data.';
+  if(!snapshot.valid){
+    const reason='Enter or explicitly confirm the complete 1 January Box 3 snapshot.';
     const tax=document.getElementById('sBox3');
     const taxSub=document.getElementById('sBox3Sub');
     const after=document.getElementById('bAfterTax');
@@ -488,8 +471,16 @@ function bootBrowser(){
     setTimeout(refreshPublicBetaGate,0);
   };
   window.addEventListener('load',delayed,{once:true});
-  document.addEventListener('input',()=>setTimeout(refreshPublicBetaGate,0));
-  document.addEventListener('change',()=>setTimeout(refreshPublicBetaGate,0));
+  const snapshotControls=new Set(['box3Mode','startMonth','assumePlanStartAsJan1','comparisonType','scenarioBox3ModeFresh','scenarioStartMonthFresh']);
+  function refreshOnInput(event){
+    if(snapshotControls.has(event.target.id))syncHistoricalSnapshots();
+    setTimeout(refreshPublicBetaGate,0);
+  }
+  document.addEventListener('input',refreshOnInput,true);
+  document.addEventListener('change',refreshOnInput,true);
+  window.addEventListener('DOMContentLoaded',()=>{
+    document.getElementById('decisionEngine')?.addEventListener('scenario-result-updated',syncHistoricalSnapshots);
+  },{once:true});
 }
 
 return{
@@ -501,7 +492,6 @@ return{
   periodInfo,
   resolveJan1Snapshot,
   applySnapshot,
-  proposedPartialYearStatus,
   decorateFinanceCore,
   decorateScenarioCore,
   invalidScenario,

@@ -11,20 +11,21 @@ const read=file=>fs.readFileSync(path.join(ROOT,file),'utf8');
 
 test('the static footer matches the JavaScript release label',()=>{
   const label=OI.releaseLabel();
-  assert.equal(label,'Calculation build R6.6 · released 4 Nov 2026 · 2026 rules, verified 27 Oct 2026');
+  assert.equal(label,OI.releaseLabel(OI.RELEASE_META));
+  assert.equal(label.includes('not yet deployed'),OI.RELEASE_META.patched==null);
   assert.ok(read('index.html').includes(label));
   assert.equal(read('index.html').includes('<actual merge/deploy date>'),false);
 });
 
-const EXAMPLE_NOTE='Three example yearly returns you can change, to see how much the result depends on the return. They are not forecasts, and none is more likely than the others. Real returns vary and can be lower than all three, including negative.';
+const EXAMPLE_NOTE='Three example yearly returns you can change, to see how much the result depends on the return. The planner does not estimate how likely each return is. Real returns vary and can be lower than all three, including negative.';
 
 test('example returns use Femke\'s label, note and field labels',()=>{
   const html=read('index.html');
   assert.match(html,/id="exampleReturns" tabindex="-1">Example returns</);
   assert.ok(html.includes(EXAMPLE_NOTE));
-  assert.match(html,/for="scenarioRate1">Low example return %<\/label><input id="scenarioRate1" type="number" min="-30" max="30" step="0.5" value="4">/);
-  assert.match(html,/for="scenarioRate2">Middle example return %<\/label><input id="scenarioRate2" type="number" min="-30" max="30" step="0.5" value="7">/);
-  assert.match(html,/for="scenarioRate3">High example return %<\/label><input id="scenarioRate3" type="number" min="-30" max="30" step="0.5" value="10">/);
+  assert.match(html,/for="scenarioRate1">Example 1 return %<\/label><input id="scenarioRate1" type="number" min="-30" max="30" step="0.5" value="4">/);
+  assert.match(html,/for="scenarioRate2">Example 2 return %<\/label><input id="scenarioRate2" type="number" min="-30" max="30" step="0.5" value="7">/);
+  assert.match(html,/for="scenarioRate3">Example 3 return %<\/label><input id="scenarioRate3" type="number" min="-30" max="30" step="0.5" value="10">/);
   assert.doesNotMatch(html,/id="scenarioRate[123]"[^>]*placeholder=/);
   const app=read('app.js');
   assert.match(app,/\$\{names\[i\]\} · \$\{rate\}/);
@@ -50,7 +51,7 @@ test('the example-return card does not add banned planning words outside the app
 });
 
 test('the scenario builder return label is the yearly investment assumption',()=>{
-  assert.match(read('scenario-engine.js'),/for="scenarioReturnNew">Your yearly investment return assumption %</);
+  assert.match(read('scenario-engine.js'),/for="scenarioReturnNew">Expected annual investment return \(%\)</);
 });
 
 test('the investment and scenario return info buttons share one F-22 sentence',()=>{
@@ -68,7 +69,7 @@ test('the example-return link focuses the card label on the Scenarios tab',()=>{
   const html=read('index.html');
   const ui=read('view-density.js');
   assert.match(html,/href="#exampleReturns"[^>]*>Compare with example returns \(Scenarios tab\)<\/a>/);
-  assert.match(html,/for="annualReturn">Your yearly return assumption %<\/label>/);
+  assert.match(html,/for="annualReturn">Expected annual investment return \(%\)<\/label>/);
   assert.match(html,/aria-label="More about your yearly return assumption"/);
   assert.match(html,/Effective annual return before Box 3 tax\./);
   assert.match(ui,/exampleReturnsLink/);
@@ -87,7 +88,7 @@ test('approved short notices keep their full text behind named info buttons',()=
   const html=read('index.html');
   assert.match(html,/This planner doesn't check what a lender would let you borrow\. Ask a lender or an AFM-licensed adviser\./);
   assert.match(html,/aria-label="More about borrowing limits"/);
-  assert.match(html,/aria-label="More about the proposed Box 3 law"/);
+  assert.match(html,/aria-label="More about the adopted Box 3 bills"/);
   assert.match(read('scenario-engine.js'),/Start blank\./);
   assert.match(read('scenario-engine.js'),/Enter new values here\./);
   assert.match(read('box1-2026-ui.js'),/Include own-home tax effect/);
@@ -97,4 +98,17 @@ test('approved short notices keep their full text behind named info buttons',()=
   assert.match(read('next-euro.js'),/Ends higher in this model at your return/);
   assert.match(read('next-euro.js'),/Returns can fall short of this rate; an extra repayment is more certain\./);
   assert.doesNotMatch(read('next-euro.js'),/This reruns the production Repay mortgage vs Invest comparison/);
+});
+
+test('pending reviews export inputs and their reason while withholding signed earnings and the winner',()=>{
+  const c=OI.canonicalComparisonResult({A:{name:'Buy home',net:100},B:{name:'Rent',net:150}},{mode:'buy-rent',years:10});
+  const read=result=>Object.fromEntries(OI.comparisonExportRows(result).map(([,label,value])=>[label,value]));
+  const pending=read({...c,reviewPending:true});
+  assert.equal(pending.Status,'Awaiting confirmation');
+  assert.equal(pending.Reason,OI.PURCHASE_REVIEW_MESSAGE);
+  assert.equal(pending['Difference A minus B (EUR)'],'');
+  assert.equal(pending['Higher modeled wealth'],'');
+  assert.equal(read(c)['Difference A minus B (EUR)'],'-50.00');
+  assert.equal(read(c)['Higher modeled wealth'],'Rent');
+  assert.equal(OI.formatExportNumber(-0.00001),'0.00');
 });
