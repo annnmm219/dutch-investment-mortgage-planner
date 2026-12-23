@@ -452,7 +452,7 @@ function bootBrowser(){
     const details=createDetails('r65ScenarioHow','How this comparison works','inner-fold r65-local-fold r65-how-fold');
     const body=bodyOf(details);
     move(body,$('scenarioQuestionNoteNew'),$('scenarioCashSourceNoteNew'),document.querySelector('.scenario-principle'));
-    const discipline=Array.from(card.querySelectorAll('.callout')).find(el=>/Assumption discipline/i.test(el.textContent||''));if(discipline)body.appendChild(discipline);
+    const discipline=Array.from(card.querySelectorAll('.callout')).find(el=>/Keep return estimates realistic/i.test(el.textContent||''));if(discipline)body.appendChild(discipline);
     move(body,$('scenarioTaxNoteNew'));
     card.appendChild(details);
   }

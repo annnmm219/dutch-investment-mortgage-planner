@@ -22,7 +22,7 @@ const calculationManifestFiles=Object.freeze([
   'stage10-remediation.js',
   'stage9-1-remediation.js'
 ]);
-const calculationManifestSha='670c096f9fa77c0218ed8863da11efdaf6fb09d52ed00965f6743899cf9d0af3';
+const calculationManifestSha='80fd11a3f60b905e7a673e7d872b06768155b0a40ac867ad5ca2b8acabbeae95';
 return Object.freeze({
   release:'R6.6',
   stage:'Stage 10 remediation',
@@ -30,8 +30,8 @@ return Object.freeze({
   calculationManifestSha,
   calculationSourceSha:calculationManifestSha,
   frozenFromCommit:'43fa347d122beaf34500189a4e4316f3ed7e5569',
-  buildId:'R6.6-670c096f9fa7',
-  frozenAt:'2026-12-21T00:43:30.360Z',
+  buildId:'R6.6-80fd11a3f60b',
+  frozenAt:'2026-12-23T22:12:48.131Z',
   deployingCommit:null
 });
 });
